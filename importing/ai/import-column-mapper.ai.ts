@@ -7,9 +7,11 @@ import {
     type ImportTargetField,
     type ParsedImportRow,
 } from "@/importing/contracts/import-session.contract";
-import { buildFallbackMappings } from "@/importing/utils/column-normalizer";
+import { buildFallbackMappings, normalizedImportTarget } from "@/importing/utils/column-normalizer";
 import { validGuidedShiftProposals, type GuidedShiftAIContext } from "@/importing/utils/guided-shift-assistance";
 import { buildImportColumnMappingPrompt } from "./prompts/import-column-mapping.prompt";
+import { buildOpenAIImportPrompt } from "./prompts/openai-import-mapping.prompt";
+import { configuredOpenAIImportOptions, requestOpenAIImportMapping, type ImportProviderResponse, type OpenAIImportOptions } from "./openai-import.client";
 
 const MAX_AI_SAMPLE_ROWS = 8;
 const MAX_AI_HEADER_LENGTH = 80;
@@ -100,7 +102,8 @@ function sanitizedHeader(value: string) {
         .map(token => {
             if (/^\[redacted-(?:email|number|url)\]$/i.test(token)) return token.toLowerCase();
             const normalized = token.toLocaleLowerCase("en-IN").replace(/[^a-z]/g, "");
-            return SAFE_HEADER_TOKENS.has(normalized) ? token : "[redacted-token]";
+            if (!SAFE_HEADER_TOKENS.has(normalized)) return "[redacted-token]";
+            return /^[a-z]+$/i.test(token) ? token : normalized;
         })
         .join(" ")
         .slice(0, MAX_AI_HEADER_LENGTH) || "unlabeled";
@@ -111,8 +114,9 @@ function maskedValueShape(value: unknown) {
     if (!text) return "[empty]";
     const digits = text.replace(/\D/g, "");
     if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text)) return `[email-like:length=${text.length}]`;
-    if (/^\+?[\d\s().-]+$/.test(text) && digits.length >= 8) return `[phone-like:digits=${digits.length}]`;
     if (/^\d{1,4}[/-]\d{1,2}[/-]\d{1,4}$/.test(text)) return "[date-like]";
+    if (/^\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:am|pm))?$/i.test(text)) return "[time-like]";
+    if (/^\+?[\d\s().-]+$/.test(text) && digits.length >= 8) return `[phone-like:digits=${digits.length}]`;
     if (/^[\p{Sc}\s,.-]*\d[\d\s,.-]*$/u.test(text)) return `[numeric-like:digits=${digits.length}]`;
     return `[text:length=${Array.from(text).length}:words=${text.split(/\s+/).length}]`;
 }
@@ -150,6 +154,8 @@ export type RedactedImportMappingInput = {
 
 export type ImportDraftAIContext = {
     revision: number;
+    /** Local choices used to reserve occupied targets and exclude settled columns from the request. */
+    confirmedMappings?: ImportMappingResult["columnMappings"];
     rows: Array<{ rowNumber: number; fields: string[]; problems: string[]; manual: boolean }>;
     answers: Array<{ field: string; affected: number }>;
     shiftAssistance?: GuidedShiftAIContext;
@@ -187,9 +193,13 @@ export function buildRedactedImportMappingInput(input: {
     sampleRows: ParsedImportRow[];
     draftContext?: ImportDraftAIContext;
 }): RedactedImportMappingInput {
-    const deterministicMappings = buildFallbackMappings(input.columns);
+    const columns = new Set(input.columns);
+    const confirmed = new Map((input.draftContext?.confirmedMappings ?? [])
+        .filter(mapping => columns.has(mapping.sourceColumn) && isTargetField(mapping.targetField))
+        .map(mapping => [mapping.sourceColumn, mapping]));
+    const deterministicMappings = buildFallbackMappings(input.columns, confirmed);
     const ambiguousColumns = deterministicMappings
-        .filter(mapping => mapping.targetField === "ignore" || mapping.needsReview)
+        .filter(mapping => !confirmed.has(mapping.sourceColumn) && (mapping.targetField === "ignore" || mapping.needsReview))
         .map(mapping => mapping.sourceColumn);
     const aliasToColumn = new Map<string, string>();
     const columnToAlias = new Map<string, string>();
@@ -200,7 +210,8 @@ export function buildRedactedImportMappingInput(input: {
         columnToAlias.set(column, alias);
     }
 
-    const maskedRows = input.sampleRows.slice(0, MAX_AI_SAMPLE_ROWS).map(row =>
+    const samples = input.sampleRows.slice(0, MAX_AI_SAMPLE_ROWS);
+    const maskedRows = samples.map(row =>
         Object.fromEntries(ambiguousColumns.map(column => [
             columnToAlias.get(column) as string,
             maskedValueShape(row[column]),
@@ -209,7 +220,7 @@ export function buildRedactedImportMappingInput(input: {
     const sourceRowCount = isRecord(input.sourceProfile) ? finiteNumber(input.sourceProfile.rowCount) : undefined;
     const structuralColumns = ambiguousColumns.map(column => {
         const alias = columnToAlias.get(column) as string;
-        const values = input.sampleRows.map(row => row[column]);
+        const values = samples.map(row => row[column]);
         const filledValues = values.filter(value => String(value ?? "").trim().length > 0);
         const shapes = Array.from(new Set(filledValues.map(maskedValueShape))).slice(0, 5);
         return {
@@ -306,7 +317,7 @@ function sanitizeSuggestedImportOptions(value: unknown): Partial<ImportOptions> 
 function sanitizeMappingResult(
     value: unknown,
     columns: string[],
-    aiTrace?: ImportAITrace,
+    aiTrace: ImportAITrace,
     reservedTargets: ReadonlySet<ImportTargetField> = new Set(),
     shiftContext?: GuidedShiftAIContext
 ): ImportMappingResult | null {
@@ -316,7 +327,7 @@ function sanitizeMappingResult(
     const columnSet = new Set(columns);
     const warnings = stringsFrom(result.warnings, 20, 300);
     const seenColumns = new Set<string>();
-    const seenTargets = new Set<ImportTargetField>(reservedTargets);
+    const seenTargets = new Set(Array.from(reservedTargets, normalizedImportTarget));
 
     const validCandidateMappings = columnMappingsInput
         .filter(isRecord)
@@ -327,14 +338,14 @@ function sanitizeMappingResult(
             const duplicateColumn = seenColumns.has(sourceColumn);
 
             if (duplicateColumn) {
-                warnings.push(`Gemini mapped "${sourceColumn}" more than once; the first mapping was kept.`);
+                warnings.push(`AI mapped "${sourceColumn}" more than once. The first mapping was kept.`);
                 return null;
             }
             seenColumns.add(sourceColumn);
 
-            const confidence = Math.max(0, Math.min(100, Number(item.confidence) || 50));
+            const confidence = Math.max(0, Math.min(100, finiteNumber(item.confidence) ?? 0));
             if (targetField !== "ignore" && confidence < 85) {
-                warnings.push(`Gemini was unsure about "${sourceColumn}" -> "${targetField}"; the column was left for review.`);
+                warnings.push(`AI was unsure about "${sourceColumn}" as "${targetField}". Review the column.`);
                 return {
                     sourceColumn,
                     targetField: "ignore" as const,
@@ -346,10 +357,11 @@ function sanitizeMappingResult(
                 };
             }
 
-            const duplicateTarget = targetField !== "ignore" && seenTargets.has(targetField);
+            const normalizedTarget = normalizedImportTarget(targetField);
+            const duplicateTarget = targetField !== "ignore" && seenTargets.has(normalizedTarget);
 
             if (duplicateTarget) {
-                warnings.push(`Gemini mapped more than one column to "${targetField}"; "${sourceColumn}" was left for review.`);
+                warnings.push(`AI mapped more than one column to "${targetField}". Review "${sourceColumn}".`);
                 return {
                     sourceColumn,
                     targetField: "ignore" as const,
@@ -361,7 +373,7 @@ function sanitizeMappingResult(
                 };
             }
 
-            if (targetField !== "ignore") seenTargets.add(targetField);
+            if (targetField !== "ignore") seenTargets.add(normalizedTarget);
 
             return {
                 sourceColumn,
@@ -370,13 +382,15 @@ function sanitizeMappingResult(
                 reason: advisoryText(item.reason, 300) || undefined,
                 source: "AI" as const,
                 autoApplied: targetField !== "ignore",
-                needsReview: false,
+                needsReview: targetField === "ignore",
             };
         })
         .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
     const draftShiftProposals = validGuidedShiftProposals(result.draftShiftProposals, shiftContext);
-    if (validCandidateMappings.length === 0 && draftShiftProposals.length === 0) return null;
+    const abstainedOnDraft = columns.length === 0 && columnMappingsInput.length === 0
+        && Array.isArray(result.draftShiftProposals) && result.draftShiftProposals.length === 0;
+    if (!abstainedOnDraft && validCandidateMappings.length === 0 && draftShiftProposals.length === 0) return null;
 
     const columnMappings = [...validCandidateMappings];
     const mappedColumns = new Set(columnMappings.map(mapping => mapping.sourceColumn));
@@ -421,7 +435,7 @@ function sanitizeMappingResult(
         warnings,
         suggestedImportOptions: sanitizeSuggestedImportOptions(result.suggestedImportOptions),
         analysisNotes: stringsFrom(result.analysisNotes, 5, 300),
-        model: resolveGeminiProModel(),
+        model: aiTrace.model,
         aiTrace,
         ...(draftShiftProposals.length ? { draftShiftProposals } : {}),
     };
@@ -433,7 +447,7 @@ export async function mapImportColumns(input: {
     columns: string[];
     sampleRows: ParsedImportRow[];
     draftContext?: ImportDraftAIContext;
-}): Promise<ImportMappingResult> {
+}, options?: OpenAIImportOptions): Promise<ImportMappingResult> {
     const redacted = buildRedactedImportMappingInput(input);
     if (redacted.ambiguousColumns.length === 0 && !input.draftContext?.rows.length) {
         return {
@@ -445,29 +459,54 @@ export async function mapImportColumns(input: {
         };
     }
 
-    const model = resolveGeminiProModel();
     const attemptedAt = new Date().toISOString();
+    const provider = options?.provider ?? (process.env.IMPORT_AI_PROVIDER?.trim().toLowerCase() || "gemini");
+    if (provider !== "openai" && provider !== "gemini") {
+        return fallbackMapping(redacted.deterministicMappings, { status: "unavailable", attemptedAt, durationMs: 0,
+            fallbackReason: "The import AI provider is not configured correctly." });
+    }
+    const openai = provider === "openai" ? options ?? configuredOpenAIImportOptions() : undefined;
+    if (provider === "openai" && !openai) {
+        return fallbackMapping(redacted.deterministicMappings, { status: "unavailable", attemptedAt, durationMs: 0,
+            fallbackReason: "The OpenAI import prompt is not configured correctly." });
+    }
+    const model = openai ? openai.model : resolveGeminiProModel();
+    if (openai && !/^gpt-[a-z0-9.-]{1,100}$/i.test(model)) {
+        return fallbackMapping(redacted.deterministicMappings, { status: "unavailable", attemptedAt, durationMs: 0,
+            fallbackReason: "The OpenAI import model is not configured correctly." });
+    }
+    const reservedTargets = new Set(redacted.deterministicMappings
+        .map(mapping => mapping.targetField)
+        .filter(target => target !== "ignore"));
     const startedAt = Date.now();
+    const controller = new AbortController();
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-        const request = callGeminiJson<unknown>(buildImportColumnMappingPrompt(redacted.promptInput), {
-            model,
-            responseJsonSchema: IMPORT_COLUMN_MAPPING_SCHEMA,
-        });
+        const request: Promise<ImportProviderResponse> = openai
+            ? requestOpenAIImportMapping(model, buildOpenAIImportPrompt(redacted.promptInput, [...reservedTargets], openai.prompt), controller.signal)
+            : callGeminiJson<unknown>(buildImportColumnMappingPrompt(redacted.promptInput), {
+                model, responseJsonSchema: IMPORT_COLUMN_MAPPING_SCHEMA,
+            }).then(result => result.ok ? { ok: true, data: result.data } : {
+                ok: false, status: result.rawText ? "invalid_response" : "unavailable",
+                error: result.error === "Missing API key" ? "Missing API key" : "Gemini could not provide a usable import mapping.",
+            });
         const result = await Promise.race([request, new Promise<never>((_, reject) => {
-            timeout = setTimeout(() => reject(new Error("Import preparation timed out")), 15_000);
+            timeout = setTimeout(() => {
+                controller.abort();
+                reject(new Error("Import preparation timed out"));
+            }, 15_000);
         })]);
         const durationMs = Date.now() - startedAt;
+        const usage = { ...(result.inputTokens !== undefined ? { inputTokens: result.inputTokens } : {}),
+            ...(result.outputTokens !== undefined ? { outputTokens: result.outputTokens } : {}) };
         if (result.ok) {
-            const reservedTargets = new Set<ImportTargetField>(redacted.deterministicMappings
-                .map(mapping => mapping.targetField)
-                .filter((target): target is ImportTargetField => target !== "ignore"));
             const sanitized = sanitizeMappingResult(result.data, redacted.promptInput.columns, {
                 status: "success",
                 model,
                 attemptedAt,
                 durationMs,
                 usedStructuredOutput: true,
+                ...usage,
             }, reservedTargets, safeShiftContext(input.draftContext?.shiftAssistance));
             if (sanitized) {
                 const aiMappings = sanitized.columnMappings.map(mapping => ({
@@ -490,40 +529,43 @@ export async function mapImportColumns(input: {
                 };
             }
 
-            return fallbackMapping(input.columns, {
+            return fallbackMapping(redacted.deterministicMappings, {
                 status: "invalid_response",
                 model,
                 attemptedAt,
                 durationMs,
-                fallbackReason: "Gemini JSON did not contain a usable column mapping.",
+                fallbackReason: "AI returned no usable column mapping.",
                 usedStructuredOutput: true,
+                ...usage,
             });
         }
-        return fallbackMapping(input.columns, {
-            status: result.rawText ? "invalid_response" : "unavailable",
+        return fallbackMapping(redacted.deterministicMappings, {
+            status: result.status,
             model,
             attemptedAt,
             durationMs,
             fallbackReason: result.error,
             error: result.error,
             usedStructuredOutput: true,
+            ...usage,
         });
     } catch {
-        return fallbackMapping(input.columns, {
+        return fallbackMapping(redacted.deterministicMappings, {
             status: "error",
             model,
             attemptedAt,
             durationMs: Date.now() - startedAt,
-            fallbackReason: "Gemini mapping failed before a structured response was available.",
+            fallbackReason: controller.signal.aborted ? "AI preparation timed out. Review unresolved columns manually."
+                : "AI preparation failed. Review unresolved columns manually.",
             usedStructuredOutput: true,
         });
     } finally { if (timeout) clearTimeout(timeout); }
 }
 
-function fallbackMapping(columns: string[], aiTrace: ImportAITrace): ImportMappingResult {
+function fallbackMapping(columnMappings: ImportMappingResult["columnMappings"], aiTrace: ImportAITrace): ImportMappingResult {
     return {
-        entityTypesDetected: ["STUDENT"],
-        columnMappings: buildFallbackMappings(columns),
+        entityTypesDetected: entityTypesForMappings(columnMappings),
+        columnMappings,
         questions: [],
         warnings: [aiTrace.fallbackReason ?? "AI mapping was unavailable, so deterministic column matching was used."],
         model: aiTrace.model,
