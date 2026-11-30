@@ -1,15 +1,16 @@
-import type { ImportIssue, ImportMappingState, ImportNormalizedRow, ParsedImportRow } from "../contracts/import-session.contract";
+import type { ImportIssue, ImportMappingState, ImportNormalizedRow, ImportTargetField, ParsedImportRow } from "../contracts/import-session.contract";
 import { normalizeImportRow } from "./row-normalizer";
+import { normalizedImportTarget } from "./column-normalizer";
 
 export const GUIDED_SOURCE_HOLDS = "__guidedSourceHolds";
 export const GUIDED_CLEARED_FIELDS = "__guidedClearedFields";
 const ALLOCATION_DEFERRED = "__guidedAllocationDeferred";
+
 export function duplicateGuidedSourceColumns(mapping: ImportMappingState) {
-    const aliases: Record<string, string> = { "seat.label": "allocation.seatLabel", "shift.name": "allocation.shiftName", "multiShift.name": "allocation.multiShiftName" };
-    const fields = new Map<string, string[]>();
+    const fields = new Map<ImportTargetField, string[]>();
     for (const column of mapping.columnMappings) {
         if (column.targetField === "ignore") continue;
-        const target = aliases[column.targetField] ?? column.targetField;
+        const target = normalizedImportTarget(column.targetField);
         fields.set(target, [...(fields.get(target) ?? []), column.sourceColumn]);
     }
     return new Set([...fields.values()].filter(columns => columns.length > 1).flat());
