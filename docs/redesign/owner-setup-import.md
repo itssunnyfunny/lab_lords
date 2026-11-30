@@ -195,7 +195,7 @@ pending command is retained. The 33 focused recovery/command checks passed.
 
 No schema, migration, dependency or new application environment requirement.
 Ship UI/API/compiler/Workflow artifacts together through the existing release
-process. Existing Import V2 enablement and mutation caps still apply. Rollback
+process with a positive server-side mutation cap. Rollback
 must retain a compatible reader/executor for marked V2 drafts/plans, or keep
 those drafts unavailable while draining/cancelling work through existing controls;
 an older compiler must not reinterpret them. Never erase successful ledger items.
