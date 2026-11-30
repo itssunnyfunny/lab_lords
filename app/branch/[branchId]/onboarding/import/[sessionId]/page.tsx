@@ -3,7 +3,7 @@
 import { use } from "react";
 import { BranchAccessGuard } from "@/components/auth/BranchAccessGuard";
 import { getBranchCapabilityDecision } from "@/lib/branchCapabilities";
-import { ImportSessionWizard } from "./_components/ImportSessionWizard";
+import { GuidedImportWorkspace } from "./_components/GuidedImportWorkspace";
 
 export default function ImportSessionPage({ params }: { params: Promise<{ branchId: string; sessionId: string }> }) {
     const { branchId, sessionId } = use(params);
@@ -11,7 +11,8 @@ export default function ImportSessionPage({ params }: { params: Promise<{ branch
     return (
         <BranchAccessGuard branchId={branchId} permission="students">
             {access => (
-                <ImportSessionWizard
+                <GuidedImportWorkspace
+                    key={`${branchId}:${sessionId}`}
                     branchId={branchId}
                     sessionId={sessionId}
                     importDecision={getBranchCapabilityDecision(access, "importStudents")}

@@ -58,6 +58,9 @@ describe("ImportSessionService source row provenance", () => {
             goal: "STUDENTS",
         });
 
+        expect(mocks.importSessionCreate.mock.calls[0][0].data).toMatchObject({
+            goal: "STUDENTS", sourceConfiguration: { experience: "GUIDED_SETUP_V2" },
+        });
         expect(mocks.importRowCreateMany).toHaveBeenCalledOnce();
         expect(mocks.importRowCreateMany.mock.calls[0][0].data.map(
             (row: { rowNumber: number }) => row.rowNumber
@@ -74,6 +77,13 @@ describe("ImportSessionService source row provenance", () => {
                 totalItems: 0,
             }),
         });
+    });
+
+    it.each(["GUIDED_CURRENT_MONTH_V1", "unknown", null])("rejects an explicit unsupported experience %s without staging", async experience => {
+        await expect(ImportSessionService.createSession("user_1", "branch_1", {
+            sourceType: "PASTED_TABLE", pastedTable: "Name\nFixture", experience: experience as never,
+        })).rejects.toThrow("format");
+        expect(mocks.transaction).not.toHaveBeenCalled();
     });
 
     it("persists selected workbook positions after its header and blank rows", async () => {

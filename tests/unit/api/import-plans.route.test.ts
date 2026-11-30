@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ImportMutationLimitConfigurationError } from "@/lib/importFeature";
 
 const mocks = vi.hoisted(() => ({
     getSessionUser: vi.fn(),
@@ -37,7 +38,6 @@ function planRequest(body: Record<string, unknown>) {
 describe("/api/branches/[branchId]/import-sessions/[sessionId]/plans", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.stubEnv("IMPORT_V2_ENABLED", "true");
         mocks.getSessionUser.mockResolvedValue({ id: "user_1" });
         mocks.getSessionDetail.mockResolvedValue({ id: "session_1", draftRevision: 3 });
         mocks.compilePlan.mockResolvedValue({
@@ -68,10 +68,6 @@ describe("/api/branches/[branchId]/import-sessions/[sessionId]/plans", () => {
         });
     });
 
-    afterEach(() => {
-        vi.unstubAllEnvs();
-    });
-
     it("returns 401 before resolving the session", async () => {
         mocks.getSessionUser.mockResolvedValueOnce(null);
         const { POST } = await import("@/app/api/branches/[branchId]/import-sessions/[sessionId]/plans/route");
@@ -79,6 +75,19 @@ describe("/api/branches/[branchId]/import-sessions/[sessionId]/plans", () => {
 
         expect(response.status).toBe(401);
         expect(mocks.getSessionDetail).not.toHaveBeenCalled();
+    });
+
+    it("returns the execution configuration error when the mutation cap is missing", async () => {
+        mocks.compilePlan.mockRejectedValueOnce(new ImportMutationLimitConfigurationError());
+        const { POST } = await import("@/app/api/branches/[branchId]/import-sessions/[sessionId]/plans/route");
+
+        const response = await POST(planRequest({}), routeContext());
+
+        expect(response.status).toBe(503);
+        await expect(response.json()).resolves.toEqual({
+            error: "Import execution is not configured for this environment.",
+            code: "IMPORT_MUTATION_LIMIT_NOT_CONFIGURED",
+        });
     });
 
     it("compiles the current revision with the default policy and omits item payloads", async () => {

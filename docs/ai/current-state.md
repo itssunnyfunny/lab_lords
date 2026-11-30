@@ -1,5 +1,26 @@
 # Lab Lords: Current Architecture and Implementation State
 
+## One import workspace — local, 30 November 2026
+
+File uploads and pasted tables open the same setup workspace. Staff review
+Records, Timings, Seats and assignments, then Review and import. The API assigns
+`GUIDED_SETUP_V2` at creation and rejects a request for an older experience.
+Opening an unmarked or November 3 draft offers a fresh upload. Those drafts
+cannot be edited, prepared or submitted. Admitted commits retain their frozen
+plans, ledger results and replay identities. The November 3 and November 13
+entries below describe earlier releases. An authorized user on a writable
+branch can start an import once this release serves traffic. Plan creation
+and commit admission enforce the server-configured mutation limit.
+
+## OpenAI import assistance — local, 30 November 2026
+
+The existing import analysis service can use OpenAI for unresolved columns and
+guided shift proposals. Model selection and prompt selection are server settings.
+Local testing selected GPT-6 Luna with the contextual prompt. On five independent
+synthetic worksheets it matched 94 of 100 decisions over two input orders and
+two trials. The other six decisions remained open for review. See the [evaluation](../evidence/import-ai-comparison.md)
+and [operator instructions](../production-runbook.md#openai-import-assistance).
+
 ## Independent branch billing — local, 25 November 2026
 
 Each branch owns a quantity-one agreement and its own future selection. Onboarding creates the first agreement atomically and a forward migration initializes retained branches without copying settlement. Account Billing presents each branch's current mandate, effective access, operations and invoices. Organization-wide reporting filters eligible branches. The eight protected schedules retain their individual cadences. See [branch billing operations](../billing/independent-branch-rollout.md). Earlier dated entries describe the implementation at the time.
@@ -38,9 +59,9 @@ pending owner visual review and unreleased status are recorded in the
 
 ## Import review navigation corrections — local, 2026-11-13
 
-Supported `GUIDED_CURRENT_MONTH_V1` imports retain their mobile final-review
-action; only setup imports with a rendered step selector hide the duplicate
-header action. Permitted review, section and saved-progress transitions close
+At the November 13 release, `GUIDED_CURRENT_MONTH_V1` imports retained their
+mobile final-review action. Setup imports with a rendered step selector hid
+the duplicate header action. Permitted review, section and saved-progress transitions close
 the student editor after the existing navigation guard passes. Failed plan
 requests therefore remain visible in the page alert and can be refreshed.
 Unsaved edits still block navigation. The accepted visual direction, revision
@@ -205,8 +226,8 @@ Exact labels, unique explicit hours and complete component sets prepare supporte
 matches. Missing seating requires a choice or explicit individual/group deferral.
 Assignment-only saves preserve unrelated source/financial holds. Current-month
 anniversary billing, immutable plans, authorization and the durable execution
-ledger remain authoritative. Earlier guided/compatibility drafts retain their
-original setup policy. See [implementation and validation](../redesign/owner-setup-import.md).
+ledger remain authoritative. Earlier drafts kept their own editor until the
+November 30 consolidation. See [implementation and validation](../redesign/owner-setup-import.md).
 
 This supersedes the presentation described in the dated sections below for new
 sessions only. No schema, dependency, environment or provider change is required.
@@ -257,7 +278,7 @@ remain. No provider authorization/subscription is created by trial selection.
 
 Basic now shares the import capability and existing import screens with
 Standard/Pro through its own workspace shell and Students navigation. Server
-tenant/permission/writability checks, Import V2 flags and limits remain;
+tenant, permission, writability and import mutation limits apply;
 attendance, staff, analytics, AI and WhatsApp boundaries are unchanged. Basic
 trials actually select the simple workspace; other tiers select the full one.
 This supersedes the older Standard-only trial and premium-import descriptions
@@ -981,7 +1002,7 @@ AI extends this flow; it does not replace domain services:
 Prisma-backed domain data
   -> deterministic analytics / validation
   -> deterministic risks, actions, and guardrails
-  -> Gemini narrative or mapping assistance
+  -> Gemini narrative or configured import mapping assistance (Gemini or OpenAI)
   -> sanitization and deterministic fallback
   -> persisted advisory result or reviewed import plan
 ```
@@ -1059,6 +1080,7 @@ The versions below come from `package.json` at the repository anchor:
 - Prisma 7.8 with PostgreSQL
 - Clerk through `@clerk/nextjs`
 - Google Gemini through `@google/genai`
+- OpenAI Responses through the server-side import REST client
 - Razorpay through the repository's server-side REST client and hosted Checkout script
 - Vercel Workflow 4.6.0 through `workflow`, with Next.js integration and a
   PostgreSQL business ledger
@@ -1470,7 +1492,7 @@ The flow is:
 
 1. Validate request size, file signature/type, encoding, parser structure, and
    positional headers before persisting raw rows in chunks.
-2. Profile the source, run deterministic mapping first, and send Gemini only
+2. Profile the source, run deterministic mapping first, and send the configured import provider only
    sanitized aliases for ambiguous headers plus masked value shapes and
    structural source/branch summaries.
 3. Sanitize the model response and use deterministic fallback when it is
@@ -1542,9 +1564,8 @@ inactive-draft staging receives a 30-day `purgeAfter`. The daily
 `/api/cron/imports/daily` job drains at most 20 batches of 100 sessions, rechecks
 deadlines under lock, terminalizes stale active runs and nonterminal items,
 scrubs run-item execution payloads/errors, and reports any remaining backlog
-while retaining redacted run history. V2 start routes fail closed unless
-`IMPORT_V2_ENABLED=true`; repository code cannot prove the flag or retention
-schedule is active in a deployment.
+while retaining redacted run history. Operators verify the deployed release,
+configured mutation cap and retention schedule in the target environment.
 
 Production enablement remains blocked pending the human decisions listed in
 the Proposed Workflow ADR: provider/security and data-residency approval,
@@ -1746,9 +1767,9 @@ Message generation is human-triggered and does not send messages.
 
 ### Import mapping
 
-The import assistant uses Gemini for mapping assistance, not mutation.
+The import assistant uses Gemini by default or OpenAI when explicitly configured.
 Deterministic mapping handles known headers before any call. For only the
-ambiguous columns, Gemini receives sanitized positional/header aliases, masked
+ambiguous columns, the provider receives sanitized positional/header aliases, masked
 value shapes, fill/uniqueness counts, and a branch summary of counts and
 booleans. It does not receive raw row values, complete branch configuration,
 seat/shift names, or fees. Sanitized AI suggestions still pass through
@@ -1774,6 +1795,7 @@ The following modules exist but are not referenced by current application routes
 | PostgreSQL / Prisma | Required; schema and 41 timestamped migrations exist, including the three additive WhatsApp expansions, exact billing commercial evidence, the additive Razorpay webhook claim, and durable initial-subscription provisioning intent/audit state | Database target, applied migration set, backups, and health are unknown |
 | Clerk | Real auth and local-user linking are implemented | Active instance, keys, redirect/origin configuration, and account health are unknown |
 | Gemini | Reports, message drafts, and import mapping are wired with fallbacks | API key, selected model availability, quota, and data-processing configuration are unknown |
+| OpenAI | Opt-in import column mapping and guided shift suggestions with deterministic fallback | Customer enablement requires project configuration, model access, evaluation and provider processing review |
 | Razorpay | Server API client, Checkout, exact-byte bounded webhook signatures, token-fenced webhook receipts, provider-authoritative reconciliation, and plan catalog are implemented | Operators verify the target mode, recurring-method approvals, webhook reachability, write-pause setting and provider health in the deployment environment. |
 | Meta WhatsApp Cloud API | Direct bounded `v25.0` provider client, owner-bound Embedded Signup, sender/branch state, phone registration, template/health reads, managed Utility creation, individual approved Utility-template delivery, deterministic aggregate reports, typed notices, durable outbox, signed status/scoped/full STOP processing, safety/incidents, and expiring estimated-cost controls exist; arbitrary delivery and credit sharing do not | App Review/Advanced Access, app/config/system-user credentials, Test/Live assets, callback reachability, flags/canaries, template approval/category, current rate-card signoff, customer billing/legal ownership, `UNKNOWN` operations, alerts, and provider health are unknown |
 | Vercel Workflow | Workflow 4.6 integration, opaque-ID orchestration, and a PostgreSQL import ledger/runner are implemented | Production approval, Fluid Compute/runtime setup, provider retention/residency review, feature flag, mutation cap, benchmarks, SLOs, and active-run health are unknown |

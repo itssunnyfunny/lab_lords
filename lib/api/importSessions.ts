@@ -1,10 +1,12 @@
 import { apiClient } from "./core";
+import { GUIDED_SETUP_V2 } from "@/importing/utils/import-experience";
 import type {
     ImportColumnMapping,
     ImportEntityType,
     ImportGoal,
     ImportNormalizedRow,
     ImportOptions,
+    ImportSessionListItem,
     ImportTargetField,
 } from "@/importing/contracts/import-session.contract";
 import type {
@@ -33,12 +35,9 @@ export type CreateImportSessionResponse = {
     dispatchPending?: boolean;
     workflowAttached?: boolean;
     dispatchRequired?: boolean;
-    /** Temporary compatibility with the V1 creation response. */
-    id?: string;
 };
 
 export type CreateImportFileOptions = {
-    experience?: "GUIDED_CURRENT_MONTH_V1" | "GUIDED_SETUP_V2";
     sheetName?: string;
     /** One-based worksheet row number. */
     headerRow?: number;
@@ -199,13 +198,6 @@ export type CreateImportRecipeInput = {
     columnMappings: Array<{ sourceColumn: string; targetField: ImportTargetField }>;
 };
 
-type LegacyCreateImportSessionResponse = {
-    id: string;
-    sessionId?: string;
-    runId?: string | null;
-    status: string;
-};
-
 type RevisionedMappingUpdate = {
     expectedRevision: number;
     columnMappings?: ImportColumnMapping[];
@@ -221,13 +213,6 @@ type RevisionedRowUpdate = {
         action: "SKIP" | "UNSKIP";
         issueCode: string;
     };
-};
-
-type RevisionedQuestionAnswer = {
-    expectedRevision: number;
-    questionId: string;
-    answer: unknown;
-    applyToAffectedRows?: boolean;
 };
 
 const revisionConflictMessage = "This import changed in another tab or by a newer action. Refresh the session, review the latest version, and retry your edit.";
@@ -254,7 +239,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
     const rawData: unknown = await response.json().catch(() => ({}));
     const data = asRecord(rawData);
     if (!response.ok) {
-        const message = response.status === 409 && data.code !== "IMPORT_BUSINESS_DATE_CHANGED"
+        const message = response.status === 409 && data.code === "IMPORT_REVISION_CONFLICT"
             ? revisionConflictMessage
             : typeof data.error === "string" ? data.error : "Import request failed";
         throw new ImportSessionApiError(message, {
@@ -277,17 +262,6 @@ async function requestJson<T>(
         headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify(body),
     }).then(response => parseResponse<T>(response));
-}
-
-function normalizeCreatedSession(response: CreateImportSessionResponse | LegacyCreateImportSessionResponse): CreateImportSessionResponse {
-    const sessionId = response.sessionId ?? response.id;
-    if (!sessionId) throw new Error("Import session was created without a session identifier. Refresh the import list and try again.");
-    return {
-        ...response,
-        sessionId,
-        runId: response.runId ?? null,
-        status: response.status,
-    };
 }
 
 function normalizeRunStart(response: ImportRunStartResponse | (Partial<ImportRun> & { id?: string; runId?: string })): ImportRunStartResponse {
@@ -321,8 +295,8 @@ export const importSessions = {
     confirmInterpretation(branchId: string, sessionId: string, data: { expectedRevision: number; source: string; targetId: string }): Promise<unknown> {
         return requestJson(`/api/branches/${branchId}/import-sessions/${sessionId}/interpretations`, "POST", data);
     },
-    list(branchId: string): Promise<unknown> {
-        return apiClient.get<unknown, unknown>(`/branches/${branchId}/import-sessions`);
+    list(branchId: string): Promise<ImportSessionListItem[]> {
+        return apiClient.get<unknown, ImportSessionListItem[]>(`/branches/${branchId}/import-sessions`);
     },
 
     createFromFile(
@@ -334,7 +308,7 @@ export const importSessions = {
         const form = new FormData();
         form.append("file", file);
         form.append("goal", goal);
-        if (options.experience) form.append("experience", options.experience);
+        form.append("experience", GUIDED_SETUP_V2);
         if (options.sheetName) form.append("sheetName", options.sheetName);
         if (options.headerRow) form.append("headerRow", String(options.headerRow));
         if (options.pdfConfirmed !== undefined) form.append("pdfConfirmed", String(options.pdfConfirmed));
@@ -342,16 +316,15 @@ export const importSessions = {
             method: "POST",
             body: form,
         })
-            .then(response => parseResponse<CreateImportSessionResponse | LegacyCreateImportSessionResponse>(response))
-            .then(normalizeCreatedSession);
+            .then(response => parseResponse<CreateImportSessionResponse>(response));
     },
 
-    createFromPastedTable(branchId: string, pastedTable: string, goal: ImportGoal, experience?: "GUIDED_CURRENT_MONTH_V1" | "GUIDED_SETUP_V2"): Promise<CreateImportSessionResponse> {
-        return requestJson<CreateImportSessionResponse | LegacyCreateImportSessionResponse>(
+    createFromPastedTable(branchId: string, pastedTable: string, goal: ImportGoal): Promise<CreateImportSessionResponse> {
+        return requestJson<CreateImportSessionResponse>(
             `/api/branches/${branchId}/import-sessions`,
             "POST",
-            { pastedTable, fileName: "Pasted table", goal, experience }
-        ).then(normalizeCreatedSession);
+            { pastedTable, fileName: "Pasted table", goal, experience: GUIDED_SETUP_V2 }
+        );
     },
 
     detail<T = unknown>(branchId: string, sessionId: string, options: DetailOptions = {}): Promise<T> {
@@ -382,10 +355,6 @@ export const importSessions = {
 
     availability<T = unknown>(branchId: string, sessionId: string, data: { rowId: string; shiftIds?: string[]; multiShiftId?: string | null }): Promise<T> {
         return apiClient.post<unknown, T>(`/branches/${branchId}/import-sessions/${sessionId}/availability`, data);
-    },
-
-    answerQuestion<T = unknown>(branchId: string, sessionId: string, data: RevisionedQuestionAnswer): Promise<T> {
-        return requestJson<T>(`/api/branches/${branchId}/import-sessions/${sessionId}/questions`, "POST", data);
     },
 
     createPlan(

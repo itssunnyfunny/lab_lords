@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { AppButton, AppPanel, AppSelect, PageShell } from "@/components/ui";
+import { AppButton, AppPanel, AppSelect, ErrorState, PageShell } from "@/components/ui";
+import { appActionClassName } from "@/components/ui/AppButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { LocalizedError, useTranslation } from "@/components/settings/LocalizedText";
 import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
@@ -18,8 +20,9 @@ import { guidedSavedFields, guidedStudentTasks, guidedTaskLabel, studentTaskLabe
 import { GuidedPaymentProblem } from "./GuidedPaymentProblem";
 import { useBasicNavigationGuard } from "@/components/basic/useBasicNavigationGuard";
 import { ArrowRight, CircleAlert, CheckCircle2, FileText } from "lucide-react";
-import type { ImportDetail, ImportRow, Plan, RowDraft, RowFilter, RowPreview, Run } from "./types";
-import { importFieldClass, navigateImportTabs } from "./shared";
+import type { ImportDetail, ImportRow, Plan, RetiredImportDetail, RowDraft, RowFilter, RowPreview, Run } from "./types";
+import { RetiredImportNotice } from "./RetiredImportNotice";
+import { navigateImportTabs } from "./shared";
 import { parseImportMoney } from "@/importing/utils/row-normalizer";
 import { isImportPlanFresh, paymentLegendForRowReview } from "@/importing/utils/import-wizard-view-model";
 
@@ -27,7 +30,8 @@ import { GuidedSetupReview } from "./GuidedSetupReview";
 import { GuidedPaymentChoices } from "./GuidedPaymentChoices";
 import { ImportConfigurationCorrection } from "./ImportConfigurationCorrection";
 import { AssignmentSummary } from "./ImportAssignmentSummary";
-import { isSetupImport, type ImportSetup, type SetupResolution } from "@/importing/utils/guided-setup";
+import type { ImportSetup, SetupResolution } from "@/importing/utils/guided-setup";
+import { isSetupImport } from "@/importing/utils/import-experience";
 import { useWorkspaceAccess } from "@/components/layout/BranchAccessProvider";
 import { hasBranchCapability } from "@/lib/branchCapabilities";
 import { importReadiness, importSaveOutcome } from "@/importing/utils/import-readiness";
@@ -36,7 +40,7 @@ const active = new Set(["QUEUED", "RUNNING", "RETRYABLE_FAILURE", "CANCEL_REQUES
 type Props = { branchId: string; sessionId: string; importDecision: CapabilityDecision };
 
 function guidedDraft(row: ImportRow, mappings: NonNullable<ImportDetail["mapping"]>["columnMappings"] = []) {
-    const draft = draftFromImportRowWithFallback(row, mappings, "RECORDED_ONLY");
+    const draft = draftFromImportRowWithFallback(row, mappings);
     for (const mapping of mappings) {
         if (importRowFieldWasCleared(row, mapping.targetField)) continue;
         const field = mapping.targetField === "payment.amount" ? "paymentAmount" : mapping.targetField === "student.monthlyFee" ? "fee" : null;
@@ -48,7 +52,7 @@ function guidedDraft(row: ImportRow, mappings: NonNullable<ImportDetail["mapping
 }
 
 function guidedNormalized(row: ImportRow, draft: RowDraft, context: ImportDetail["branchContext"]) {
-    const normalized = normalizedFromImportDraft(row, draft, context, "RECORDED_ONLY");
+    const normalized = normalizedFromImportDraft(row, draft, context);
     const saved = guidedSavedFields(row.createdEntityIds);
     if (saved.student) normalized.student = row.normalizedData?.student;
     if (saved.payment) normalized.payment = row.normalizedData?.payment;
@@ -59,33 +63,13 @@ function guidedNormalized(row: ImportRow, draft: RowDraft, context: ImportDetail
     return normalized;
 }
 
-function Interpretation({ source, count, suggestionId, detail, disabled, onApply }: {
-    source: string; count: number; suggestionId: string | null; detail: ImportDetail; disabled: boolean;
-    onApply: (targetId: string) => void;
-}) {
-    const t = useTranslation();
-    const [target, setTarget] = useState(suggestionId ?? "");
-    const choices = [...(detail.branchContext?.shifts ?? []), ...(detail.branchContext?.multiShifts ?? [])];
-    return <div className="space-y-3 rounded border border-[color:var(--ui-form-surface-border)] p-4">
-        <p className="font-medium">{t("What does “{source}” mean?", { source })}</p>
-        <p className="text-sm text-[color:var(--text-secondary)]">{t("Students affected: {count}", { count })}</p>
-        <label className="block text-sm">{t("Study timings")}
-            <select className={`${importFieldClass} mt-1 w-full`} value={target} disabled={disabled} onChange={e => setTarget(e.target.value)}>
-                <option value="">{t("Choose a shift")}</option>
-                {choices.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
-            </select>
-        </label>
-        {suggestionId && <p className="text-sm">{t("Suggested match — please confirm.")}</p>}
-        <AppButton density="compact" disabled={disabled || !target} onClick={() => onApply(target)}>{t("Confirm for matching students")}</AppButton>
-    </div>;
-}
-
 export function GuidedImportWorkspace({ branchId, sessionId, importDecision }: Props) {
     const t = useTranslation();
     const inlineEditor = useMediaQuery("(min-width: 1280px)");
     const editorTrigger = useRef<HTMLElement | null>(null);
     const { formatNumber } = useUserPreferences();
     const [detail, setDetail] = useState<ImportDetail | null>(null);
+    const [retired, setRetired] = useState<RetiredImportDetail | null>(null);
     const [filter, setFilter] = useState<RowFilter>("attention");
     const [issueFilter, setIssueFilter] = useState<string | undefined>();
     const [section, setSection] = useState<"records" | "timings" | "seats">("records");
@@ -128,18 +112,26 @@ export function GuidedImportWorkspace({ branchId, sessionId, importDecision }: P
     const running = !!detail?.latestRun && active.has(detail.latestRun.status);
     const disabled = busy || running || !importDecision.allowed;
     const mutationDisabled = disabled || selected?.status === "IMPORTED";
-    const setupExperience = isSetupImport(detail?.sourceConfiguration);
-    const assignmentOnly = setupExperience && ["seat", "shift"].includes(task);
+    const loaded = detail !== null;
+    const assignmentOnly = ["seat", "shift"].includes(task);
     useEffect(() => {
-        if (!setupExperience) return;
+        if (!loaded) return;
         workspaceHeading.current?.focus({ preventScroll: true });
         workspaceHeading.current?.scrollIntoView({ block: "start" });
-    }, [setupExperience, stage, section]);
+    }, [loaded, stage, section]);
 
     const load = useCallback(async (append = false, cursor?: string | null) => {
         const sequence = ++loadSequence.current;
-        const next = await importSessions.detail<ImportDetail>(branchId, sessionId, { rowFilter: filter, issueCode: issueFilter, limit: 25, ...(cursor ? { cursor } : {}) });
+        const next = await importSessions.detail<ImportDetail | RetiredImportDetail>(branchId, sessionId, { rowFilter: filter, issueCode: issueFilter, limit: 25, ...(cursor ? { cursor } : {}) });
         if (sequence !== loadSequence.current) return;
+        if ("retiredSummary" in next || !isSetupImport(next.sourceConfiguration)) {
+            setDetail(null);
+            setRetired({
+                status: next.status, fileName: next.fileName, latestRun: next.latestRun,
+                retiredSummary: "retiredSummary" in next ? next.retiredSummary : null,
+            });
+            return;
+        }
         if (!initialDisplay.current) {
             initialDisplay.current = true;
             // Choose the opening queue once. Saves and editor returns retain the
@@ -173,12 +165,12 @@ export function GuidedImportWorkspace({ branchId, sessionId, importDecision }: P
         let alive = true;
         const timer = setInterval(() => { if (alive) void load().catch(e => setError(e.message)); }, 2500);
         const latest = detail?.latestRun;
-        if (latest?.dispatchRequired && (resumeAttempts.current.get(latest.id) ?? 0) < 3) {
+        if (importDecision.allowed && latest?.dispatchRequired && (resumeAttempts.current.get(latest.id) ?? 0) < 3) {
             resumeAttempts.current.set(latest.id, (resumeAttempts.current.get(latest.id) ?? 0) + 1);
             void importSessions.resumeRun(branchId, latest.id).catch(e => { if (alive) setError(e.message); });
         }
         return () => { alive = false; clearInterval(timer); };
-    }, [running, detail?.latestRun, branchId, load]);
+    }, [running, detail?.latestRun, branchId, load, importDecision.allowed]);
     useEffect(() => {
         if (!dirty) {
             const row = selected;
@@ -386,7 +378,14 @@ export function GuidedImportWorkspace({ branchId, sessionId, importDecision }: P
             t.owned("Draft rechecked against today's date. Recorded facts and saved students are unchanged."));
     };
 
-    if (!detail) return <PageShell><p role="status">{error ? <LocalizedError error={error} /> : t("Preparing your records...")}</p></PageShell>;
+    const importsHref = `/branch/${branchId}/onboarding/import`;
+    if (retired) return <RetiredImportNotice branchId={branchId} detail={retired} canImport={importDecision.allowed}
+        onRefresh={() => { setError(null); void load().catch(e => setError(e.message)); }} error={error} />;
+    if (!detail) return <PageShell className="ui-record-page">
+        <header className="ui-record-header"><h1>{t("Import review")}</h1><Link className={appActionClassName("secondary")} href={importsHref}>{t("All imports")}</Link></header>
+        {error ? <ErrorState title="Import could not be loaded" description={error} onRetry={() => { setError(null); void load().catch(e => setError(e.message)); }} />
+            : <AppPanel density="compact"><p role="status">{t("Loading import session...")}</p></AppPanel>}
+    </PageShell>;
     const ready = detail.guidance?.ready ?? (detail.summary?.readyRows ?? 0) + (detail.summary?.warningRows ?? 0);
     const help = detail.guidance?.needsHelp ?? 0;
     const allReady = help === 0 && ready > 0;
@@ -422,7 +421,7 @@ export function GuidedImportWorkspace({ branchId, sessionId, importDecision }: P
     return <PageShell data-import-experience="guided" className="ui-import-workspace ui-import-focused space-y-4">
         <header className="ui-import-header flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0"><p className="text-xs font-medium text-[color:var(--text-muted)]">{t("Student import")} · {detail.fileName}</p><h1 ref={workspaceHeading} tabIndex={-1} className="mt-1 scroll-mt-28 text-2xl font-semibold focus:outline-none">{t(stage === "result" ? "Your import results" : stage === "review" ? "Review your import" : "Check your students")}</h1></div>
-            {stage === "help" && <AppButton className="ui-import-review-action" data-mobile-step-replacement={setupExperience || undefined} density="compact" icon={ArrowRight} disabled={disabled || !ready || dirty || columnsDirty || setupDirty} onClick={() => void buildPlan()}>{t("Review and save")} · {formatNumber(ready)}</AppButton>}
+            {stage === "help" && <AppButton className="ui-import-review-action" density="compact" icon={ArrowRight} disabled={disabled || !ready || dirty || columnsDirty || setupDirty} onClick={() => void buildPlan()}>{t("Review and save")} · {formatNumber(ready)}</AppButton>}
         </header>
         {error && !editorOpen && <div role="alert" className="rounded border border-[color:var(--ui-tone-danger-border)] bg-[color:var(--ui-tone-danger-bg)] p-3 text-sm"><LocalizedError error={error} /></div>}
         {stage !== "result" && correctedLegend && <AppButton density="compact" disabled={disabled} onClick={async () => {
@@ -435,7 +434,7 @@ export function GuidedImportWorkspace({ branchId, sessionId, importDecision }: P
         {notice && <p role="status" className="rounded border border-[color:var(--ui-tone-success-border)] bg-[color:var(--ui-tone-success-bg)] p-3 text-sm">{notice}</p>}
         {!editorOpen && outcomeNotice}
         {!importDecision.allowed && <p id="import-session-mutation-blocker" role="alert">{t("Import access is currently unavailable.")}</p>}
-        {setupExperience && stage !== "result" && <><div className="ui-import-step-select"><AppSelect label={t("Import step")} value={stage === "review" ? "review" : section} disabled={busy || running} onValueChange={value=>{if(value === "review") void buildPlan(); else goToSection(value as typeof section);}} options={[{value:"records",label:t.owned("Records")},{value:"timings",label:t.owned("Timings")},{value:"seats",label:t.owned("Seats and assignments")},{value:"review",label:t.owned("Review and import"),disabled:disabled || !ready}]} /></div><nav className="ui-import-step-buttons flex flex-wrap gap-2 border-b border-[color:var(--ui-form-section-divider)] pb-3" aria-label={t.owned("Import steps")}>
+        {stage !== "result" && <><div className="ui-import-step-select"><AppSelect label={t("Import step")} value={stage === "review" ? "review" : section} disabled={busy || running} onValueChange={value=>{if(value === "review") void buildPlan(); else goToSection(value as typeof section);}} options={[{value:"records",label:t.owned("Records")},{value:"timings",label:t.owned("Timings")},{value:"seats",label:t.owned("Seats and assignments")},{value:"review",label:t.owned("Review and import"),disabled:disabled || !ready}]} /></div><nav className="ui-import-step-buttons flex flex-wrap gap-2 border-b border-[color:var(--ui-form-section-divider)] pb-3" aria-label={t.owned("Import steps")}>
             {([["records", "Records"], ["timings", "Timings"], ["seats", "Seats and assignments"]] as const).map(([value, label]) => <AppButton key={value} density="compact" variant={stage === "help" && section === value ? "primary" : "quiet"} aria-current={stage === "help" && section === value ? "step" : undefined} disabled={busy || running} onClick={() => goToSection(value)}>{t.owned(label)}</AppButton>)}
             <AppButton density="compact" variant={stage === "review" ? "primary" : "quiet"} aria-current={stage === "review" ? "step" : undefined} disabled={disabled || !ready} onClick={() => void buildPlan()}>{t.owned("Review and import")}</AppButton>
         </nav></>}
@@ -445,7 +444,7 @@ export function GuidedImportWorkspace({ branchId, sessionId, importDecision }: P
                 <div className="mt-3 flex flex-wrap gap-2"><AppButton density="compact" onClick={() => goToSection("records")}>{t.owned("Return to remaining record decisions")}</AppButton>
                     <AppButton density="compact" variant="quiet" aria-expanded={showAssignments} onClick={() => setShowAssignments(value => !value)}>{t.owned(showAssignments ? "Hide student assignments" : "Review or change student assignments")}</AppButton></div>
             </AppPanel>}
-            {setupExperience && section !== "records" && <>
+            {section !== "records" && <>
                 <GuidedSetupReview key={section} detail={detail} section={section} disabled={disabled || dirty || columnsDirty || correctionDirty} canConfigure={canConfigure} onResolve={resolveSetup} onSetup={prepareSetup} onDirtyChange={setSetupDirty} />
                 {canConfigure && <ImportConfigurationCorrection key={`correct:${section}`} branchId={branchId} detail={detail} section={section} disabled={disabled || dirty || columnsDirty || setupDirty} onDirtyChange={setCorrectionDirty}
                     onApply={preview => act(() => importSessions.applyCorrection(branchId, sessionId, preview), t.owned("Existing setup corrected. Drafts revalidated; review the remaining decisions."))} />}
@@ -466,9 +465,6 @@ export function GuidedImportWorkspace({ branchId, sessionId, importDecision }: P
                 </div>}
             </AppPanel>}
             {!analyzing && !!detail.mapping?.guidance?.preparedRows && <p role="status" className="text-sm">{t("Students updated from your confirmed meanings: {count}", { count: detail.mapping.guidance.preparedRows })}</p>}
-            {!setupExperience && !!detail.guidance?.groups.length && <AppPanel density="compact" title={t("One answer can help matching students")} description={t("Choose the timings meant by the uploaded value. No seat is chosen automatically.")}>
-                <div className="grid gap-3 md:grid-cols-2">{detail.guidance.groups.map(group => <Interpretation key={`${detail.draftRevision}:${group.source}`} {...group} detail={detail} disabled={disabled || dirty || columnsDirty} onApply={targetId => void act(() => importSessions.confirmInterpretation(branchId, sessionId, { expectedRevision: detail.draftRevision, source: group.source, targetId }), t("Meaning applied to matching students."))} />)}</div>
-            </AppPanel>}
             </>}
             {(section === "records" || (section === "seats" && (!seatingComplete || showAssignments))) && <div className={inlineEditor && editor ? "ui-import-record-workspace is-editing" : "ui-import-record-workspace"}><section ref={studentList} tabIndex={-1} aria-label={t("Students in this import")} className="min-w-0 scroll-mt-28 space-y-3 focus:outline-none">
                 {section === "records" && <div className="ui-import-filters grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center" role="tablist" aria-label={t("Filter students")} onKeyDown={navigateImportTabs}>
@@ -506,9 +502,9 @@ export function GuidedImportWorkspace({ branchId, sessionId, importDecision }: P
             </>}
             {section === "records" && <details ref={sourceSection} open={sourceOpen || columnsDirty} onToggle={event => setSourceOpen(event.currentTarget.open)} className="rounded-[var(--ui-radius-panel)] border border-[color:var(--ui-form-surface-border)] bg-[color:var(--ui-panel-bg)] p-4">
                 <summary className="cursor-pointer text-sm font-medium"><FileText aria-hidden="true" className="mr-2 inline h-4 w-4" />{t(preparation?.columnsToReview ? "Confirm the remaining source columns" : "Inspect uploaded columns and meanings")}</summary>
-                <div className="mt-4"><ColumnsStep detail={detail} goal="FULL" saving={busy} mutationsDisabled={disabled || dirty} onDirtyChange={setColumnsDirty} onSave={async columnMappings => { await act(async () => { await importSessions.updateMapping(branchId, sessionId, { expectedRevision: detail.draftRevision, columnMappings }); setColumnsDirty(false); setSourceOpen(false); }, t("Source meanings saved.")); }} /></div>
+                <div className="mt-4"><ColumnsStep detail={detail} saving={busy} mutationsDisabled={disabled || dirty} onDirtyChange={setColumnsDirty} onSave={async columnMappings => { await act(async () => { await importSessions.updateMapping(branchId, sessionId, { expectedRevision: detail.draftRevision, columnMappings }); setColumnsDirty(false); setSourceOpen(false); }, t("Source meanings saved.")); }} /></div>
             </details>}
-            {setupExperience && section !== "seats" && <AppButton density="compact" disabled={disabled || setupDirty || dirty || columnsDirty} onClick={() => goToSection(section === "records" ? "timings" : "seats")}>{t.owned(section === "records" ? "Continue to timings" : "Continue to seats and assignments")}</AppButton>}
+            {section !== "seats" && <AppButton density="compact" disabled={disabled || setupDirty || dirty || columnsDirty} onClick={() => goToSection(section === "records" ? "timings" : "seats")}>{t.owned(section === "records" ? "Continue to timings" : "Continue to seats and assignments")}</AppButton>}
         </>}
         {stage === "review" && <GuidedFinancialReview plan={plan} currentRevision={detail.draftRevision} policy={policy} busy={busy} disabled={disabled} onBack={() => { if (canNavigate()) setStage("help"); }} onPolicyChange={value => { setPolicy(value); setPlan(null); }} onRefresh={() => void refreshReview()} onConfirm={() => setConfirm(true)} onApproveSetup={canConfigure ? () => void approveSetup() : undefined} />}
         {stage === "result" && <GuidedImportResults branchId={branchId} detail={detail} run={run} busy={busy} onRepair={() => { if (canNavigate()) { goToSection("records"); setPlan(null); } }} onCancel={() => run && void act(() => importSessions.cancelRun(branchId, run.id))} onRefresh={() => void act(async () => {})} onExport={() => { if (!run) return; void importSessions.exportRunErrors(branchId, run.id, "csv").then(blob => { const url = URL.createObjectURL(blob), link = document.createElement("a"); link.href = url; link.download = "import-recovery.csv"; link.click(); URL.revokeObjectURL(url); }).catch(e => setError(e.message)); }} />}

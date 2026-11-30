@@ -1,5 +1,36 @@
 # Application page-family migration
 
+## Import upload and column review — local, 30 November 2026
+
+Operators can switch between a pasted table and a selected file without losing
+either draft. A selected worksheet and header row stay with the file. Changing
+branches starts a fresh upload. A manual column choice replaces the previous
+suggestion's confidence and explanation. Reset restores the original suggestion.
+The downloaded workbook identifies the data worksheet and explains current-month
+payment tracking for full guided imports.
+
+Every new upload opens Records, Timings, Seats and assignments, then Review
+and import. The history list distinguishes resumable drafts from older uploads.
+An older upload opens its status and saved-work totals when available. Owners
+can inspect saved students before starting another upload. A pending save has
+a refresh action to check its progress.
+
+Local Chromium exercised the real screens at 1440, 834, 390 and 320 px
+using synthetic requests and captured local fonts.
+
+- `pnpm exec playwright test --config tests/shared-system/playwright.config.ts guided-family.spec.ts import-source.spec.ts --grep 'import assistant|import review' --workers=2 --max-failures=2` passed 16 checks covering source switching, worksheet selection, upload retry, the encoded request limit, PDF confirmation, review permissions and manual mapping reset. Selected captures use `PLAYWRIGHT_REVIEW_EVIDENCE_DIR=test-results/single-import-ux`.
+- `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts completion-import.spec.ts completion-legacy.spec.ts --workers=1 --timeout=120000 --max-failures=1` passed 27 cases covering correction, confirmation, stale reviews, recovery after a lost commit response and read-only historical drafts. Nine combinations were skipped because the inline editor appears only at desktop width. Results and screenshots use `VISUAL_AUDIT_RUN_ROOT=test-results/single-import-completion`. Both suites use `PILOT_FONT_STATIC_ROOT=test-results/whatsapp-audit-2026-11-13/fonts`.
+- `node node_modules/vitest/vitest.mjs run --config tests/import-browser/vitest.config.ts --bail=1` passed both connected scenarios at 1440 and 390 px. The run verified the disposable PostgreSQL container ID, image, loopback port and database identity before applying migrations. It exercised real route handlers, row corrections, reviewed commits, both allocation and payment recovery, and PDF confirmation with mocked authentication and a mocked import provider. The temporary container and volume were removed after the run.
+- `pnpm exec vitest run --config vitest.unit.safe.config.ts tests/unit/importing/import-template-workbook.test.ts tests/unit/lib/localization.test.ts` passed nine tests across two files. The workbook tests generate and read the Full and Students templates using synthetic branch data.
+- `pnpm exec node tests/shared-system/check-presentation.mjs HEAD` passed.
+- `pnpm exec vitest run --config vitest.unit.safe.config.ts tests/unit/importing tests/unit/api/import tests/unit/lib/importFeature.test.ts tests/unit/services/access-boundary.test.ts --testTimeout 90000 --reporter=dot` passed 464 tests in 67 files.
+- `pnpm exec vitest run tests/integration/importing --reporter=dot --testTimeout 90000` passed 49 tests across four suites. The run used a new loopback PostgreSQL database with a checked identity, all 63 migrations and synthetic data. It covered read-only history, configuration corrections, protected drafts, admitted commits and replay.
+- After removal of the rollout switch, the 464 unit tests, 49 database tests and both connected browser scenarios passed again. The connected scenarios staged, reviewed and committed imports with no enablement variable. The plan route tests also verified that a missing mutation limit still returns HTTP 503.
+- `pnpm exec node scripts/verify-offline-build.mjs` passed TypeScript, generated 76 static pages and verified both import workflows. The build manifest includes row preview and plan creation. The retired session preview and question endpoints are absent.
+- `pnpm lint` exited successfully with two unused-directive warnings in generated workflow and coverage files. `git diff --check` passed.
+
+Owner visual acceptance and production release remain pending.
+
 ## Independent branch navigation and Billing — local, 25 November 2026
 
 Account Billing uses the branch directory and existing plan confirmation and operation panels. Switching to Basic uses the existing simple shell. Standard and Pro retain the full shell and refresh individual capabilities. The local desktop and phone navigation fixture covers delayed access responses, incompatible routes, mixed branch totals and revoked membership. Owner design review, real mandate approval and release are separate milestones.

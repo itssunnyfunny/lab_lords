@@ -14,7 +14,7 @@ describe("import analysis ownership", () => {
     await createSaasSubscription({organizationId: org.id, plan: "STANDARD"});
     const session = await testPrisma.importSession.create({ data: {
       branchId: branch.id, uploadedByUserId: user.id, sourceType: "PASTED_TABLE", engineVersion: 2,
-      goal: "STUDENTS", fileMeta: { columns: ["Name"] },
+      goal: "STUDENTS", sourceConfiguration: { experience: "GUIDED_SETUP_V2" }, fileMeta: { columns: ["Name"] },
       rows: { create: { rowNumber: 1, rawData: { Name: "Test" }, status: "READY" } },
     } });
     // Keep the test focused on publication ownership, using the real database and policy.

@@ -32,7 +32,7 @@ export async function GET(req: Request, { params }: Params) {
         if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         const { branchId, sessionId } = await params;
         const { searchParams } = new URL(req.url);
-        const detail = await ImportSessionService.getSessionDetail(user.id, branchId, sessionId, {
+        const detail = await ImportSessionService.getSessionReview(user.id, branchId, sessionId, {
             rowFilter: rowFilterFrom(searchParams.get("rowFilter")),
             issueCode: issueCodeFrom(searchParams.get("issueCode")),
             limit: numberFrom(searchParams.get("limit")),

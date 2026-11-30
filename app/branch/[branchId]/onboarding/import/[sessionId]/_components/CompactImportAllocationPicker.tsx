@@ -28,7 +28,6 @@ import {
     pickerWarningHintClass,
 } from "@/components/ui/pickerSurface";
 import { pageInsetSurfaceClass, pageMutedTextClass } from "@/components/ui/pageSurface";
-import { formatAmount } from "./shared";
 import type { ImportDetail, RowDraft } from "./types";
 
 type CompactImportAllocationPickerProps = {
@@ -38,7 +37,6 @@ type CompactImportAllocationPickerProps = {
     draft: RowDraft;
     branchContext: ImportDetail["branchContext"];
     feeLinked: boolean;
-    guided?: boolean;
     feeLocked?: boolean;
     showFeeLink?: boolean;
     onDraftChange: (field: keyof RowDraft, value: string) => void;
@@ -73,7 +71,6 @@ export function CompactImportAllocationPicker({
     draft,
     branchContext,
     feeLinked,
-    guided = false,
     feeLocked = false,
     showFeeLink = true,
     onDraftChange,
@@ -173,13 +170,13 @@ export function CompactImportAllocationPicker({
                 <div className="pr-8">
                     <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-semibold text-[color:var(--text-primary)]">{shift.name}</p>
-                        {shift.type === "MULTISHIFT" && <Badge variant="purple">{t(guided ? "Combined access" : "bundle")}</Badge>}
+                        {shift.type === "MULTISHIFT" && <Badge variant="purple">{t("Combined access")}</Badge>}
                         {shift.isFull && <Badge variant="danger">{t("full")}</Badge>}
                     </div>
-                    <p className={cn("mt-1 text-xs", pageMutedTextClass)}>{guided && shift.type === "MULTISHIFT" ? t("Includes these timings") : timeRange(shift)} / {guided ? `₹${formatNumber(shift.price)}` : formatAmount(shift.price)}</p>
+                    <p className={cn("mt-1 text-xs", pageMutedTextClass)}>{shift.type === "MULTISHIFT" ? t("Includes these timings") : timeRange(shift)} / ₹{formatNumber(shift.price)}</p>
                     {shift.componentShiftNames?.length ? (
                         <p className={cn("mt-1 text-xs", pageMutedTextClass)}>{shift.componentShiftNames.map(name => {
-                            const component = guided ? branchContext?.shifts.find(choice => choice.name === name) : undefined;
+                            const component = branchContext?.shifts.find(choice => choice.name === name);
                             return component ? `${name} ${timeRange(component)}` : name;
                         }).join(" · ")}</p>
                     ) : null}
@@ -198,8 +195,8 @@ export function CompactImportAllocationPicker({
         <div className={cn("space-y-4 p-4", pageInsetSurfaceClass)}>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <p className={pickerSectionLabelClass}>{t(guided ? "Study timings and seat" : "Seat and shift")}</p>
-                    <p className={cn("mt-1 text-xs", pageMutedTextClass)}>{t(guided ? "Combined access includes every timing shown. Choose timings, then a seat." : "Choose shift or bundle first, then pick an available seat.")}</p>
+                    <p className={pickerSectionLabelClass}>{t("Study timings and seat")}</p>
+                    <p className={cn("mt-1 text-xs", pageMutedTextClass)}>{t("Combined access includes every timing shown. Choose timings, then a seat.")}</p>
                 </div>
                 {showFeeLink && <label className="flex cursor-pointer items-center gap-2 text-sm text-[color:var(--text-secondary)]">
                     <input
@@ -228,7 +225,7 @@ export function CompactImportAllocationPicker({
                             <div className="space-y-2">
                                 <p className={pickerGroupLabelClass}>
                                     <span className="inline-block h-2 w-2 rounded-full bg-[color:var(--ui-badge-cyan-text)]" />
-                                    {t(guided ? "Single timing" : "Shifts")}</p>
+                                    {t("Single timing")}</p>
                                 <div className="grid gap-2 md:grid-cols-2">
                                     {primaryShifts.map(renderShiftCard)}
                                 </div>
@@ -238,7 +235,7 @@ export function CompactImportAllocationPicker({
                             <div className="space-y-2">
                                 <p className={pickerGroupLabelClass}>
                                     <Layers className="h-3 w-3" />
-                                    {t(guided ? "Combined access" : "Bundles")}</p>
+                                    {t("Combined access")}</p>
                                 <div className="grid gap-2 md:grid-cols-2">
                                     {multiShifts.map(renderShiftCard)}
                                 </div>
@@ -247,7 +244,7 @@ export function CompactImportAllocationPicker({
                     </div>
 
                     {!availability?.seatMap && (
-                        <p className={pickerHintClass}>{t(guided ? "Choose timings to see available seats." : "Select a shift or bundle to see seats.")}</p>
+                        <p className={pickerHintClass}>{t("Choose timings to see available seats.")}</p>
                     )}
 
                     {availability?.seatMap && (

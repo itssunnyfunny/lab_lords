@@ -23,6 +23,15 @@ export class ImportRevisionConflictError extends Error {
     }
 }
 
+export class ImportExperienceRetiredError extends Error {
+    readonly code = "IMPORT_EXPERIENCE_RETIRED";
+
+    constructor() {
+        super("This draft uses a retired import format. Start a new import from the original records.");
+        this.name = "ImportExperienceRetiredError";
+    }
+}
+
 export class ImportPaymentLegendConflictError extends Error {
     readonly code = "IMPORT_PAYMENT_LEGEND_CONFLICT";
 

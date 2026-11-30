@@ -1,7 +1,6 @@
 import { AccessPolicy } from "@/services/accessPolicy.service";
 import { prisma } from "@/lib/prisma";
 import { sortSeatsByLabel } from "@/lib/seatNumbering";
-import { SeatService } from "@/services/seat.service";
 import type {
     ImportIssue,
     ImportMappingState,
@@ -25,13 +24,14 @@ import { normalizeMapping, statusForValidation } from "./import-session.service"
 import {
     findStagedAllocationConflicts,
     stagedAllocationConflictWarnings,
-    stagedRowsForRequestedShifts,
 } from "@/importing/utils/staged-allocation-conflicts";
 import { buildImportPaymentPlan } from "@/importing/utils/import-payment-plan";
 import { guidedRecoveryDates, reviewedDate } from "./import-recovery-context";
 import { guidedSourceHolds } from "../utils/guided-source-reconciliation";
-import { addSetupToValidationContext, allocationDecisionIssues, isSetupImport } from "../utils/guided-setup";
+import { addSetupToValidationContext, allocationDecisionIssues } from "../utils/guided-setup";
 import { setupAvailability } from "../utils/setup-availability";
+
+import { assertCurrentImportExperience } from "../utils/import-experience";
 
 type SessionRow = {
     id: string;
@@ -41,8 +41,6 @@ type SessionRow = {
     rawData: unknown;
     normalizedData: unknown;
 };
-
-type ValidationContext = Awaited<ReturnType<typeof getValidationContext>>;
 
 function key(value: string | undefined | null) {
     return (value ?? "").trim().toLowerCase();
@@ -212,22 +210,6 @@ function suggestedFixes(issues: ImportIssue[], warnings: ImportIssue[]) {
         .slice(0, 5);
 }
 
-function requestedShiftsFromInput(input: { shiftIds?: string[]; multiShiftId?: string | null }, context: ValidationContext) {
-    if (input.multiShiftId) {
-        const multiShift = context.multiShiftsById.get(input.multiShiftId);
-        return (multiShift?.components ?? []).map(component => ({
-            id: component.shiftId,
-            name: component.shiftName,
-            startTime: component.startTime,
-            endTime: component.endTime,
-        }));
-    }
-
-    return (input.shiftIds ?? [])
-        .map(shiftId => context.shiftsById.get(shiftId))
-        .filter((shift): shift is NonNullable<typeof shift> => Boolean(shift));
-}
-
 export class ImportWiringService {
     private static async loadSession(branchId: string, sessionId: string) {
         const session = await prisma.importSession.findFirst({
@@ -235,6 +217,7 @@ export class ImportWiringService {
             include: { rows: { orderBy: { rowNumber: "asc" } } },
         });
         if (!session) throw new Error("Import session not found");
+        assertCurrentImportExperience(session.sourceConfiguration);
         return session;
     }
 
@@ -339,99 +322,10 @@ export class ImportWiringService {
     ): Promise<ImportAvailabilityPreview> {
         await AccessPolicy.authorizeCapability(userId, branchId, "importView");
         const stagedSession = await this.loadSession(branchId, sessionId);
-        if (isSetupImport(stagedSession.sourceConfiguration)) {
-            if (!stagedSession.rows.some(row => row.id === input.rowId)) throw new Error("Import row not found");
-            const setupContext = await getValidationContext(branchId);
-            const mapping = normalizeMapping(stagedSession.mapping, []);
-            const branch = addSetupToValidationContext(setupContext, mapping.importOptions?.preparedSetup);
-            return setupAvailability(branch, stagedSession.rows.map(row => ({ ...row, normalizedData: normalizedFromRow(row) })), setupContext.activeAllocations, input);
-        }
-        const [session, context, baseShifts] = await Promise.all([
-            this.loadSession(branchId, sessionId),
-            getValidationContext(branchId),
-            SeatService.getShiftsCapacityWithMulti(userId, branchId),
-        ]);
-
-        const requestedShifts = requestedShiftsFromInput(input, context);
-        const sessionRows = session.rows.map(row => ({
-            id: row.id,
-            rowNumber: row.rowNumber,
-            status: row.status,
-            skipped: row.skipped,
-            rawData: row.rawData,
-            normalizedData: normalizedFromRow(row),
-        }));
-
-        const shifts = baseShifts.map(shift => {
-            const shiftCandidates = shift.type === "MULTISHIFT"
-                ? (shift.componentShiftIds ?? []).map(id => context.shiftsById.get(id)).filter((item): item is NonNullable<typeof item> => Boolean(item))
-                : [context.shiftsById.get(shift.shiftId)].filter((item): item is NonNullable<typeof item> => Boolean(item));
-            const stagedLabels = new Set(stagedRowsForRequestedShifts({
-                rowId: input.rowId,
-                rows: sessionRows,
-                requestedShifts: shiftCandidates,
-                context,
-            }).map(row => key(row.seatLabel)));
-            const stagedUsed = stagedLabels.size;
-            const stagedAvailable = Math.max(0, shift.available - stagedUsed);
-
-            return {
-                ...shift,
-                stagedUsed,
-                stagedAvailable,
-                available: stagedAvailable,
-                isFull: stagedAvailable === 0,
-                occupancyPercent: shift.totalSeats === 0
-                    ? 0
-                    : Math.round(((shift.used + stagedUsed) / shift.totalSeats) * 100),
-            };
-        });
-
-        const primaryShiftId = input.multiShiftId
-            ? requestedShifts[0]?.id
-            : input.shiftIds?.[0];
-
-        if (!primaryShiftId || requestedShifts.length === 0) {
-            return { shifts, seatMap: null, conflicts: [] };
-        }
-
-        const baseSeatMap = await SeatService.getSeatMap(userId, branchId, primaryShiftId, input.multiShiftId ?? undefined);
-        const stagedRows = stagedRowsForRequestedShifts({
-            rowId: input.rowId,
-            rows: sessionRows,
-            requestedShifts,
-            context,
-        });
-        const stagedBySeat = new Map(stagedRows.map(row => [key(row.seatLabel), row]));
-        let occupiedCount = 0;
-        const seats = baseSeatMap.seats.map(seat => {
-            const staged = stagedBySeat.get(key(seat.label));
-            const occupied = seat.occupied || Boolean(staged);
-            if (occupied) occupiedCount++;
-
-            return {
-                ...seat,
-                occupied,
-                occupiedBy: seat.occupied
-                    ? seat.occupiedBy
-                    : staged
-                        ? `Row ${staged.rowNumber}${staged.studentName ? `: ${staged.studentName}` : ""}`
-                        : null,
-                source: seat.occupied ? "existing" as const : staged ? "staged" as const : "available" as const,
-                stagedRowId: staged?.rowId,
-                stagedRowNumber: staged?.rowNumber,
-            };
-        });
-
-        return {
-            shifts,
-            seatMap: {
-                ...baseSeatMap,
-                occupiedCount,
-                availableCount: Math.max(0, baseSeatMap.totalSeats - occupiedCount),
-                seats,
-            },
-            conflicts: [],
-        };
+        if (!stagedSession.rows.some(row => row.id === input.rowId)) throw new Error("Import row not found");
+        const setupContext = await getValidationContext(branchId);
+        const mapping = normalizeMapping(stagedSession.mapping, []);
+        const branch = addSetupToValidationContext(setupContext, mapping.importOptions?.preparedSetup);
+        return setupAvailability(branch, stagedSession.rows.map(row => ({ ...row, normalizedData: normalizedFromRow(row) })), setupContext.activeAllocations, input);
     }
 }

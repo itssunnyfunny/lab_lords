@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => {
         assertBranchWritable: vi.fn(),
         sessionFindFirst: vi.fn(),
         runItemFindMany: vi.fn(),
+        planFindMany: vi.fn(),
         validateAllocation: vi.fn(),
         tx,
         transaction: vi.fn(async (operation: (client: typeof tx) => unknown) => operation(tx)),
@@ -33,6 +34,7 @@ vi.mock("@/lib/prisma", () => ({
         $transaction: mocks.transaction,
         importSession: { findFirst: mocks.sessionFindFirst },
         importRunItem: { findMany: mocks.runItemFindMany },
+        importPlan: { findMany: mocks.planFindMany },
     },
 }));
 
@@ -48,13 +50,14 @@ describe("PARTIAL import retry revalidation", () => {
             id: "session_1",
             branchId: "branch_1",
             sourceType: "CSV",
+            sourceConfiguration: { experience: "GUIDED_SETUP_V2" },
             engineVersion: 2,
             goal: "FULL",
             status: "PARTIAL",
             mapping: {
                 entityTypesDetected: ["STUDENT", "ALLOCATION", "PAYMENT"],
                 columnMappings: [{ sourceColumn: "Name", targetField: "student.name", confidence: 100 }],
-                importOptions: { paymentAction: "SKIP_PAYMENTS", paymentCycle: "SKIP_PAYMENTS" },
+                importOptions: { paymentPolicy: "CURRENT_CALENDAR_MONTH", allocationPolicy: "EXPLICIT_DECISION" },
             },
             fileMeta: { columns: ["Name"] },
             draftRevision: 4,
@@ -74,6 +77,7 @@ describe("PARTIAL import retry revalidation", () => {
                         monthlyFee: 1200,
                     },
                     allocation: { seatLabel: "A1", shiftName: "Morning" },
+                    payment: { status: "PAID", method: "UPI", amount: 1200 },
                 },
                 status: "NEEDS_REVIEW",
                 issues: [],
@@ -83,10 +87,11 @@ describe("PARTIAL import retry revalidation", () => {
                 createdEntityIds: { studentId: "student_1", allocationIds: ["allocation_1"] },
             }],
         });
-        mocks.runItemFindMany.mockResolvedValue([
+        mocks.runItemFindMany.mockResolvedValueOnce([
             { importRowId: "row_1", kind: "STUDENT", result: { entityIds: ["student_1"] } },
             { importRowId: "row_1", kind: "ALLOCATION", result: { entityIds: ["allocation_1"] } },
-        ]);
+        ]).mockResolvedValueOnce([{ importRowId: "row_1", run: { importPlanId: "review_1" } }]);
+        mocks.planFindMany.mockResolvedValue([{ id: "review_1", snapshot: { currentMonthReview: { businessDate: "2026-11-02" } } }]);
         mocks.tx.$queryRaw.mockResolvedValue([{ id: "session_1" }]);
         mocks.tx.importSession.findFirst.mockResolvedValue({ draftRevision: 4, archivedAt: null });
         mocks.tx.importSession.updateMany.mockResolvedValue({ count: 1 });
@@ -179,6 +184,9 @@ describe("PARTIAL import retry revalidation", () => {
             where: { id: "row_1" },
             data: expect.objectContaining({
                 status: "READY",
+                normalizedData: expect.objectContaining({
+                    payment: expect.objectContaining({ status: "PAID", method: "UPI", amount: 1200 }),
+                }),
                 issues: [],
                 warnings: [],
             }),

@@ -4,7 +4,6 @@ const mocks = vi.hoisted(() => ({
     getSessionUser: vi.fn(),
     updateMapping: vi.fn(),
     updateRows: vi.fn(),
-    answerQuestion: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({ getSessionUser: mocks.getSessionUser }));
@@ -14,20 +13,14 @@ vi.mock("@/importing/services/import-session.service", () => ({
         updateRows: mocks.updateRows,
     },
 }));
-vi.mock("@/importing/services/import-question.service", () => ({
-    ImportQuestionService: { answerQuestion: mocks.answerQuestion },
-}));
 
-type RevisionRoute = "mapping" | "rows" | "questions";
+type RevisionRoute = "mapping" | "rows";
 
 async function invoke(route: RevisionRoute, expectedRevision: unknown) {
-    const body = route === "questions"
-        ? { expectedRevision, questionId: "question_1", answer: "choice" }
-        : { expectedRevision };
     const request = new Request(`http://localhost/import/${route}`, {
-        method: route === "questions" ? "POST" : "PATCH",
+        method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ expectedRevision }),
     });
     const context = {
         params: Promise.resolve({ branchId: "branch_1", sessionId: "session_1" }),
@@ -36,12 +29,8 @@ async function invoke(route: RevisionRoute, expectedRevision: unknown) {
         const { PATCH } = await import("@/app/api/branches/[branchId]/import-sessions/[sessionId]/mapping/route");
         return PATCH(request, context);
     }
-    if (route === "rows") {
-        const { PATCH } = await import("@/app/api/branches/[branchId]/import-sessions/[sessionId]/rows/route");
-        return PATCH(request, context);
-    }
-    const { POST } = await import("@/app/api/branches/[branchId]/import-sessions/[sessionId]/questions/route");
-    return POST(request, context);
+    const { PATCH } = await import("@/app/api/branches/[branchId]/import-sessions/[sessionId]/rows/route");
+    return PATCH(request, context);
 }
 
 describe("revisioned import mutation routes", () => {
@@ -50,7 +39,6 @@ describe("revisioned import mutation routes", () => {
         mocks.getSessionUser.mockResolvedValue({ id: "user_1" });
         mocks.updateMapping.mockResolvedValue({ id: "session_1", draftRevision: 1 });
         mocks.updateRows.mockResolvedValue({ id: "session_1", draftRevision: 1 });
-        mocks.answerQuestion.mockResolvedValue({ id: "session_1", draftRevision: 1 });
     });
 
     it.each([
@@ -60,9 +48,6 @@ describe("revisioned import mutation routes", () => {
         ["rows", null],
         ["rows", ""],
         ["rows", "0"],
-        ["questions", null],
-        ["questions", ""],
-        ["questions", "0"],
     ] as const)("rejects invalid %s expectedRevision %#", async (route, expectedRevision) => {
         const response = await invoke(route, expectedRevision);
         const body = await response.json();
@@ -71,7 +56,6 @@ describe("revisioned import mutation routes", () => {
         expect(body).toMatchObject({ code: "INVALID_IMPORT_REVISION" });
         expect(mocks.updateMapping).not.toHaveBeenCalled();
         expect(mocks.updateRows).not.toHaveBeenCalled();
-        expect(mocks.answerQuestion).not.toHaveBeenCalled();
     });
 
     it("accepts revision zero as a number", async () => {

@@ -32,16 +32,19 @@ An owner can resume an unsettled recovery on the branch's current mandate after 
   match an explicit seat label, exact unique hours or a complete component set;
   it cannot invent a free-seat choice or convert absence into deferral.
 
-These rules apply to newly marked setup sessions; retained drafts, frozen plans
-and successful operations keep their original meanings and recovery evidence.
+As of 30 November 2026, file and paste creation always use this setup.
+Unmarked drafts and drafts marked `GUIDED_CURRENT_MONTH_V1` are retired.
+Their source must be uploaded afresh before further editing or a new commit.
+Retirement does not rewrite existing drafts or admitted runs. Identical commit
+replays use the recorded plan and operations.
 
 ## Guided import policy — 3 November 2026
 
-- **Must preserve—enforced:** New `GUIDED_CURRENT_MONTH_V1` sessions retain the
+- **Must preserve—enforced:** The current setup retains the
   original joining date and persist the first tracked cycle's **period start**
   as `billingStartAt`, even when no payment is created. Only eligible dues in
   the current month whose due date has arrived are scheduled. Normal generation
-  must not recreate excluded historical cycles. Earlier drafts keep their policy.
+  must not recreate excluded historical cycles.
 - **Must preserve—enforced:** A new guided commit is fenced to its reviewed
   runtime-local business date. Started runs and identical request replays retain
   their immutable outcomes. Partial/unclear financial facts and existing identity
@@ -278,7 +281,7 @@ unit/API/integration coverage.
 - **Must preserve—enforced:** Student spreadsheet import is a core capability
   for Basic, Standard and Pro, including active supported paid access after the
   trial. `students` permission, tenant/branch ownership, branch writability,
-  Import V2 enablement, validation, duplicates and mutation limits still apply.
+  validation, duplicate checks and mutation limits still apply.
   Branches without current write access cannot mutate import data. This does not grant
   attendance, staff controls, analytics, AI generation or WhatsApp to Basic.
 - **Must preserve—enforced:** Branch creation, scheduling removal, Undo,
@@ -1124,14 +1127,15 @@ unit/API/integration coverage.
   runs recover through their existing mutation ledger.
   (`importing/parsers/xlsx.parser.ts`, `importing/utils/row-normalizer.ts`,
   `importing/services/import-run.service.ts`)
-- **Must preserve—enforced:** New V2 starts fail closed unless
-  `IMPORT_V2_ENABLED=true`. Plan compilation fails closed unless
+- **Must preserve—enforced:** An authorized user on a writable branch can
+  stage an import on any supported plan. Plan compilation fails closed unless
   `IMPORT_MAX_PLANNED_MUTATIONS` is a configured positive integer, and a plan
   whose deterministic mutation-item count exceeds that cap is published as
   non-runnable. Compilation short-circuits at cap plus one before sorting or
   expanding the rest of a high-fan-out payment history. Repository defaults do
   not supply a Production cap.
-  (`lib/importFeature.ts`, V2 start routes, import feature tests)
+  (`lib/importFeature.ts`, `importing/services/import-plan.service.ts`,
+  `importing/services/import-run.service.ts`)
 - **Must preserve—enforced:** V2 draft mutations advance `draftRevision`.
   Published row evaluations cover the complete staged row set for exactly that
   revision, and a plan can run only when the active evaluation revision still
@@ -1238,15 +1242,17 @@ unit/API/integration coverage.
   survives through nullable references.
   (`importing/services/import-retention.service.ts`,
   `app/api/cron/imports/daily/route.ts`, retention tests)
-- **Service-layer contract—not DB-enforced:** Gemini mapping output is untrusted
+- **Service-layer contract—not DB-enforced:** Import provider mapping output is untrusted
   input. It must be parsed, sanitized, confidence-gated, and replaced with
   deterministic mapping when unusable. Imported rows must still pass normal
   service authorization, tenant, duplicate, fee, and allocation rules.
 - **Must preserve—enforced:** Import mapping runs deterministic mapping first.
-  Gemini receives only sanitized aliases for ambiguous headers, masked value
+  The selected server-side provider receives only sanitized aliases for ambiguous headers, masked value
   shapes and structural counts, and a branch summary made of counts/booleans;
   raw row values, complete headers, seat/shift names, fees, and branch
-  configuration are not sent to the model.
+  configuration are not sent to the model. OpenAI also receives the target fields
+  already matched locally and can propose a shift only from the opaque, confirmed
+  answer bindings above. Its failures fall back locally.
   (`importing/ai/import-column-mapper.ai.ts`, AI privacy tests)
 - **Must preserve—enforced:** Gemini is called only from server-side code. Branch
   report risks, health score, and actions remain deterministic; Gemini supplies

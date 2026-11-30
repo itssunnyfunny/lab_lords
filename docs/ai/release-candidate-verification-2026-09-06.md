@@ -29,10 +29,11 @@ fixtures without a reset. It now contains test data and is **no longer an empty
 bootstrap target**. Do not run the empty-bootstrap wrapper against it.
 
 The browser server used explicit DATABASE_URL/DIRECT_URL and empty ACCELERATE_URL.
-Real import rehearsal additionally used process-only IMPORT_V2_ENABLED=true,
-IMPORT_MAX_PLANNED_MUTATIONS=10 and empty GEMINI_API_KEY. The initial 503 responses
-with the import flag/cap absent were correct configuration holds; they did not
-justify weakening either check. No external Gemini request was made.
+This September rehearsal used the then-required import rollout switch, a
+process-only mutation cap of 10 and an empty Gemini key. The initial 503
+responses recorded the configuration required by that revision. The November 30
+implementation retired the switch and retained the positive plan cap.
+[Current import operations](../production-runbook.md#single-import-workspace--30-november-2026)
 
 ## Authenticated browser evidence
 

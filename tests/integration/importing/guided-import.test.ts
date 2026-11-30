@@ -2,7 +2,11 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { format } from "date-fns";
 import { randomUUID } from "node:crypto";
 const provider = vi.hoisted(() => ({ call: vi.fn() }));
-vi.mock("@/ai/llm/gemini.client", () => ({ callGeminiJson: provider.call, resolveGeminiProModel: () => "deterministic-provider-fixture" }));
+vi.mock("@/importing/ai/openai-import.client", async importOriginal => ({
+    ...await importOriginal<typeof import("@/importing/ai/openai-import.client")>(),
+    requestOpenAIImportMapping: (_model: string, prompt: { input: string }) => provider.call(prompt.input),
+}));
+import { ImportSetupService } from "@/importing/services/import-setup.service";
 import { ImportSessionService } from "@/importing/services/import-session.service";
 import { ImportPlanService } from "@/importing/services/import-plan.service";
 import { ImportRunService } from "@/importing/services/import-run.service";
@@ -22,10 +26,15 @@ import type { ImportPlanSnapshot } from "@/importing/contracts/import-v2.contrac
 
 type World = Awaited<ReturnType<typeof createTestWorld>>;
 async function draft(f: World, lines: string[]) {
-    const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", fileName: "synthetic.tsv", experience: "GUIDED_CURRENT_MONTH_V1", pastedTable: ["Name\tPhone\tJoined Date\tMonthly Fee\tShift\tSeat\tPayment Status\tPayment Method\tPaid Amount", ...lines].join("\n") });
+    const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", fileName: "synthetic.tsv", goal: "FULL", pastedTable: ["Name\tPhone\tJoined Date\tMonthly Fee\tShift\tSeat\tPayment Status\tPayment Method\tPaid Amount", ...lines].join("\n") });
     const detail = await ImportSessionService.analyzeSession(f.user.id, f.branch.id, created.id, 0);
     await ImportRunRunner.setAnalysisStatus({ importRunId: created.analysisRun.id, status: "COMPLETED" });
     return detail;
+}
+async function deferSeating(f: World, detail: Awaited<ReturnType<typeof draft>>) {
+    return ImportSetupService.resolve(f.user.id, f.branch.id, detail.id, {
+        expectedRevision: detail.draftRevision, action: "DEFER_UNRESOLVED",
+    });
 }
 async function commit(f: World, detail: Awaited<ReturnType<typeof draft>>) {
     const plan = await ImportPlanService.compilePlan({ userId: f.user.id, branchId: f.branch.id, sessionId: detail.id, targetRevision: detail.draftRevision, readinessPolicy: "READY_ROWS_ONLY" });
@@ -46,8 +55,9 @@ async function commit(f: World, detail: Awaited<ReturnType<typeof draft>>) {
 describe("guided import uses real parsing, policy, immutable plans and domain mutations", () => {
     beforeEach(async () => {
         await resetDatabase(); freezeTime(new Date(2026, 10, 2, 12));
-        vi.stubEnv("IMPORT_V2_ENABLED", "true"); vi.stubEnv("IMPORT_MAX_PLANNED_MUTATIONS", "1000");
-        provider.call.mockReset().mockResolvedValue({ ok: false, error: "Deterministic provider unavailable" });
+        vi.stubEnv("IMPORT_AI_PROVIDER", "openai"); vi.stubEnv("OPENAI_IMPORT_MODEL", "gpt-5.4-mini");
+        vi.stubEnv("OPENAI_IMPORT_PROMPT", "contextual"); vi.stubEnv("IMPORT_MAX_PLANNED_MUTATIONS", "1000");
+        provider.call.mockReset().mockResolvedValue({ ok: false, status: "unavailable", error: "Deterministic provider unavailable" });
     });
     afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); restoreTime(); });
     afterAll(disconnectDatabase);
@@ -58,8 +68,8 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
     async function chooseRowPaymentStatus(f: World, detail: Awaited<ReturnType<typeof draft>>, status: "DUE" | "PAID") {
         const row = detail.rows[0];
         const editorRow = { normalizedData: row.normalizedData as ImportNormalizedRow, rawData: row.rawData as Record<string, string>, mappedData: row.mappedData };
-        const editor = draftFromImportRowWithFallback(editorRow, detail.mapping.columnMappings, "RECORDED_ONLY");
-        const normalizedData = normalizedFromImportDraft(editorRow, { ...editor, paymentStatus: status }, detail.branchContext, "RECORDED_ONLY");
+        const editor = draftFromImportRowWithFallback(editorRow, detail.mapping.columnMappings);
+        const normalizedData = normalizedFromImportDraft(editorRow, { ...editor, paymentStatus: status }, detail.branchContext);
         return ImportSessionService.updateRows(f.user.id, f.branch.id, detail.id, {
             expectedRevision: detail.draftRevision, edits: [{ rowId: row.id, normalizedData }],
         });
@@ -166,10 +176,11 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
     });
     it("keeps saved progress visible when an early recorded payment is rechecked", async () => {
         const f = await world();
-        const detail = await draft(f, [
+        const prepared = await draft(f, [
             "Saved Student\t\t2026-01-01\t500\t\t\t\t\t",
             "Pending Student\t\t2026-01-15\t600\t\t\tPAID\tCASH\t600",
         ]);
+        const detail = await deferSeating(f, prepared);
         await commit(f, detail);
         const before = await ImportSessionService.getSessionDetail(f.user.id, f.branch.id, detail.id);
         const facts = before.rows.map(row => ({ id: row.id, normalizedData: row.normalizedData, createdEntityIds: row.createdEntityIds }));
@@ -196,7 +207,8 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
     });
     it.each(["BASIC", "STANDARD", "PRO"] as const)("prepares structured records on %s without a column approval step, and never backfills", async tier => {
         const f = await world(tier);
-        const detail = await draft(f, ["Past Student\t9876501001\t2026-01-01\t1000\t\t\t\t\t", "Today Student\t9876501002\t2026-01-02\t1000\t\t\t\t\t", "Future Student\t9876501003\t2026-01-15\t1000\t\t\tDUE\t\t1000", "New Student\t9876501004\t2026-11-01\t1000\t\t\t\t\t"]);
+        const prepared = await draft(f, ["Past Student\t9876501001\t2026-01-01\t1000\t\t\t\t\t", "Today Student\t9876501002\t2026-01-02\t1000\t\t\t\t\t", "Future Student\t9876501003\t2026-01-15\t1000\t\t\tDUE\t\t1000", "New Student\t9876501004\t2026-11-01\t1000\t\t\t\t\t"]);
+        const detail = await deferSeating(f, prepared);
         expect(detail.questions).toEqual([]); expect(detail.guidance?.needsHelp).toBe(0);
         expect(detail.rows.map(row => row.paymentOutcome?.state)).toEqual(["CREATE_NOW", "CREATE_NOW", "GENERATE_LATER", "NO_DUE"]);
         expect(await db.student.count()).toBe(0);
@@ -215,7 +227,7 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
     });
     it("reviews distinct fee outcomes and reports only the operations actually saved", async () => {
         const f = await world();
-        const detail = await draft(f, [
+        const prepared = await draft(f, [
             "Due Student\t9876509001\t2026-01-01\t1000\t\t\t\t\t",
             "Paid Student\t9876509002\t2026-01-01\t1200\t\t\tPAID\tCASH\t1200",
             "Waived Student\t9876509003\t2026-01-01\t800\t\t\tWAIVED\t\t800",
@@ -225,6 +237,7 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
             "Missing Fee\t9876509007\t2026-01-01\t\t\t\t\t\t",
             "Invalid Fee\t9876509008\t2026-01-01\tunknown\t\t\t\t\t",
         ]);
+        const detail = await deferSeating(f, prepared);
         expect(detail.guidance?.preparation.canImprove).toBe(false);
         expect(detail.guidance?.financialNeedsHelp).toBe(3);
         const { plan, run } = await commit(f, detail);
@@ -296,9 +309,9 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
         detail = await ImportSessionService.confirmShiftInterpretation(f.user.id, f.branch.id, detail.id, { expectedRevision: detail.draftRevision, source: "FD", targetId: f.shift.id });
         expect(detail.rows[1].normalizedData).toMatchObject({ allocation: { shiftName: "F.D." } });
         provider.call.mockImplementationOnce(async (prompt: string) => {
-            const current = JSON.parse(prompt.match(/opaque structural context\):\n([^\n]+)/)![1]);
+            const current = JSON.parse(prompt).draft;
             const assistance = current.shiftAssistance;
-            expect(prompt).toContain('Uploaded columns:\n[]');
+            expect(JSON.parse(prompt).columns).toEqual([]);
             for (const value of ["Owner Confirmed", "Remaining One", "9876501102", "Full Day", "F.D.", f.shift.id, detail.id]) expect(prompt).not.toContain(value);
             return { ok: true, data: { entityTypesDetected: ["STUDENT"], columnMappings: [], questions: [], warnings: [],
                 draftShiftProposals: assistance.groups.map((group: { sourceAlias: string; meaningAlias: string }) => {
@@ -312,19 +325,19 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
         expect(detail.rows.slice(0, 3).every(row => (row.normalizedData as ImportNormalizedRow).allocation?.shiftName === "Full Day")).toBe(true);
         expect(detail.rows[3].normalizedData).toEqual(confirmed);
         expect(detail.rows.slice(1, 3).every(row => !(row.issues as Array<{ code: string }>).some(issue => issue.code.includes("SHIFT")))).toBe(true);
-        expect(detail.guidance?.needsHelp).toBe(1);
+        expect(detail.guidance?.setup.counts.decision).toBe(4);
         expect(await db.student.count()).toBe(0);
     });
     it.each(["300", "300.50"])("retains newly interpreted financial source %s while preparing a remaining shift", async receipt => {
         const f = await world();
-        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", experience: "GUIDED_CURRENT_MONTH_V1",
+        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", goal: "FULL",
             pastedTable: `Name\tJoined Date\tMonthly Fee\tShift\tUnknown Receipt\nFirst Meaning\t2026-01-01\t1000\tFD\t\nRemaining\t2026-01-01\t1000\tF.D.\t${receipt}` });
         let detail = await ImportSessionService.analyzeSession(f.user.id, f.branch.id, created.id);
         await ImportRunRunner.setAnalysisStatus({ importRunId: created.analysisRun.id, status: "COMPLETED" });
         detail = await ImportSessionService.confirmShiftInterpretation(f.user.id, f.branch.id, detail.id, { expectedRevision: detail.draftRevision, source: "FD", targetId: f.shift.id });
         provider.call.mockImplementationOnce(async (prompt: string) => {
-            const aliases = JSON.parse(prompt.match(/Uploaded columns:\n([^\n]+)/)![1]);
-            const context = JSON.parse(prompt.match(/opaque structural context\):\n([^\n]+)/)![1]).shiftAssistance;
+            const aliases = JSON.parse(prompt).columns;
+            const context = JSON.parse(prompt).draft.shiftAssistance;
             return { ok: true, data: { entityTypesDetected: ["STUDENT", "PAYMENT"], columnMappings: [{ sourceColumn: aliases[0], targetField: "payment.amount", confidence: 99 }],
                 questions: [], warnings: [], draftShiftProposals: [{ sourceAlias: context.groups[0].sourceAlias, choiceAlias: context.answers[0].choiceAlias, answerAlias: context.answers[0].answerAlias }] } };
         });
@@ -340,14 +353,14 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
         let detail = await draft(f, [`Student\t9876501201\t2026-01-01\t1000\t\t\t\t\t${receipt}`]);
         const row = detail.rows[0];
         const editorRow = { normalizedData: row.normalizedData as ImportNormalizedRow, rawData: row.rawData as Record<string, string>, mappedData: row.mappedData };
-        const editor = draftFromImportRowWithFallback(editorRow, detail.mapping.columnMappings, "RECORDED_ONLY");
+        const editor = draftFromImportRowWithFallback(editorRow, detail.mapping.columnMappings);
         expect(editor.paymentAmount).toBe(receipt);
         detail = await ImportSessionService.updateRows(f.user.id, f.branch.id, detail.id, { expectedRevision: detail.draftRevision,
-            edits: [{ rowId: row.id, normalizedData: normalizedFromImportDraft(editorRow, { ...editor, paymentAmount: "" }, detail.branchContext, "RECORDED_ONLY") }] });
+            edits: [{ rowId: row.id, normalizedData: normalizedFromImportDraft(editorRow, { ...editor, paymentAmount: "" }, detail.branchContext) }] });
         const reloaded = detail.rows[0];
-        const reopened = draftFromImportRowWithFallback({ normalizedData: reloaded.normalizedData as ImportNormalizedRow, rawData: reloaded.rawData as Record<string, string>, mappedData: reloaded.mappedData }, detail.mapping.columnMappings, "RECORDED_ONLY");
+        const reopened = draftFromImportRowWithFallback({ normalizedData: reloaded.normalizedData as ImportNormalizedRow, rawData: reloaded.rawData as Record<string, string>, mappedData: reloaded.mappedData }, detail.mapping.columnMappings);
         expect(reopened.paymentAmount).toBe("");
-        expect(reloaded.issues).toEqual([]);
+        expect(reloaded.issues).toEqual([expect.objectContaining({ code: "ALLOCATION_DECISION_REQUIRED" })]);
     });
     it("rejects a stale provider publication and leaves manual correction usable", async () => {
         const f = await world(); let detail = await draft(f, ["Student\t9876501001\t2026-01-01\t1000\tFD\t\t\t\t"]);
@@ -359,38 +372,39 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
         const rejected = expect(pending).rejects.toMatchObject({ code: "IMPORT_ANALYSIS_OWNERSHIP_LOST" });
         await started;
         await ImportSessionService.updateRows(f.user.id, f.branch.id, detail.id, { expectedRevision: detail.draftRevision, edits: [{ rowId: detail.rows[0].id, normalizedData: { student: { name: "Owner Confirmed", joinedAt: "2026-01-01T00:00:00.000Z", monthlyFee: 1400 } } }] });
-        finish({ ok: false, error: "Provider failed" }); await rejected;
+        finish({ ok: false, status: "unavailable", error: "Provider failed" }); await rejected;
         const current = await ImportSessionService.getSessionDetail(f.user.id, f.branch.id, detail.id);
         expect(current.rows[0].normalizedData).toMatchObject({ student: { name: "Owner Confirmed", monthlyFee: 1400 } });
-        expect(current.guidance?.needsHelp).toBe(0);
+        expect(current.rows[0].issues).toEqual([expect.objectContaining({ code: "ALLOCATION_DECISION_REQUIRED" })]);
     });
     it("applies confidence-validated provider mappings and requires an explicit decision for unrecognized values", async () => {
         const f = await world();
         provider.call.mockImplementation(async (prompt: string) => {
-            const columns = JSON.parse(prompt.match(/Uploaded columns:\n([^\n]+)/)![1]) as string[];
+            const columns = JSON.parse(prompt).columns as string[];
             return { ok: true, data: { entityTypesDetected: ["STUDENT"], columnMappings: columns.map(sourceColumn => ({ sourceColumn, targetField: "student.phone", confidence: 99 })) } };
         });
-        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", experience: "GUIDED_CURRENT_MONTH_V1", pastedTable: "Name\tJoined Date\tMonthly Fee\tReach Me\nSynthetic Student\t2026-01-01\t1000\t9876501001" });
+        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", goal: "FULL", pastedTable: "Name\tJoined Date\tMonthly Fee\tReach Me\nSynthetic Student\t2026-01-01\t1000\t9876501001" });
         const prepared = await ImportSessionService.analyzeSession(f.user.id, f.branch.id, created.id);
         expect(prepared.rows[0].normalizedData).toMatchObject({ student: { phone: "+91 98765 01001" } });
-        expect(prepared.guidance?.needsHelp).toBe(0);
+        expect(prepared.rows[0].issues).toEqual([expect.objectContaining({ code: "ALLOCATION_DECISION_REQUIRED" })]);
         expect(prepared.mapping.columnMappings.find(column => column.sourceColumn === "Reach Me")).toMatchObject({ source: "AI", targetField: "student.phone", needsReview: false });
         expect(provider.call.mock.calls[0][0]).not.toContain("Synthetic Student");
-        provider.call.mockResolvedValue({ ok: false, error: "Provider unavailable" });
-        const ambiguous = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", experience: "GUIDED_CURRENT_MONTH_V1", pastedTable: "Name\tJoined Date\tMonthly Fee\tUnrecognized\nAnother Student\t2026-01-01\t1000\t300" });
+        provider.call.mockResolvedValue({ ok: false, status: "unavailable", error: "Provider unavailable" });
+        const ambiguous = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", goal: "FULL", pastedTable: "Name\tJoined Date\tMonthly Fee\tUnrecognized\nAnother Student\t2026-01-01\t1000\t300" });
         const held = await ImportSessionService.analyzeSession(f.user.id, f.branch.id, ambiguous.id);
         expect(held.guidance?.needsHelp).toBe(1);
         expect(held.rows[0].issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "SOURCE_COLUMN_REVIEW" })]));
         const confirmed = await ImportSessionService.updateMapping(f.user.id, f.branch.id, held.id, { expectedRevision: held.draftRevision,
             columnMappings: held.mapping.columnMappings.map(column => ({ ...column, needsReview: false })) });
         provider.call.mockImplementation(async (prompt: string) => ({ ok: true, data: { entityTypesDetected: ["STUDENT"],
-            columnMappings: (JSON.parse(prompt.match(/Uploaded columns:\n([^\n]+)/)![1]) as string[]).map(sourceColumn => ({ sourceColumn, targetField: "student.phone", confidence: 99 })) } }));
+            columnMappings: (JSON.parse(prompt).columns as string[]).map(sourceColumn => ({ sourceColumn, targetField: "student.phone", confidence: 99 })) } }));
         const reanalyzed = await ImportSessionService.analyzeSession(f.user.id, f.branch.id, held.id, confirmed.draftRevision);
         expect(reanalyzed.mapping.columnMappings.find(column => column.sourceColumn === "Unrecognized")?.targetField).toBe("ignore");
     });
     it("holds partial facts and duplicate existing identities, preserving paid and waived truth", async () => {
         const f = await world(); const existing = await createStudent({ branchId: f.branch.id, name: "Existing", phone: "9876501004", monthlyFee: 900, billingStartAt: new Date("2026-02-01T00:00:00Z") });
-        const detail = await draft(f, ["Paid\t9876501001\t2026-01-01\t1000\t\t\tPAID\tUPI\t1000", "Waived\t9876501002\t2026-01-01\t1000\t\t\tWAIVED\t\t", "Partial\t9876501003\t2026-01-01\t1000\t\t\tPAID\tCASH\t300", "Existing\t9876501004\t2026-01-01\t1000\t\t\tDUE\t\t"]);
+        const prepared = await draft(f, ["Paid\t9876501001\t2026-01-01\t1000\t\t\tPAID\tUPI\t1000", "Waived\t9876501002\t2026-01-01\t1000\t\t\tWAIVED\t\t", "Partial\t9876501003\t2026-01-01\t1000\t\t\tPAID\tCASH\t300", "Existing\t9876501004\t2026-01-01\t1000\t\t\tDUE\t\t"]);
+        const detail = await deferSeating(f, prepared);
         expect(detail.guidance?.needsHelp).toBe(2);
         const { run } = await commit(f, detail);
         expect((await db.importRun.findUniqueOrThrow({ where: { id: run.id } })).status).toBe("COMPLETED_WITH_ISSUES");
@@ -419,7 +433,8 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
         expect(await db.seatAllocation.count({ where: { seatId: free.id, studentId: { not: occupant.id } } })).toBe(0);
     });
     it("fences date-crossing commits and rejects foreign branches and insufficient permissions", async () => {
-        const f = await world(); const detail = await draft(f, ["Student\t9876501001\t2026-01-15\t1000\t\t\t\t\t"]);
+        const f = await world(); const prepared = await draft(f, ["Student\t9876501001\t2026-01-15\t1000\t\t\t\t\t"]);
+        const detail = await deferSeating(f, prepared);
         const plan = await ImportPlanService.compilePlan({ userId: f.user.id, branchId: f.branch.id, sessionId: detail.id, targetRevision: detail.draftRevision, readinessPolicy: "READY_ROWS_ONLY" });
         vi.setSystemTime(new Date(2026, 10, 15, 12));
         await expect(ImportPlanService.getPlanForCommit(f.user.id, f.branch.id, detail.id, plan.id)).rejects.toMatchObject({ code: "IMPORT_BUSINESS_DATE_CHANGED" });
@@ -479,16 +494,16 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
     });
     it("cancels preparation while retaining an editable guided draft", async () => {
         const f = await world();
-        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", experience: "GUIDED_CURRENT_MONTH_V1", pastedTable: "Name\tJoined Date\tMonthly Fee\nStudent\t2026-01-01\t1000" });
+        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", goal: "FULL", pastedTable: "Name\tJoined Date\tMonthly Fee\nStudent\t2026-01-01\t1000" });
         await ImportRunService.requestCancel(f.user.id, f.branch.id, created.analysisRun.id);
         const current = await ImportSessionService.getSessionDetail(f.user.id, f.branch.id, created.id);
         expect(current.status).toBe("NEEDS_MAPPING"); expect(current.draftRevision).toBe(1);
         const prepared = await ImportSessionService.analyzeSession(f.user.id, f.branch.id, created.id, current.draftRevision);
-        expect(prepared.guidance?.needsHelp).toBe(0);
+        expect(prepared.rows[0].issues).toEqual([expect.objectContaining({ code: "ALLOCATION_DECISION_REQUIRED" })]);
     });
     it.each(["new", "conflicting"] as const)("keeps %s financial interpretation visible after a grouped answer and reanalysis", async kind => {
         const f = await world();
-        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", experience: "GUIDED_CURRENT_MONTH_V1",
+        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", goal: "FULL",
             pastedTable: `Name\tPhone\tJoined Date\tMonthly Fee\tShift\tReceipt Detail\tPaid Amount\tPayment Status\tPayment Method\nStudent\t9876501001\t2026-01-01\t1000\tFD\t300\t${kind === "conflicting" ? "1000" : ""}\tPAID\tCASH` });
         let detail = await ImportSessionService.analyzeSession(f.user.id, f.branch.id, created.id);
         await ImportRunRunner.setAnalysisStatus({ importRunId: created.analysisRun.id, status: "COMPLETED" });
@@ -522,13 +537,13 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
     });
     it("applies a validated new AI amount mapping to the corrected draft without overwriting the confirmed shift", async () => {
         const f = await world();
-        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", experience: "GUIDED_CURRENT_MONTH_V1",
+        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", goal: "FULL",
             pastedTable: "Name\tJoined Date\tMonthly Fee\tShift\tReceipt Detail\tPayment Status\tPayment Method\nStudent\t2026-01-01\t1000\tFD\t300\tPAID\tCASH" });
         let detail = await ImportSessionService.analyzeSession(f.user.id, f.branch.id, created.id);
         await ImportRunRunner.setAnalysisStatus({ importRunId: created.analysisRun.id, status: "COMPLETED" });
         detail = await ImportSessionService.confirmShiftInterpretation(f.user.id, f.branch.id, detail.id, { expectedRevision: detail.draftRevision, source: "FD", targetId: f.shift.id });
         provider.call.mockImplementation(async (prompt: string) => ({ ok: true, data: { entityTypesDetected: ["STUDENT", "PAYMENT"],
-            columnMappings: (JSON.parse(prompt.match(/Uploaded columns:\n([^\n]+)/)![1]) as string[]).map(sourceColumn => ({ sourceColumn, targetField: "payment.amount", confidence: 99 })) } }));
+            columnMappings: (JSON.parse(prompt).columns as string[]).map(sourceColumn => ({ sourceColumn, targetField: "payment.amount", confidence: 99 })) } }));
         detail = await ImportSessionService.analyzeSession(f.user.id, f.branch.id, detail.id);
         expect(detail.rows[0].normalizedData).toMatchObject({ allocation: { shiftName: "Full Day" }, payment: { amount: 300 } });
         expect(detail.rows[0].issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "PARTIAL_PAYMENT_REVIEW" })]));
@@ -536,7 +551,7 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
     });
     it("rejects duplicate financial column meanings instead of discarding one source amount", async () => {
         const f = await world();
-        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", experience: "GUIDED_CURRENT_MONTH_V1",
+        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", goal: "FULL",
             pastedTable: "Name\tJoined Date\tMonthly Fee\tReceipt Detail\tPaid Amount\tPayment Status\tPayment Method\nStudent\t2026-01-01\t1000\t300\t1000\tPAID\tCASH" });
         const detail = await ImportSessionService.analyzeSession(f.user.id, f.branch.id, created.id);
         await expect(ImportSessionService.updateMapping(f.user.id, f.branch.id, detail.id, { expectedRevision: detail.draftRevision,
@@ -545,12 +560,13 @@ describe("guided import uses real parsing, policy, immutable plans and domain mu
     });
     it("does not change a row imported between the mapping read and the publication lock", async () => {
         const f = await world();
-        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", experience: "GUIDED_CURRENT_MONTH_V1",
+        const created = await ImportSessionService.createSession(f.user.id, f.branch.id, { sourceType: "PASTED_TABLE", goal: "FULL",
             pastedTable: "Name\tJoined Date\tMonthly Fee\tShift\tReceipt Detail\nReady Student\t2026-01-01\t1000\tFD\t300\nHeld Student\t\t1000\tFD\t300" });
         let detail = await ImportSessionService.analyzeSession(f.user.id, f.branch.id, created.id);
         await ImportRunRunner.setAnalysisStatus({ importRunId: created.analysisRun.id, status: "COMPLETED" });
         detail = await ImportSessionService.updateMapping(f.user.id, f.branch.id, detail.id, { expectedRevision: detail.draftRevision, columnMappings: detail.mapping.columnMappings.map(column => ({ ...column, needsReview: false })) });
         detail = await ImportSessionService.confirmShiftInterpretation(f.user.id, f.branch.id, detail.id, { expectedRevision: detail.draftRevision, source: "FD", targetId: f.shift.id });
+        detail = await deferSeating(f, detail);
         const rowId = detail.rows[0].id;
         let saved: Awaited<ReturnType<typeof db.importRow.findUniqueOrThrow>> | undefined;
         const findFirst = prisma.importSession.findFirst.bind(prisma.importSession);

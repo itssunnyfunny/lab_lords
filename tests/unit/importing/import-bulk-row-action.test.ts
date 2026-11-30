@@ -32,6 +32,7 @@ describe("all-affected import row actions", () => {
         mocks.tx.$queryRaw.mockResolvedValue([{ id: "session_1" }]);
         mocks.tx.importSession.findFirst.mockResolvedValue({
             engineVersion: 2,
+            sourceConfiguration: { experience: "GUIDED_SETUP_V2" },
             status: "VALIDATED",
             draftRevision: 7,
             archivedAt: null,
@@ -85,6 +86,7 @@ describe("all-affected import row actions", () => {
     it("fails the CAS before resolving matching rows", async () => {
         mocks.tx.importSession.findFirst.mockResolvedValueOnce({
             engineVersion: 2,
+            sourceConfiguration: { experience: "GUIDED_SETUP_V2" },
             status: "VALIDATED",
             draftRevision: 8,
             archivedAt: null,
@@ -98,6 +100,18 @@ describe("all-affected import row actions", () => {
 
         expect(mocks.tx.importRow.findMany).not.toHaveBeenCalled();
         expect(mocks.tx.importRow.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("rejects a retired draft under the scoped lock before changing any rows", async () => {
+        mocks.tx.importSession.findFirst.mockResolvedValueOnce({
+            engineVersion: 2, status: "VALIDATED", draftRevision: 7, archivedAt: null, sourceConfiguration: {},
+        });
+        const { ImportSessionService } = await import("@/importing/services/import-session.service");
+        await expect(ImportSessionService.updateRows("user_1", "branch_1", "session_1", {
+            expectedRevision: 7, skipRowIds: ["row_1"],
+        })).rejects.toMatchObject({ code: "IMPORT_EXPERIENCE_RETIRED" });
+        expect(mocks.tx.importRow.updateMany).not.toHaveBeenCalled();
+        expect(mocks.tx.importSession.update).not.toHaveBeenCalled();
     });
 });
 

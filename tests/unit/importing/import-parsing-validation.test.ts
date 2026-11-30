@@ -22,18 +22,15 @@ import {
 import { promoteKnownMultiShiftAllocation } from "@/importing/utils/shift-alias-resolver";
 import {
     draftFromImportRow,
-    feeFromSelection,
-    feeLooksAutoFilled,
     importRowFieldValue,
     normalizedFromImportDraft,
     numberFromDraft,
 } from "@/importing/utils/manual-row-draft";
-import { buildImportPlanChecks, createImportPlanVersion, getBlockingImportPlanChecks } from "@/importing/utils/import-plan-checks";
 import { inferConfirmedPaymentMapping } from "@/importing/utils/payment-mapping-inference";
 import { assertImportRowLimit, MAX_IMPORT_ROWS, statusForValidation } from "@/importing/services/import-session.service";
 import { validateRequiredImportFields } from "@/importing/validators/import-required-fields.validator";
 import { validateImportPayment } from "@/importing/validators/import-payment.validator";
-import { IMPORT_TARGET_FIELDS, type ImportMappingState } from "@/importing/contracts/import-session.contract";
+import { IMPORT_TARGET_FIELDS } from "@/importing/contracts/import-session.contract";
 import { validateImportAllocation } from "@/importing/validators/import-allocation.validator";
 import { validateImportSeat } from "@/importing/validators/import-seat.validator";
 import { validateImportShift } from "@/importing/validators/import-shift.validator";
@@ -610,83 +607,6 @@ describe("import mapping and validation", () => {
         expect(result.warnings.some(warning => warning.code === "PAYMENT_JOINED_AT_REQUIRED")).toBe(true);
     });
 
-    it("blocks import plans where payment action and cycle disagree", () => {
-        const checks = buildImportPlanChecks({
-            hasOpenQuestions: false,
-            mapping: {
-                entityTypesDetected: ["STUDENT", "PAYMENT"],
-                columnMappings: [],
-                importOptions: {
-                    paymentAction: "GENERATE_DUE",
-                    paymentCycle: "SKIP_PAYMENTS",
-                },
-            },
-            rows: [{
-                id: "row_1",
-                status: "READY",
-                skipped: false,
-                normalizedData: { student: { name: "Asha" }, payment: { amount: 1200 } },
-            }],
-        });
-
-        expect(getBlockingImportPlanChecks(checks).map(check => check.code)).toContain("PAYMENT_PLAN");
-    });
-
-    it("builds the same plan version from preview rowId and commit row id", () => {
-        const base = {
-            sessionId: "session_1",
-            status: "READY_TO_COMMIT",
-            mapping: {
-                entityTypesDetected: ["STUDENT"],
-                columnMappings: [],
-                importOptions: { paymentCycle: "SKIP_PAYMENTS", paymentAction: "SKIP_PAYMENTS" },
-            } as ImportMappingState,
-        };
-        const row = {
-            status: "READY",
-            normalizedData: { student: { name: "Asha" } },
-            issues: [],
-            warnings: [],
-        };
-
-        expect(createImportPlanVersion({
-            ...base,
-            rows: [{ ...row, rowId: "row_1" }],
-        })).toBe(createImportPlanVersion({
-            ...base,
-            rows: [{ ...row, id: "row_1", skipped: false }],
-        }));
-    });
-
-    it("does not count deferred allocation rows as seat links in the import plan", () => {
-        const checks = buildImportPlanChecks({
-            hasOpenQuestions: false,
-            mapping: {
-                entityTypesDetected: ["STUDENT", "ALLOCATION"],
-                columnMappings: [],
-                importOptions: { skipConflictingAllocations: true },
-            },
-            rows: [{
-                id: "row_1",
-                status: "WARNING",
-                skipped: false,
-                normalizedData: { student: { name: "Asha" }, allocation: { seatLabel: "A1", shiftName: "Morning" } },
-                warnings: [{
-                    code: "ALLOCATION_SKIPPED_CONFLICT",
-                    field: "allocation.seatLabel",
-                    message: "Student will import without allocation.",
-                    severity: "info",
-                }],
-            }],
-        });
-
-        expect(checks.find(check => check.code === "SEAT_SHIFT_LINKS")).toMatchObject({
-            status: "warning",
-            count: 0,
-        });
-        expect(getBlockingImportPlanChecks(checks)).toEqual([]);
-    });
-
     it("promotes known multi-shift names from plain shift columns", () => {
         const normalized = promoteKnownMultiShiftAllocation(
             { student: { name: "Asha" }, allocation: { seatLabel: "A1", shiftName: "Full Time" } },
@@ -841,14 +761,7 @@ describe("import mapping and validation", () => {
         expect(normalized.student?.feeSource).toBe("BRANCH_DEFAULT");
     });
 
-    it("handles manual row draft field extraction and fee helpers", () => {
-        const branchContext = {
-            defaultFee: 900,
-            defaultAdmissionFee: 0,
-            seats: [{ id: "seat_1", label: "A1" }],
-            shifts: [{ id: "shift_1", name: "Morning", startTime: null, endTime: null, price: 1200 }],
-            multiShifts: [{ id: "multi_1", name: "Full Time", price: 2500, componentShiftNames: ["Morning", "Evening"] }],
-        };
+    it("extracts manual row draft fields and numeric values", () => {
         const row: { normalizedData: ImportNormalizedRow } = {
             normalizedData: {
                 student: { name: "Asha", phone: "9876543210", joinedAt: "2026-01-01T00:00:00.000Z", monthlyFee: 1200 },
@@ -873,10 +786,6 @@ describe("import mapping and validation", () => {
         expect(importRowFieldValue({ normalizedData: null }, "studentName")).toBe("");
         expect(numberFromDraft("Rs 1,299.60")).toBe(1300);
         expect(numberFromDraft("abc")).toBeUndefined();
-        expect(feeLooksAutoFilled({ ...draftFromImportRow(row), fee: "" }, branchContext)).toBe(true);
-        expect(feeLooksAutoFilled({ ...draftFromImportRow(row), fee: "777" }, branchContext)).toBe(false);
-        expect(feeFromSelection({ ...draftFromImportRow(row), shift: "", multiShift: "Full Time" }, branchContext)).toBe("2500");
-        expect(feeFromSelection({ ...draftFromImportRow(row), shift: "Morning", multiShift: "" }, branchContext)).toBe("1200");
     });
 
     it("treats phone-only matches as hints and name-plus-phone as the canonical duplicate", () => {

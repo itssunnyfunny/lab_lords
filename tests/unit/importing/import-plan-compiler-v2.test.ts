@@ -4,7 +4,6 @@ import {
     compileImportPlanSnapshot,
     createImportMutationRequestHash,
     createImportRequestHash,
-    readinessPolicyFromLegacyCommitMode,
 } from "@/importing/utils/import-plan-compiler";
 
 const mapping: ImportMappingState = {
@@ -91,7 +90,6 @@ describe("Import Assistance V2 plan compiler", () => {
         expect(partial).toMatchObject({ readyRows: 1, blockedRows: 1, skippedRows: 1 });
         expect(allReady.canRun).toBe(false);
         expect(allReady.checks.find(check => check.code === "ALL_ROWS_READY")?.status).toBe("block");
-        expect(readinessPolicyFromLegacyCommitMode("STRICT_ALL_OR_NOTHING")).toBe("REQUIRE_ALL_ROWS_READY");
     });
 
     it("compiles one ledger item per deterministic mutation and payment cycle", () => {

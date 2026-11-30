@@ -19,7 +19,7 @@ these; unrelated owner tooling remains outside all four commits.
   assigned to `lablords.in` and `www.lablords.in`. Earlier ready production records
   corroborate the three feature releases. This does not claim fresh authenticated
   production use, database inspection or a physical-device smoke test.
-- **Remaining confirmation:** current Import V2 enablement and WhatsApp's separate
+- **Remaining confirmation:** deployed import availability and WhatsApp's separate
   delivery, automation, reports, notices and commercial rollout. No new promises
   or unavailable/coming-soon labels are published for those unresolved items.
 

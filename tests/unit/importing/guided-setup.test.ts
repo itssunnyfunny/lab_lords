@@ -12,13 +12,17 @@ describe("reviewed owner setup", () => {
         expect(suggestedWorkspaceName(" Shani ")).toBe("Shani’s workspace");
         expect(suggestedWorkspaceName(null)).toBe("My workspace");
     });
-    it("keeps old drafts separate and makes missing seating different from explicit deferral", () => {
-        expect(allocationDecisionIssues({}, guidedImportOptions())).toEqual([]);
-        expect(allocationDecisionIssues({}, guidedImportOptions(undefined, true))).toHaveLength(1);
-        expect(allocationDecisionIssues({ allocation: { deferred: true } }, guidedImportOptions(undefined, true))).toEqual([]);
+    it("requires a seating decision or explicit deferral for the current setup", () => {
+        expect(allocationDecisionIssues({}, guidedImportOptions())).toHaveLength(1);
+        expect(allocationDecisionIssues({ allocation: { deferred: true } }, guidedImportOptions())).toEqual([]);
         expect(assignmentState({ normalizedData: {} })).toBe("decision");
         expect(assignmentState({ normalizedData: { allocation: { deferred: true } } })).toBe("deferred");
-        expect(guidedImportOptions({ skipConflictingAllocations: true, skipUnknownShiftAllocations: true }, true)).toMatchObject({ skipConflictingAllocations: false, skipUnknownShiftAllocations: false });
+        const policy = guidedImportOptions({ skipConflictingAllocations: true, skipUnknownShiftAllocations: true,
+            defaultJoinedAt: "2026-01-01", defaultSeatLabel: "A1", defaultShiftName: "Morning", paymentHistoryMode: "FROM_JOINED_MARK_DUE" });
+        expect(policy).toMatchObject({ skipConflictingAllocations: false, skipUnknownShiftAllocations: false, paymentHistoryMode: "START_CURRENT_JOINED_CYCLE" });
+        expect(policy.defaultJoinedAt).toBeUndefined();
+        expect(policy.defaultSeatLabel).toBeUndefined();
+        expect(policy.defaultShiftName).toBeUndefined();
     });
     it("matches supplied labels, exact hours and complete component sets without choosing arbitrary seats", () => {
         expect(prepareSupportedAssignment({ seat: { label: "a1" }, shift: { name: "Early study", startTime: "06:00", endTime: "12:00" } }, branch).allocation).toEqual({ seatLabel: "A1", shiftName: "Morning" });

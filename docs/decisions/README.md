@@ -25,6 +25,7 @@ or imply owner approval.
 | [0006](./0006-card-subscription-replacement.md) | Proposed | Fresh authorization for card subscription changes |
 | [0007](./0007-explicit-owner-trials-and-core-imports.md) | Proposed | Explicit owner trial tiers and core spreadsheet import |
 | [0008](./0008-independent-branch-agreements.md) | Proposed | Independent branch agreements and structural initialization |
+| [0009](./0009-openai-import-mapping.md) | Proposed | OpenAI for reviewed import mapping |
 
 ## Naming and status
 

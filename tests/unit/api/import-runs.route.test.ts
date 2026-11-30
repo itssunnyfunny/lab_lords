@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     getSessionUser: vi.fn(),
@@ -56,7 +56,6 @@ function retryRequest(
 describe("V2 import run routes", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.stubEnv("IMPORT_V2_ENABLED", "true");
         mocks.getSessionUser.mockResolvedValue({ id: "user_1" });
         mocks.getRunProgress.mockResolvedValue({
             id: "run_1",
@@ -94,10 +93,6 @@ describe("V2 import run routes", () => {
             workflowAttached: true,
             dispatchRequired: false,
         });
-    });
-
-    afterEach(() => {
-        vi.unstubAllEnvs();
     });
 
     it("polls authorized run progress", async () => {
