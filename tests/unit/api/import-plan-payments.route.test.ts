@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     getSessionUser: vi.fn(),
@@ -17,7 +17,6 @@ const context = {
 describe("GET import plan payment details", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.stubEnv("IMPORT_V2_ENABLED", "true");
         mocks.getSessionUser.mockResolvedValue({ id: "user_1" });
         mocks.getPaymentDetails.mockResolvedValue({
             planId: "plan_1",
@@ -26,8 +25,6 @@ describe("GET import plan payment details", () => {
             page: { limit: 1, cursor: "cycle_1", nextCursor: null, hasMore: false, returnedCycles: 1 },
         });
     });
-
-    afterEach(() => vi.unstubAllEnvs());
 
     it("authenticates and forwards a bounded cursor page", async () => {
         const { GET } = await import(

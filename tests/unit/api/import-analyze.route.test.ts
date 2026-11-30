@@ -45,7 +45,6 @@ const context = {
 describe("import analyze route engine boundary", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.stubEnv("IMPORT_V2_ENABLED", "true");
         mocks.getSessionUser.mockResolvedValue({ id: "user_1" });
         mocks.getAnalysisStartState.mockResolvedValue({
             engineVersion: 2,

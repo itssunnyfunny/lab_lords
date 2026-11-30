@@ -34,7 +34,7 @@ let vite: ChildProcess | undefined;
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 type Route = (req: Request, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
 describe("retained V1 guided import browser → real route → real service → disposable PostgreSQL", () => {
-    beforeEach(async () => { await resetDatabase(); vi.stubEnv("IMPORT_V2_ENABLED", "true"); vi.stubEnv("IMPORT_MAX_PLANNED_MUTATIONS", "1000"); });
+    beforeEach(async () => { await resetDatabase(); vi.stubEnv("IMPORT_MAX_PLANNED_MUTATIONS", "1000"); });
     afterEach(() => { vite?.kill(); vi.unstubAllEnvs(); });
     afterAll(disconnectDatabase);
     it.each([{ width: 1440, height: 1000 }, { width: 390, height: 844 }])("prepares, clarifies, allocates, reviews, commits and recovers at $width px", async viewport => {

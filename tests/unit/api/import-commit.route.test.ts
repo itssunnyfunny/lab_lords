@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportPaymentLegendConflictError, ImportPaymentReviewRequiredError } from "@/importing/utils/import-errors";
 
 const mocks = vi.hoisted(() => ({
@@ -51,7 +51,6 @@ function commitRequest(
 describe("/api/branches/[branchId]/import-sessions/[sessionId]/commit", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.stubEnv("IMPORT_V2_ENABLED", "true");
         mocks.getSessionUser.mockResolvedValue({ id: "user_1" });
         mocks.getPlanForCommit.mockResolvedValue({
             id: "plan_1",
@@ -70,10 +69,6 @@ describe("/api/branches/[branchId]/import-sessions/[sessionId]/commit", () => {
             workflowAttached: true,
             dispatchRequired: false,
         });
-    });
-
-    afterEach(() => {
-        vi.unstubAllEnvs();
     });
 
     it("returns 401 before reading confirmation or idempotency input", async () => {

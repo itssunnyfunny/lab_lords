@@ -46,7 +46,7 @@ async function commit(f: World, detail: Awaited<ReturnType<typeof draft>>) {
 describe("guided import uses real parsing, policy, immutable plans and domain mutations", () => {
     beforeEach(async () => {
         await resetDatabase(); freezeTime(new Date(2026, 10, 2, 12));
-        vi.stubEnv("IMPORT_V2_ENABLED", "true"); vi.stubEnv("IMPORT_MAX_PLANNED_MUTATIONS", "1000");
+        vi.stubEnv("IMPORT_MAX_PLANNED_MUTATIONS", "1000");
         provider.call.mockReset().mockResolvedValue({ ok: false, error: "Deterministic provider unavailable" });
     });
     afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); restoreTime(); });

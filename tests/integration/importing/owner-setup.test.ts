@@ -29,7 +29,7 @@ async function plan(f: World, d: Awaited<ReturnType<typeof draft>>) {
     return ImportPlanService.compilePlan({ userId: f.user.id, branchId: f.branch.id, sessionId: d.id, targetRevision: d.draftRevision, readinessPolicy: "REQUIRE_ALL_ROWS_READY" });
 }
 describe("complete setup import with isolated persistence", () => {
-    beforeEach(async () => { await resetDatabase(); freezeTime(new Date(2026, 10, 4, 12)); vi.stubEnv("IMPORT_V2_ENABLED", "true"); vi.stubEnv("IMPORT_MAX_PLANNED_MUTATIONS", "1000"); provider.call.mockReset().mockResolvedValue({ ok: false, error: "Synthetic unavailable provider" }); });
+    beforeEach(async () => { await resetDatabase(); freezeTime(new Date(2026, 10, 4, 12)); vi.stubEnv("IMPORT_MAX_PLANNED_MUTATIONS", "1000"); provider.call.mockReset().mockResolvedValue({ ok: false, error: "Synthetic unavailable provider" }); });
     afterEach(() => { vi.unstubAllEnvs(); restoreTime(); }); afterAll(disconnectDatabase);
     it("previews timing and linked-price consequences, rejects stale previews and revalidates confirmed draft choices", async () => {
         const f = await createTestWorld({ shiftEnd: "12:00" });

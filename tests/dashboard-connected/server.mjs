@@ -67,12 +67,10 @@ Object.assign(env, {
     WHATSAPP_SERVICE_NOTICES_ENABLED: auditMessaging ? "true" : "false",
     WHATSAPP_OPERATIONS_UI_ENABLED: auditMessaging ? "true" : "false",
     NEXT_PUBLIC_GA_MEASUREMENT_ID: auditGa ? "G-0000000000" : "",
-    IMPORT_V2_ENABLED: "false",
-
 });
 const port = process.env.DASHBOARD_CONNECTED_PORT || "3117";
 if (!/^\d{4,5}$/.test(port)) throw new Error("Invalid local port");
-console.log(`Verified local connected server; development authentication retained; billing, AI, import and messaging provider writes held; onboarding ${auditOnboarding ? "enabled for exact synthetic fixture" : "held"}; messaging panels ${auditMessaging ? "enabled for exact synthetic fixture" : "held"}; synthetic GA tag ${auditGa ? "enabled for intercepted network test" : "held"}.`);
+console.log(`Verified local connected server; development authentication retained; billing, AI and messaging provider writes held; onboarding ${auditOnboarding ? "enabled for exact synthetic fixture" : "held"}; messaging panels ${auditMessaging ? "enabled for exact synthetic fixture" : "held"}; synthetic GA tag ${auditGa ? "enabled for intercepted network test" : "held"}.`);
 const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", ...(built ? ["start"] : ["dev", "--webpack"]), "--hostname", "localhost", "--port", port], {
     env, stdio: "inherit", windowsHide: true,
 });

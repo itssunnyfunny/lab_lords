@@ -66,7 +66,6 @@ function uploadRequest(file: File, fields: Record<string, string> = {}) {
 describe("/api/branches/[branchId]/import-sessions", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.stubEnv("IMPORT_V2_ENABLED", "true");
         mocks.getSessionUser.mockResolvedValue({ id: "user_1" });
         mocks.createSession.mockResolvedValue({
             id: "session_1",
