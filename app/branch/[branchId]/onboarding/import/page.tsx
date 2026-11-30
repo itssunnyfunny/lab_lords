@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarClock, FileSpreadsheet, TableProperties, UploadCloud } from "lucide-react";
 import { BranchAccessGuard } from "@/components/auth/BranchAccessGuard";
+import { GUIDED_SETUP_V2 } from "@/importing/utils/import-experience";
 import { AppButton, AppPanel, AppSelect, ErrorState, PageShell } from "@/components/ui";
 import { appActionClassName } from "@/components/ui/AppButton";
 import { Badge } from "@/components/ui/Badge";
@@ -88,6 +89,7 @@ function pastedRequestByteLength(pastedTable: string, goal: ImportGoal) {
         pastedTable,
         fileName: "Pasted table",
         goal,
+        experience: GUIDED_SETUP_V2,
     })).byteLength;
 }
 
@@ -104,6 +106,7 @@ export default function ImportAssistantPage({ params }: { params: Promise<{ bran
         <BranchAccessGuard branchId={branchId} permission="students">
             {access => (
                 <ImportAssistantContent
+                    key={branchId}
                     branchId={branchId}
                     importDecision={getBranchCapabilityDecision(access, "importStudents")}
                 />
@@ -155,7 +158,7 @@ function ImportAssistantContent({
         setSessions([]);
         importSessions.list(branchId)
             .then(value => {
-                if (alive) setSessions(value as ImportSessionListItem[]);
+                if (alive) setSessions(value);
             })
             .catch(loadError => {
                 if (alive) {
@@ -201,11 +204,11 @@ function ImportAssistantContent({
         setError(null);
         try {
             const created = sourceMode === "file" && file
-                ? await importSessions.createFromFile(branchId, file, goal, { experience: "GUIDED_SETUP_V2", ...(workbookReview ? {
+                ? await importSessions.createFromFile(branchId, file, goal, workbookReview ? {
                     sheetName: workbookReview.sheetName,
                     headerRow: workbookReview.headerRow ?? undefined,
-                } : {}) })
-                : await importSessions.createFromPastedTable(branchId, pastedTable, goal, "GUIDED_SETUP_V2");
+                } : {})
+                : await importSessions.createFromPastedTable(branchId, pastedTable, goal);
             if (created.requiresPdfConfirmation) {
                 setPdfReview(created);
                 setPdfAccepted(false);
@@ -259,8 +262,13 @@ function ImportAssistantContent({
             setError(fileError);
             return;
         }
-        setPastedTable("");
         setFile(nextFile);
+    };
+
+    const selectSource = (mode: ImportSourceMode) => {
+        if (sourceMode === mode) return;
+        setSourceMode(mode);
+        setError(null);
     };
 
     return (
@@ -299,7 +307,7 @@ function ImportAssistantContent({
                                         type="button"
                                         aria-pressed={sourceMode === "file"}
                                         disabled={loading || Boolean(pdfReview)}
-                                        onClick={() => { setSourceMode("file"); setPastedTable(""); setWorkbookReview(null); setPdfReview(null); setError(null); }}
+                                        onClick={() => selectSource("file")}
                                         className={cn("min-h-11 rounded-[var(--ui-radius-control)] px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-60", sourceMode === "file" ? "bg-[color:var(--ui-tone-info-bg)] text-[color:var(--ui-tone-info-text)]" : pageMutedTextClass)}
                                     >
                                         {t("Upload file")}</button>
@@ -307,7 +315,7 @@ function ImportAssistantContent({
                                         type="button"
                                         aria-pressed={sourceMode === "paste"}
                                         disabled={loading || Boolean(pdfReview)}
-                                        onClick={() => { setSourceMode("paste"); setFile(null); setWorkbookReview(null); setPdfReview(null); setError(null); }}
+                                        onClick={() => selectSource("paste")}
                                         className={cn("min-h-11 rounded-[var(--ui-radius-control)] px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-60", sourceMode === "paste" ? "bg-[color:var(--ui-tone-info-bg)] text-[color:var(--ui-tone-info-text)]" : pageMutedTextClass)}
                                     >
                                         {t("Paste table")}</button>
@@ -331,7 +339,11 @@ function ImportAssistantContent({
                                     </div>
                                     <div className="flex flex-wrap justify-center gap-2">
                                         <label className={cn("relative inline-flex shrink-0 overflow-hidden rounded-[var(--ui-radius-control)] focus-within:ring-2 focus-within:ring-[color:var(--ui-focus-ring)]", mutationsDisabled || loading || pdfReview ? "cursor-not-allowed opacity-60" : "cursor-pointer")}>
-                                            <input type="file" className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed" accept=".csv,.xlsx,.xls,.pdf" disabled={mutationsDisabled || loading || Boolean(pdfReview)} aria-describedby="import-source-limits" onChange={(event) => chooseFile(event.target.files?.[0] ?? null)} />
+                                            <input type="file" className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed" accept=".csv,.xlsx,.xls,.pdf" disabled={mutationsDisabled || loading || Boolean(pdfReview)} aria-describedby="import-source-limits" onChange={event => {
+                                                const selectedFile = event.currentTarget.files?.[0];
+                                                if (selectedFile) chooseFile(selectedFile);
+                                                event.currentTarget.value = "";
+                                            }} />
                                             <span className={cn(appActionClassName("secondary"), "pointer-events-none")}>{t("Choose file")}</span>
                                         </label>
                                         {file && <AppButton density="compact" size="sm" variant="quiet" onClick={() => chooseFile(null)} disabled={loading || Boolean(pdfReview)}>{t("Clear")}</AppButton>}
@@ -346,7 +358,7 @@ function ImportAssistantContent({
                                         rows={10}
                                         disabled={mutationsDisabled || loading}
                                         aria-describedby="import-source-limits import-paste-count"
-                                        placeholder="Name\tMobile\tSeat No\tShift\tFee\tPaid"
+                                        placeholder={t("Copy the column names and student rows from your spreadsheet.")}
                                         className={cn(formControlClass, "min-h-52 p-3 text-sm")}
                                     />
                                     <span id="import-paste-count" className={cn("block text-xs", pastedRowEstimate > MAX_IMPORT_ROWS ? "text-[color:var(--ui-tone-danger-text)]" : pageMutedTextClass)}>{t("About {formatNumber} data rows detected · {formatNumber2} encoded bytes", { formatNumber: formatNumber(pastedRowEstimate), formatNumber2: formatNumber(pastedRequestBytes) })}</span>
@@ -498,7 +510,7 @@ function ImportAssistantContent({
                                 aria-describedby={mutationsDisabled ? "import-mutation-blocker" : undefined}
                                 isLoading={loading}
                             >
-                                {workbookReview ? t("Continue with selected worksheet") : t("Prepare my records")}
+                                {sourceMode === "file" && workbookReview ? t("Continue with selected worksheet") : t("Prepare my records")}
                             </AppButton>
                             <AppButton density="compact" variant="secondary" icon={FileSpreadsheet} onClick={() => downloadSampleTemplate(branchId, goal)}>
                                 {t("Download")} {goalLabel(goal)}  {t("Excel template")}</AppButton>
@@ -510,7 +522,7 @@ function ImportAssistantContent({
                     <div className="space-y-5">
                         <details className="ui-context-help"><summary>{t("What happens next")}</summary><p>{t("Your source stays in a review workspace until you explicitly confirm the import.")} {t("AI suggestions are optional. Every field can be reviewed and corrected manually.")}</p><p>{supportedFormats.join(" · ")}</p></details>
 
-                        <AppPanel density="compact" title={t("Recent imports")} description={t("Resume a previous staging workspace.")} contentClassName="p-0">
+                        <AppPanel density="compact" title={t("Recent imports")} description={t("Continue an import or view its saved history.")} contentClassName="p-0">
                             {loadingSessions ? (
                                 <p className={cn("p-4 text-sm", pageMutedTextClass)} role="status">{t("Loading sessions...")}</p>
                             ) : sessionsError ? (
@@ -526,20 +538,22 @@ function ImportAssistantContent({
                             ) : (
                                 <div className={pageTableBodyDividerClass}>
                                     {sessions.slice(0, 8).map(session => {
-                                        const sessionGoal = (session as ImportSessionListItem & { goal?: ImportGoal | null }).goal ?? "STUDENTS";
+                                        const sessionGoal = session.goal ?? "STUDENTS";
                                         const readiness = session.summary?.readinessScore ?? 0;
                                         const saved = session.summary?.importedRows ?? 0;
                                         const total = session.summary?.totalRows ?? 0;
                                         const remaining = Math.max(0, total - saved - (session.summary?.skippedRows ?? 0));
                                         const progress = saved > 0 && total > 0 ? Math.round(saved / total * 100) : readiness;
                                         const finished = ["COMMITTED", "PARTIAL", "FAILED"].includes(session.status);
+                                        const action = !session.isCurrentExperience ? t("View import history")
+                                            : finished ? t("Review result") : importDecision.allowed ? t("Resume") : t("View import");
                                         return (
                                             <button
                                                 key={session.id}
                                                 type="button"
-                                                onClick={() => router.push(`/branch/${branchId}/onboarding/import/${session.id}?goal=${sessionGoal}`)}
+                                                onClick={() => router.push(`/branch/${branchId}/onboarding/import/${session.id}`)}
                                                 className="block w-full p-4 text-left transition-colors hover:bg-[color:var(--ui-form-surface-hover-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--ui-focus-ring)]"
-                                                aria-label={`${finished ? "Review" : "Resume"} ${session.fileName ?? session.sourceType}`}
+                                                aria-label={`${action} ${session.fileName ?? session.sourceType}`}
                                             >
                                                 <span className="flex items-start justify-between gap-3">
                                                     <span className="min-w-0">
@@ -550,13 +564,13 @@ function ImportAssistantContent({
                                                             <span className="inline-flex items-center gap-1"><CalendarClock className="h-3 w-3" />{formatDateTime(session.updatedAt)}</span>
                                                         </span>
                                                     </span>
-                                                    <Badge variant={statusTone(saved > 0 && remaining > 0 ? "PARTIAL" : session.status)}>{saved > 0 ? t.owned("{saved} saved · {remaining} remaining", { saved, remaining }) : labelImportStatus(session.status)}</Badge>
+                                                    <Badge variant={statusTone(session.isCurrentExperience && saved > 0 && remaining > 0 ? "PARTIAL" : session.status)}>{session.isCurrentExperience && saved > 0 ? t.owned("{saved} saved · {remaining} remaining", { saved, remaining }) : t.owned(labelImportStatus(session.status))}</Badge>
                                                 </span>
                                                 <span className="mt-3 flex items-center gap-3">
-                                                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[color:var(--ui-stat-track)]" role="progressbar" aria-label={saved > 0 ? t.owned("Saved import progress") : t("Import readiness")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+                                                    {session.isCurrentExperience && <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[color:var(--ui-stat-track)]" role="progressbar" aria-label={saved > 0 ? t.owned("Saved import progress") : t("Import readiness")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
                                                         <span className="block h-full rounded-full bg-[color:var(--ui-tone-info-progress)]" style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />
-                                                    </span>
-                                                    <span className="text-xs font-semibold text-[color:var(--ui-tone-info-text)]">{finished ? t("Review result") : t("Resume")}</span>
+                                                    </span>}
+                                                    <span className="text-xs font-semibold text-[color:var(--ui-tone-info-text)]">{action}</span>
                                                 </span>
                                             </button>
                                         );
