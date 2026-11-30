@@ -64,11 +64,26 @@ describe("complete setup import with isolated persistence", () => {
         const collision = await Corrections.preview(f.user.id, f.branch.id, d.id, { kind: "RENAME_SEATS", seats: [{ id: f.seat.id, label: second.label }] });
         expect(collision.conflicts.join(" ")).toMatch(/collides/);
         await expect(Corrections.apply(f.user.id, f.branch.id, d.id, collision.correction, collision.hash, collision.expectedRevision)).rejects.toThrow(/collides/);
+        const retired = await db.importSession.create({ data: {
+            branchId: f.branch.id, uploadedByUserId: f.user.id, sourceType: "PASTED_TABLE",
+            engineVersion: 2, goal: "FULL", sourceConfiguration: { experience: "GUIDED_CURRENT_MONTH_V1" },
+            rows: { create: [
+                { rowNumber: 1, rawData: {}, status: "IMPORTED" },
+                { rowNumber: 2, rawData: {}, status: "SKIPPED", skipped: true },
+            ] },
+            runs: { create: { kind: "ANALYSIS", status: "RETRYABLE_FAILURE",
+                requestedByUserId: f.user.id, targetRevision: 0, totalItems: 0,
+                requestHash: "retired-analysis", idempotencyKey: randomUUID() } },
+        } });
+        const history = await Sessions.getSessionReview(f.user.id, f.branch.id, retired.id);
+        expect(history).toMatchObject({ retiredSummary: { totalRows: 2, completedRows: 1, partiallySavedRows: 0, leftOutRows: 1 } });
+        expect(history).not.toHaveProperty("rows");
         const preview = await Corrections.preview(f.user.id, f.branch.id, d.id, { kind: "RENAME_SEATS", seats: [{ id: f.seat.id, label: "B1" }] });
         expect(preview).toMatchObject({ historyAllocations: 1, activeAllocations: 0, draftRows: 1 });
         const saved = await Corrections.apply(f.user.id, f.branch.id, d.id, preview.correction, preview.hash, preview.expectedRevision);
         const replay = await Corrections.apply(f.user.id, f.branch.id, d.id, preview.correction, preview.hash, preview.expectedRevision);
         expect(replay.draftRevision).toBe(saved.draftRevision);
+        expect((await db.importSession.findUniqueOrThrow({ where: { id: retired.id } })).draftRevision).toBe(retired.draftRevision);
         expect(await db.seat.count()).toBe(2);
         expect((await db.seat.findUniqueOrThrow({ where: { id: f.seat.id } })).label).toBe("B1");
         expect((await db.seatAllocation.findUniqueOrThrow({ where: { id: allocation.id } })).seatId).toBe(f.seat.id);
