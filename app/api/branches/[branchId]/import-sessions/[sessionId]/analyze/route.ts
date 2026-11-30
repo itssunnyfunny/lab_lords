@@ -18,10 +18,6 @@ export async function POST(req: Request, { params }: Params) {
         const body = await readImportJson<{ confirmPdfExtraction?: unknown }>(req);
         const startState = await ImportSessionService.getAnalysisStartState(user.id, branchId, sessionId);
 
-        if (startState.engineVersion === 1) {
-            const detail = await ImportSessionService.analyzeSession(user.id, branchId, sessionId);
-            return NextResponse.json(detail);
-        }
         const identity = createImportAnalysisRunIdentity({
             branchId,
             sessionId,

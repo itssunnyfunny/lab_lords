@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     getSessionUser: vi.fn(),
-    getSessionDetail: vi.fn(),
+    getSessionReview: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -11,7 +11,7 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/importing/services/import-session.service", () => ({
     ImportSessionService: {
-        getSessionDetail: mocks.getSessionDetail,
+        getSessionReview: mocks.getSessionReview,
     },
 }));
 
@@ -22,7 +22,7 @@ describe("import session issue-filter query", () => {
     });
 
     it("forwards a normalized issue code with the server-side page request", async () => {
-        mocks.getSessionDetail.mockResolvedValueOnce({ id: "session_1", rows: [] });
+        mocks.getSessionReview.mockResolvedValueOnce({ id: "session_1", rows: [] });
         const { GET } = await import("@/app/api/branches/[branchId]/import-sessions/[sessionId]/route");
 
         const response = await GET(
@@ -31,7 +31,7 @@ describe("import session issue-filter query", () => {
         );
 
         expect(response.status).toBe(200);
-        expect(mocks.getSessionDetail).toHaveBeenCalledWith("user_1", "branch_1", "session_1", {
+        expect(mocks.getSessionReview).toHaveBeenCalledWith("user_1", "branch_1", "session_1", {
             rowFilter: "attention",
             issueCode: "INVALID_PHONE",
             limit: 120,
@@ -49,6 +49,6 @@ describe("import session issue-filter query", () => {
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toMatchObject({ code: "INVALID_ROW_ISSUE_FILTER" });
-        expect(mocks.getSessionDetail).not.toHaveBeenCalled();
+        expect(mocks.getSessionReview).not.toHaveBeenCalled();
     });
 });

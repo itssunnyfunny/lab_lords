@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     getSessionUser: vi.fn(),
     getAnalysisStartState: vi.fn(),
-    analyzeSession: vi.fn(),
     confirmPdfExtraction: vi.fn(),
     createOrGetRun: vi.fn(),
     setAnalysisStatus: vi.fn(),
@@ -14,7 +13,6 @@ vi.mock("@/lib/auth", () => ({ getSessionUser: mocks.getSessionUser }));
 vi.mock("@/importing/services/import-session.service", () => ({
     ImportSessionService: {
         getAnalysisStartState: mocks.getAnalysisStartState,
-        analyzeSession: mocks.analyzeSession,
     },
 }));
 vi.mock("@/importing/services/import-run.service", () => ({
@@ -66,10 +64,6 @@ describe("import analyze route engine boundary", () => {
         }));
     });
 
-    afterEach(() => {
-        vi.unstubAllEnvs();
-    });
-
     it("starts the already-confirmed V2 PDF run on duplicate confirmation", async () => {
         mocks.getAnalysisStartState.mockResolvedValueOnce({
             engineVersion: 2,
@@ -96,7 +90,6 @@ describe("import analyze route engine boundary", () => {
         expect(response.status).toBe(202);
         await expect(response.json()).resolves.toMatchObject({ runId: "run_pdf", status: "QUEUED" });
         expect(mocks.tryStartRun).toHaveBeenCalledWith(expect.objectContaining({ id: "run_pdf" }));
-        expect(mocks.analyzeSession).not.toHaveBeenCalled();
     });
 
     it("idempotently creates a missing V2 analysis run and dispatches it", async () => {
@@ -110,7 +103,6 @@ describe("import analyze route engine boundary", () => {
             targetRevision: 3,
             idempotencyKey: "analysis:session_1:3",
         }));
-        expect(mocks.analyzeSession).not.toHaveBeenCalled();
         expect(mocks.tryStartRun).toHaveBeenCalled();
     });
 
@@ -134,15 +126,15 @@ describe("import analyze route engine boundary", () => {
         });
     });
 
-    it("keeps direct analysis only for a legacy engine-one session", async () => {
-        mocks.getAnalysisStartState.mockResolvedValueOnce({ engineVersion: 1 });
-        mocks.analyzeSession.mockResolvedValueOnce({ id: "session_legacy", status: "READY_TO_COMMIT" });
+    it("returns the retirement explanation and never dispatches analysis for an old draft", async () => {
+        const { ImportExperienceRetiredError } = await import("@/importing/utils/import-errors");
+        mocks.getAnalysisStartState.mockRejectedValueOnce(new ImportExperienceRetiredError());
         const { POST } = await import("@/app/api/branches/[branchId]/import-sessions/[sessionId]/analyze/route");
 
         const response = await POST(request(), context);
 
-        expect(response.status).toBe(200);
-        await expect(response.json()).resolves.toMatchObject({ id: "session_legacy" });
+        expect(response.status).toBe(409);
+        await expect(response.json()).resolves.toMatchObject({ code: "IMPORT_EXPERIENCE_RETIRED" });
         expect(mocks.createOrGetRun).not.toHaveBeenCalled();
         expect(mocks.tryStartRun).not.toHaveBeenCalled();
     });

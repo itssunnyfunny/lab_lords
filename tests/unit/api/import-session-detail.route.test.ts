@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     getSessionUser: vi.fn(),
-    getSessionDetail: vi.fn(),
+    getSessionReview: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -11,7 +11,7 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/importing/services/import-session.service", () => ({
     ImportSessionService: {
-        getSessionDetail: mocks.getSessionDetail,
+        getSessionReview: mocks.getSessionReview,
     },
 }));
 
@@ -22,7 +22,7 @@ describe("/api/branches/[branchId]/import-sessions/[sessionId]", () => {
 
     it("passes row paging query options to ImportSessionService", async () => {
         mocks.getSessionUser.mockResolvedValueOnce({ id: "user_1" });
-        mocks.getSessionDetail.mockResolvedValueOnce({ id: "session_1", rows: [], rowPage: { returnedRows: 0 } });
+        mocks.getSessionReview.mockResolvedValueOnce({ id: "session_1", rows: [], rowPage: { returnedRows: 0 } });
         const { GET } = await import("@/app/api/branches/[branchId]/import-sessions/[sessionId]/route");
 
         const response = await GET(
@@ -31,7 +31,7 @@ describe("/api/branches/[branchId]/import-sessions/[sessionId]", () => {
         );
 
         expect(response.status).toBe(200);
-        expect(mocks.getSessionDetail).toHaveBeenCalledWith("user_1", "branch_1", "session_1", {
+        expect(mocks.getSessionReview).toHaveBeenCalledWith("user_1", "branch_1", "session_1", {
             rowFilter: "attention",
             limit: 50,
             cursor: 200,
