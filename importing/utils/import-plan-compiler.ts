@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { importReadiness } from "./import-readiness";
 import type { ImportRowStatus } from "@/app/generated/prisma/enums";
 import type {
-    CommitMode,
     ImportIssue,
     ImportMappingState,
     ImportNormalizedRow,
@@ -160,12 +159,6 @@ export function exactImportPaymentCycleFromPayload(
             ? { referenceId: payload.referenceId.trim() }
             : {}),
     };
-}
-
-export function readinessPolicyFromLegacyCommitMode(mode: CommitMode): ImportReadinessPolicy {
-    return mode === "STRICT_ALL_OR_NOTHING"
-        ? "REQUIRE_ALL_ROWS_READY"
-        : "READY_ROWS_ONLY";
 }
 
 function normalizedConfigurationIdentity(type: string, value: Record<string, unknown>) {
