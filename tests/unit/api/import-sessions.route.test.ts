@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_IMPORT_REQUEST_BYTES } from "@/importing/http/import-request";
 
 const mocks = vi.hoisted(() => ({
@@ -86,10 +86,6 @@ describe("/api/branches/[branchId]/import-sessions", () => {
             dispatchRequired: false,
         });
         mocks.setAnalysisStatus.mockResolvedValue({ id: "run_1", status: "WAITING_FOR_USER" });
-    });
-
-    afterEach(() => {
-        vi.unstubAllEnvs();
     });
 
     it("returns 401 for unauthenticated POST", async () => {
@@ -214,6 +210,7 @@ describe("/api/branches/[branchId]/import-sessions", () => {
         expect(response.status).toBe(202);
         expect(mocks.createSession).toHaveBeenCalledWith("user_1", "branch_1", {
             sourceType: "PASTED_TABLE",
+            experience: "GUIDED_SETUP_V2",
             fileName: "Pasted table",
             fileMeta: { pasted: true },
             pastedTable: "Name\nAsha",
@@ -266,12 +263,32 @@ describe("/api/branches/[branchId]/import-sessions", () => {
         expect(response.status).toBe(202);
         expect(mocks.createSession).toHaveBeenCalledWith("user_1", "branch_1", expect.objectContaining({
             sourceType: "CSV",
+            experience: "GUIDED_SETUP_V2",
             fileName: "students.csv",
             fileMeta: { size: file.size, type: "text/csv" },
             fileBuffer: expect.any(Buffer),
             goal: "STUDENTS",
         }));
         expect(mocks.tryStartRun).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["GUIDED_CURRENT_MONTH_V1", "unknown", ""])("rejects the explicit format %j for both paste and file before staging", async experience => {
+        const { POST } = await import("@/app/api/branches/[branchId]/import-sessions/route");
+        const requests = [
+            new Request("http://test.local/api/branches/branch_1/import-sessions", {
+                method: "POST", headers: { "content-type": "application/json" },
+                body: JSON.stringify({ pastedTable: "Name\nFixture", goal: "FULL", experience }),
+            }),
+            uploadRequest(new File(["fixture"], "students.xlsx"), { experience }),
+        ];
+        for (const request of requests) {
+            const response = await POST(request, routeContext());
+            expect(response.status).toBe(400);
+            expect(await response.json()).toMatchObject({ code: "INVALID_IMPORT_SOURCE" });
+        }
+        expect(mocks.inspectXlsxWorkbook).not.toHaveBeenCalled();
+        expect(mocks.createSession).not.toHaveBeenCalled();
+        expect(mocks.tryStartRun).not.toHaveBeenCalled();
     });
 
     it("returns workbook choices instead of silently selecting a sheet", async () => {
