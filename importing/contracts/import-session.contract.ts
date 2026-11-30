@@ -120,6 +120,8 @@ export type ImportAITrace = {
     model?: string;
     attemptedAt: string;
     durationMs: number;
+    inputTokens?: number;
+    outputTokens?: number;
     fallbackReason?: string;
     error?: string;
     usedStructuredOutput?: boolean;
