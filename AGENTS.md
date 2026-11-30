@@ -38,7 +38,8 @@ AI-assisted workflows.
 - Schema, migrations, deployment, cron, environment, or incidents:
   `docs/production-runbook.md`.
 - Architectural or policy choices: `docs/decisions/README.md` and applicable
-  Accepted ADRs.
+  Accepted ADRs. The [OpenAI import mapping proposal](docs/decisions/0009-openai-import-mapping.md)
+  records the proposed provider boundary for imports.
 
 No nested `AGENTS.md` currently overrides these instructions.
 

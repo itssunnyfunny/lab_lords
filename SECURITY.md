@@ -102,7 +102,7 @@ Production-reachable review scope includes:
   sender assignment;
 - imports, parsers, previews, immutable evaluations/plans, recipes, durable
   runs, Workflow orchestration, retention, and commit processing;
-- Gemini prompts, outbound data, output validation, persistence, and fallbacks;
+- Gemini and OpenAI prompts, outbound data, output validation, persistence, and fallbacks;
 - Vercel Workflow and Cron routes, provider/bearer authentication, retries,
   leases, cancellation, and idempotency;
 - deployment, migration, CI, environment, and incident procedures; and
@@ -126,7 +126,7 @@ Protect at least:
   provider identifiers, WhatsApp sender/template/recipient/consent history,
   outbox, estimated-budget state, signed webhook receipts, and idempotency state;
 - staff-invite bearer tokens and cron credentials;
-- database, Clerk, Gemini, Razorpay, Meta app/system-user, webhook, deployment,
+- database, Clerk, Gemini, OpenAI, Razorpay, Meta app/system-user, webhook, deployment,
   and environment credentials; and
 - the integrity and availability of Production data and billing operations.
 
@@ -148,7 +148,7 @@ Consider:
 
 External trust boundaries are Clerk, PostgreSQL/Prisma, Razorpay, Meta Graph and
 WhatsApp Cloud APIs, the Facebook JavaScript SDK and its browser messages,
-Gemini, Vercel Workflow and Vercel Cron, browsers, uploaded files, and any
+Gemini, OpenAI for opt-in import assistance, Vercel Workflow and Vercel Cron, browsers, uploaded files, and any
 operator workstation or CI runner that can access credentials.
 
 ## Mandatory security invariants
@@ -718,10 +718,12 @@ authentication boundaries, not open application routes.
 - Imports must authenticate, authorize the branch, enforce writability, scope
   sessions to that branch, and check all additional permissions required by the
   reviewed rows.
-- New V2 starts must fail closed unless `IMPORT_V2_ENABLED=true`; plan creation
-  must also fail closed without a configured positive
-  `IMPORT_MAX_PLANNED_MUTATIONS` and must mark a plan above that cap
-  non-runnable. Neither value may be accepted from the browser.
+- New draft work requires the current setup experience. Retired drafts cannot
+  acquire a new plan or run through a direct API call. An identical replay of
+  a previously admitted commit retains its recorded identity and dispatch checks.
+- Plan creation requires a positive, server-configured
+  `IMPORT_MAX_PLANNED_MUTATIONS`. An oversized plan must be marked
+  non-runnable. Commit admission and redispatch must enforce the current cap.
 - Complete import requests, source files, rows, columns, cells, and expanded
   workbooks must remain bounded at their repository-defined limits. Parsers
   must validate signature/type/encoding and reject malformed structures before
@@ -773,11 +775,17 @@ authentication boundaries, not open application routes.
   redacted.
 - Files, parser output, uploaded rows, AI mappings, and model responses are
   untrusted input.
-- Import mapping must run deterministic mapping first. Gemini may receive only
+- Import mapping must run deterministic mapping first. The selected import provider
+  (Gemini or explicitly configured OpenAI) may receive only
   sanitized aliases for ambiguous headers plus masked value shapes and
   structural summaries; raw row values and branch configuration must not be
   sent.
-- Gemini calls remain server-only. Model output must be parsed, bounded,
+- Provider calls remain server-only. OpenAI import requests use the Responses API
+  with response storage disabled, structural draft context and reserved target-field
+  names. The request has no tools. The server validates returned mappings and shift
+  proposals before publication. Changing providers for customer data is subject
+  to the provider processing review below.
+- Model output must be parsed, bounded,
   sanitized, and replaced by deterministic fallback behavior when invalid.
 - AI is advisory only. It must not decide authorization, tenant scope,
   entitlement, payment truth, provider reconciliation, database mutation, or
