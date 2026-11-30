@@ -5,8 +5,6 @@ const mocks = vi.hoisted(() => ({
     branchFindUnique: vi.fn(),
     seatAllocationFindMany: vi.fn(),
     importSessionFindFirst: vi.fn(),
-    getShiftsCapacityWithMulti: vi.fn(),
-    getSeatMap: vi.fn(),
 }));
 
 vi.mock("@/services/staff.service", () => ({
@@ -20,13 +18,6 @@ vi.mock("@/lib/prisma", () => ({
         branch: { findUnique: mocks.branchFindUnique },
         seatAllocation: { findMany: mocks.seatAllocationFindMany },
         importSession: { findFirst: mocks.importSessionFindFirst },
-    },
-}));
-
-vi.mock("@/services/seat.service", () => ({
-    SeatService: {
-        getShiftsCapacityWithMulti: mocks.getShiftsCapacityWithMulti,
-        getSeatMap: mocks.getSeatMap,
     },
 }));
 
@@ -47,6 +38,7 @@ const branchContext = {
 
 const session = {
     id: "session_1",
+    sourceConfiguration: { experience: "GUIDED_SETUP_V2" },
     fileMeta: { columns: ["Name", "Seat", "Shift"] },
     mapping: {
         entityTypesDetected: ["STUDENT", "ALLOCATION"],
@@ -89,35 +81,6 @@ describe("ImportWiringService", () => {
         mocks.branchFindUnique.mockResolvedValue(branchContext);
         mocks.seatAllocationFindMany.mockResolvedValue([]);
         mocks.importSessionFindFirst.mockResolvedValue(session);
-        mocks.getShiftsCapacityWithMulti.mockResolvedValue([
-            {
-                type: "PRIMARY",
-                shiftId: "shift_morning",
-                name: "Morning",
-                startTime: "09:00",
-                endTime: "12:00",
-                price: 1200,
-                isReserved: false,
-                totalSeats: 2,
-                used: 0,
-                available: 2,
-                occupancyPercent: 0,
-                isFull: false,
-                studentAlreadyAllocated: false,
-            },
-        ]);
-        mocks.getSeatMap.mockResolvedValue({
-            shiftId: "shift_morning",
-            shiftName: "Morning",
-            isReserved: false,
-            totalSeats: 2,
-            occupiedCount: 0,
-            availableCount: 2,
-            seats: [
-                { seatId: "seat_1", label: "A1", occupied: false, occupiedBy: null },
-                { seatId: "seat_2", label: "A2", occupied: false, occupiedBy: null },
-            ],
-        });
     });
 
     it("previews selected-row conflicts against staged import rows", async () => {
@@ -140,30 +103,12 @@ describe("ImportWiringService", () => {
         });
     });
 
-    it("previews staged conflicts as manual follow-up when allocation deferral is enabled", async () => {
-        mocks.importSessionFindFirst.mockResolvedValueOnce({
-            ...session,
-            mapping: {
-                ...session.mapping,
-                importOptions: {
-                    ...session.mapping.importOptions,
-                    skipConflictingAllocations: true,
-                },
-            },
-        });
+    it.each([{}, { experience: "GUIDED_CURRENT_MONTH_V1" }])("rejects retired drafts before looking up seat availability", async sourceConfiguration => {
+        mocks.importSessionFindFirst.mockResolvedValue({ ...session, sourceConfiguration });
         const { ImportWiringService } = await import("@/importing/services/import-wiring.service");
-
-        const preview = await ImportWiringService.previewRowDraft("user_1", "branch_1", "session_1", {
-            rowId: "row_1",
-            normalizedData: {
-                student: { name: "Asha", monthlyFee: 1200, joinedAt: "2026-01-01T00:00:00.000Z", joinedAtSource: "UPLOADED" },
-                allocation: { seatLabel: "A1", shiftName: "Morning" },
-            },
-        });
-
-        expect(preview.status).toBe("WARNING");
-        expect(preview.issues.some(issue => issue.code === "STAGED_ALLOCATION_CONFLICT")).toBe(false);
-        expect(preview.warnings.some(issue => issue.code === "ALLOCATION_SKIPPED_STAGED_CONFLICT")).toBe(true);
+        await expect(ImportWiringService.getAvailability("user_1", "branch_1", "session_1", { rowId: "row_1" }))
+            .rejects.toMatchObject({ code: "IMPORT_EXPERIENCE_RETIRED" });
+        expect(mocks.branchFindUnique).not.toHaveBeenCalled();
     });
 
     it("overlays staged import rows on seat availability", async () => {
@@ -180,7 +125,6 @@ describe("ImportWiringService", () => {
             source: "staged",
             stagedRowNumber: 3,
         });
-        expect(mocks.getSeatMap).toHaveBeenCalledWith("user_1", "branch_1", "shift_morning", undefined);
     });
 });
 

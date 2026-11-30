@@ -7,7 +7,8 @@ import { validateSeatLabel, validateRequiredText, validateOptionalTime, parseInt
 import { parseNullableTime, timesOverlap } from "@/utils/shiftTime";
 import { ImportSessionService, normalizeMapping } from "./import-session.service";
 import { ImportRevisionConflictError, ImportValidationError } from "../utils/import-errors";
-import { isSetupImport, setupKey } from "../utils/guided-setup";
+import { setupKey } from "../utils/guided-setup";
+import { assertCurrentImportExperience, GUIDED_SETUP_V2 } from "../utils/import-experience";
 import type { ImportNormalizedRow } from "../contracts/import-session.contract";
 import type { ImportConfigurationCorrection, ImportCorrectionPreview } from "../contracts/import-correction.contract";
 import { hasManualNormalizedData, markManualNormalizedData } from "../pipeline/import-extraction.pipeline";
@@ -36,15 +37,19 @@ export class ImportConfigurationCorrectionService {
         await AccessPolicy.authorizeCapability(userId, branchId, "importView", tx);
         await AccessPolicy.authorizeAction(userId, branchId, "manage_branch", tx, true);
         const session = await tx.importSession.findFirst({ where: { id: sessionId, branchId, archivedAt: null } });
-        if (!session || !isSetupImport(session.sourceConfiguration)) throw new Error("Import session not found");
+        if (!session) throw new Error("Import session not found");
+        assertCurrentImportExperience(session.sourceConfiguration);
         const correction = parseCorrection(input);
         const seats = await tx.seat.findMany({ where: { branchId }, orderBy: { id: "asc" } });
         const shifts = await tx.shift.findMany({ where: { branchId, status: "ACTIVE" }, orderBy: { id: "asc" } });
-        const drafts = await tx.importSession.findMany({ where: { branchId, archivedAt: null, status: { notIn: ["COMMITTED", "CANCELLED"] } }, orderBy: { id: "asc" }, take: 101,
+        const drafts = await tx.importSession.findMany({ where: { branchId, archivedAt: null, status: { notIn: ["COMMITTED", "CANCELLED"] },
+            sourceConfiguration: { path: ["experience"], equals: GUIDED_SETUP_V2 } }, orderBy: { id: "asc" }, take: 101,
             include: { rows: { orderBy: { rowNumber: "asc" } }, runs: { where: { status: { in: [...activeRuns] } }, select: { id: true, status: true } } } });
         if (drafts.length > 100) throw new ImportValidationError("Review or archive older import drafts before correcting branch configuration.");
         const conflicts: string[] = [];
-        if (!drafts.some(d => d.id === sessionId) || drafts.some(d => d.runs.length)) conflicts.push("Wait for running imports and preparation to finish before changing branch configuration.");
+        // Frozen work from any experience can still depend on the branch's seat and timing definitions.
+        const activeCommit = await tx.importRun.findFirst({ where: { branchId, kind: "COMMIT", status: { in: [...activeRuns] } }, select: { id: true } });
+        if (!drafts.some(d => d.id === sessionId) || drafts.some(d => d.runs.length) || activeCommit) conflicts.push("Wait for running imports and preparation to finish before changing branch configuration.");
         const renames = new Map<string, string>();
         const changes: ImportCorrectionPreview["changes"] = [];
         let shift: typeof shifts[number] | undefined;
