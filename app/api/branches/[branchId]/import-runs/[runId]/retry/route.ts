@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { assertImportV2Enabled } from "@/lib/importFeature";
 import { toImportApiError } from "@/importing/http/import-api-error";
 import { readImportJson } from "@/importing/http/import-request";
 import { ImportPlanService } from "@/importing/services/import-plan.service";
@@ -14,7 +13,6 @@ export async function POST(req: Request, { params }: Params) {
     try {
         const user = await getSessionUser();
         if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        assertImportV2Enabled();
         const { branchId, runId } = await params;
         const body = await readImportJson<{ planId?: unknown; confirmed?: unknown }>(req);
         if (body.confirmed !== true || typeof body.planId !== "string" || !body.planId.trim()) {

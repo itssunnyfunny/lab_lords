@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import type { ImportReadinessPolicy } from "@/app/generated/prisma/enums";
 import type { ImportMutationSummary } from "@/importing/contracts/import-v2.contract";
 import { getSessionUser } from "@/lib/auth";
-import { assertImportV2Enabled } from "@/lib/importFeature";
 import { toImportApiError } from "@/importing/http/import-api-error";
 import { readImportJson } from "@/importing/http/import-request";
 import { ImportPlanService } from "@/importing/services/import-plan.service";
@@ -15,7 +14,6 @@ export async function POST(req: Request, { params }: Params) {
     try {
         const user = await getSessionUser();
         if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        assertImportV2Enabled();
         const { branchId, sessionId } = await params;
         const body = await readImportJson<{ readinessPolicy?: unknown; targetRevision?: unknown }>(req);
         const readinessPolicy = body.readinessPolicy ?? "READY_ROWS_ONLY";

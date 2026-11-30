@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import type { ImportGoal, ImportSourceType } from "@/app/generated/prisma/enums";
 import { getSessionUser } from "@/lib/auth";
-import { assertImportV2Enabled } from "@/lib/importFeature";
 import { toImportApiError } from "@/importing/http/import-api-error";
 import {
     assertDecodedImportRequestSize,
@@ -59,7 +58,6 @@ export async function POST(req: Request, { params }: Params) {
     try {
         const user = await getSessionUser();
         if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        assertImportV2Enabled();
         assertImportContentLength(req);
         const { branchId } = await params;
         const contentType = req.headers.get("content-type") ?? "";

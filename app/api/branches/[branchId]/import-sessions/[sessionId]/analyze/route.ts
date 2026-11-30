@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { assertImportV2Enabled } from "@/lib/importFeature";
 import { toImportApiError } from "@/importing/http/import-api-error";
 import { readImportJson } from "@/importing/http/import-request";
 import { ImportRunService } from "@/importing/services/import-run.service";
@@ -23,7 +22,6 @@ export async function POST(req: Request, { params }: Params) {
             const detail = await ImportSessionService.analyzeSession(user.id, branchId, sessionId);
             return NextResponse.json(detail);
         }
-        assertImportV2Enabled();
         const identity = createImportAnalysisRunIdentity({
             branchId,
             sessionId,
