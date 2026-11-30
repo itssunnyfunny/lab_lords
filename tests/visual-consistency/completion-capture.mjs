@@ -13,7 +13,7 @@ try {
     const page=await context.newPage();
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await installCompletionImport(page);
-    await installCompletionImport(page,'legacy');
+    await installCompletionImport(page,'unmarked');
     async function shot(name) {
       await page.evaluate(()=>document.fonts.ready);
       await page.screenshot({path:path.join(output,`${name}-${width}.png`),animations:'disabled'});
@@ -49,12 +49,9 @@ try {
     await page.getByRole('button',{name:'Confirm import',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Your import results',exact:true})).toBeVisible();
     await shot('guided-recovery');
-    await page.goto('http://127.0.0.1:4193/branch/pilot/onboarding/import/session-legacy?mode=after&lang=en');
-    await expect(width<640?page.getByRole('combobox',{name:'Import step',exact:true}):page.getByRole('navigation',{name:'Import progress',exact:true})).toBeVisible();
-    await shot('legacy-review');
-    if(width<640){await page.getByRole('combobox',{name:'Import step',exact:true}).click();await page.getByRole('option',{name:/^Rows/}).click();}
-    else await page.getByRole('navigation',{name:'Fix import issues',exact:true}).getByRole('button',{name:/Rows/}).click();
-    await shot('legacy-rows');
+    await page.goto('http://127.0.0.1:4193/branch/pilot/onboarding/import/session-unmarked?mode=after&lang=en');
+    await expect(page.getByRole('heading',{name:'This import is read-only',exact:true})).toBeVisible();
+    await shot('retired-import');
     await context.close();
   }
 } finally {await browser.close();}
