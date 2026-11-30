@@ -18,8 +18,8 @@ describe("guided editor preserves payment provenance", () => {
 
     it("retains the uploaded status word when the row editor changes only the shift", () => {
         const row = { normalizedData: { student, payment: { status: "PAID", rawStatus: "X" } } as ImportNormalizedRow };
-        const draft = draftFromImportRowWithFallback(row, mapping.columnMappings, "RECORDED_ONLY");
-        const saved = normalizedFromImportDraft(row, { ...draft, shift: "Evening" }, undefined, "RECORDED_ONLY");
+        const draft = draftFromImportRowWithFallback(row, mapping.columnMappings);
+        const saved = normalizedFromImportDraft(row, { ...draft, shift: "Evening" });
         expect(saved.payment).toEqual({ status: "PAID", rawStatus: "X" });
         expect(recordEditedPaymentStatus({}, row.normalizedData.payment?.status, saved.payment?.status)).toEqual({});
     });
@@ -42,39 +42,39 @@ describe("guided editor preserves payment provenance", () => {
     });
     it("fee corrections cannot manufacture a payment from the display default", () => {
         const row = { normalizedData: { student } };
-        const draft = draftFromImportRowWithFallback(row, [], "RECORDED_ONLY");
+        const draft = draftFromImportRowWithFallback(row);
         expect(draft.paymentAmount).toBe("");
-        const saved = normalizedFromImportDraft(row, { ...draft, fee: "1200" }, undefined, "RECORDED_ONLY");
+        const saved = normalizedFromImportDraft(row, { ...draft, fee: "1200" });
         expect(saved.payment).toBeUndefined();
         expect(currentMonthOutcome(saved, new Date(2026, 10, 2)).issues).toEqual([]);
         // Saved/loaded rows retain absence rather than reviving a synthetic fact.
-        expect(draftFromImportRowWithFallback({ normalizedData: saved }, [], "RECORDED_ONLY").paymentAmount).toBe("");
+        expect(draftFromImportRowWithFallback({ normalizedData: saved }).paymentAmount).toBe("");
     });
     it.each([300, 1000])("retains a recorded amount of %i through a changed fee", amount => {
         const row = { normalizedData: { student, payment: { amount, status: "PAID", method: "CASH" } } as ImportNormalizedRow };
-        const draft = draftFromImportRowWithFallback(row, [], "RECORDED_ONLY");
-        const saved = normalizedFromImportDraft(row, { ...draft, fee: "1200" }, undefined, "RECORDED_ONLY");
+        const draft = draftFromImportRowWithFallback(row);
+        const saved = normalizedFromImportDraft(row, { ...draft, fee: "1200" });
         expect(saved.payment).toMatchObject({ amount, status: "PAID", method: "CASH" });
         expect(currentMonthOutcome(saved, new Date(2026, 10, 2)).issues.map(issue => issue.code)).toContain("PARTIAL_PAYMENT_REVIEW");
     });
     it("retains explicit equal-fee source and owner amounts rather than treating them as defaults", () => {
         const row = { normalizedData: { student }, rawData: { Receipt: "1000" } };
-        const draft = draftFromImportRowWithFallback(row, [{ sourceColumn: "Receipt", targetField: "payment.amount", confidence: 100 }], "RECORDED_ONLY");
-        expect(normalizedFromImportDraft(row, draft, undefined, "RECORDED_ONLY").payment?.amount).toBe(1000);
-        expect(normalizedFromImportDraft({ normalizedData: { student } }, { ...draft, paymentAmount: "300" }, undefined, "RECORDED_ONLY").payment?.amount).toBe(300);
-        expect(draftFromImportRowWithFallback({ normalizedData: { student } }).paymentAmount).toBe("1000");
+        const draft = draftFromImportRowWithFallback(row, [{ sourceColumn: "Receipt", targetField: "payment.amount", confidence: 100 }]);
+        expect(normalizedFromImportDraft(row, draft).payment?.amount).toBe(1000);
+        expect(normalizedFromImportDraft({ normalizedData: { student } }, { ...draft, paymentAmount: "300" }).payment?.amount).toBe(300);
+        expect(draftFromImportRowWithFallback({ normalizedData: { student } }).paymentAmount).toBe("");
     });
     it.each(["300", "300.50"])("does not restore explicitly cleared source %s after save, reload and another fee edit", receipt => {
         const mappings = [{ sourceColumn: "Receipt", targetField: "payment.amount" as const, confidence: 100 }];
         const row = { normalizedData: { student, ...(receipt === "300" ? { payment: { amount: 300 } } : {}) }, rawData: { Receipt: receipt } };
-        const draft = draftFromImportRowWithFallback(row, mappings, "RECORDED_ONLY");
-        const saved = normalizedFromImportDraft(row, { ...draft, paymentAmount: "" }, undefined, "RECORDED_ONLY");
+        const draft = draftFromImportRowWithFallback(row, mappings);
+        const saved = normalizedFromImportDraft(row, { ...draft, paymentAmount: "" });
         const mappedData = guidedManualMetadata({}, row.normalizedData, saved, false, ["payment.amount"]);
         const reloaded = { normalizedData: saved, rawData: row.rawData, mappedData };
-        const reopened = draftFromImportRowWithFallback(reloaded, mappings, "RECORDED_ONLY");
+        const reopened = draftFromImportRowWithFallback(reloaded, mappings);
         expect(reopened.paymentAmount).toBe("");
-        expect(normalizedFromImportDraft(reloaded, { ...reopened, fee: "1200" }, undefined, "RECORDED_ONLY").payment).toBeUndefined();
+        expect(normalizedFromImportDraft(reloaded, { ...reopened, fee: "1200" }).payment).toBeUndefined();
         // Unresolved invalid raw values still hydrate when no owner cleared them.
-        expect(draftFromImportRowWithFallback({ normalizedData: { student }, rawData: { Receipt: "300.50" } }, mappings, "RECORDED_ONLY").paymentAmount).toBe("300.50");
+        expect(draftFromImportRowWithFallback({ normalizedData: { student }, rawData: { Receipt: "300.50" } }, mappings).paymentAmount).toBe("300.50");
     });
 });

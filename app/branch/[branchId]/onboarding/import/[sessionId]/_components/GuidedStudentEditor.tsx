@@ -91,7 +91,7 @@ export function GuidedStudentEditor(props: Props) {
                 </div>}
                 {tab === "seating" && <div className="space-y-4" tabIndex={-1} data-editor-focus={focusTask === "seat" ? "seat" : "shift"}>
                     <p className="text-sm text-[color:var(--text-secondary)]">{t("Choose the student's timings, then a seat. You can save their details and add seating later.")}</p>
-                    <CompactImportAllocationPicker branchId={branchId} sessionId={sessionId} rowId={row.id} draft={draft} branchContext={detail.branchContext} feeLinked={feeLinked} feeLocked={saved.student || props.assignmentOnly} showFeeLink={!props.assignmentOnly} onDraftChange={onChange} onFeeLinkChange={onFeeLinkChange} guided />
+                    <CompactImportAllocationPicker branchId={branchId} sessionId={sessionId} rowId={row.id} draft={draft} branchContext={detail.branchContext} feeLinked={feeLinked} feeLocked={saved.student || props.assignmentOnly} showFeeLink={!props.assignmentOnly} onDraftChange={onChange} onFeeLinkChange={onFeeLinkChange} />
                 </div>}
                 {tab === "payment" && <div className="space-y-4">
                     {earlyPayment && <div className="space-y-3 rounded border border-[color:var(--ui-tone-warning-border)] bg-[color:var(--ui-tone-warning-bg)] p-4">
