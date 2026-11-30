@@ -119,6 +119,7 @@ export class ImportTemplateService {
       workbook,
       XLSX.utils.aoa_to_sheet([
         ["Import goal", goal],
+        ["Worksheet to import", "Replace the example on the Import data sheet with your student rows. Keep the column names in row 1."],
         ["Maximum source size", "4 MiB"],
         ["Maximum rows", "2,000"],
         ["Maximum columns", "64"],
@@ -126,7 +127,7 @@ export class ImportTemplateService {
         ["Money", "Whole INR amounts only, for example 1500"],
         ["Student status", "Imported students always start active"],
         ["Allocation start", "Allocations start when the approved plan is applied"],
-        ["Payment history", "Chosen during review using joined-date anniversary policies"],
+        ...(goal === "FULL" ? [["Payment tracking", "Guided setup starts tracking this month. Keep each student's original joining date for future dues. Review the payment preview before confirming."]] : []),
       ]),
       "Instructions",
     );
