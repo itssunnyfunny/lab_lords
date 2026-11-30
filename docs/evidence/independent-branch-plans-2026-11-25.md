@@ -2,6 +2,8 @@
 
 The default branch-billing change builds on main at `82bf04f9`, which includes PR 299's reviewed fixes at `3104e7e`. The verification uses synthetic accounts and branches. [Provider observations](branch-subscriptions-razorpay-test-2026-11-25.md) · [Browser checks](branch-plans-browser-2026-11-25.md) · [Initialization, scheduling and recovery](../billing/independent-branch-rollout.md)
 
+On 30 November 2026, Razorpay Test confirmed Basic’s first ₹99 payment. Only Basic became writable. Standard and Pro each had zero captured invoices and stayed read-only. [Basic payment and sibling access](branch-subscriptions-razorpay-test-2026-11-25.md#basic-payment-and-sibling-access)
+
 ## What changes when a plan takes effect
 
 The selected future plan, the current billed subscription and the branch's effective access can differ. Starting a checkout leaves current access in place. Eligible, verified replacement authorization can grant bounded upgrade access. Exact captured payment and its matching invoice establish the successor's own paid period. A downgrade retains its previous tier until the commercial change takes effect. The server computes the charge date and undo cutoff. Each transition preserves the branch's operational records, including original receipt and enrollment identities.
