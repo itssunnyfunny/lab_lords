@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import ImportPage from "@/app/branch/[branchId]/onboarding/import/page";
-import { ImportSessionWizard } from "@/app/branch/[branchId]/onboarding/import/[sessionId]/_components/ImportSessionWizard";
+import { GuidedImportWorkspace } from "@/app/branch/[branchId]/onboarding/import/[sessionId]/_components/GuidedImportWorkspace";
 import { UserPreferencesProvider } from "@/components/settings/UserPreferencesApplier";
 import { BranchAccessProvider } from "@/components/layout/BranchAccessProvider";
 import { getBranchCapabilityDecision } from "@/lib/branchCapabilities";
@@ -19,7 +19,7 @@ function Fixture({ access }: { access: BranchAccess }) {
     }, []);
     const sessionId = destination.match(/\/import\/([^?]+)/)?.[1];
     return <UserPreferencesProvider ownerKey="synthetic-import-owner"><BranchAccessProvider branchId={access.branchId}><Suspense fallback={<p>Loading</p>}>
-        {sessionId ? <ImportSessionWizard branchId={access.branchId} sessionId={sessionId} importDecision={getBranchCapabilityDecision(access, "importStudents")} /> : <ImportPage params={params} />}
+        {sessionId ? <GuidedImportWorkspace key={`${access.branchId}:${sessionId}`} branchId={access.branchId} sessionId={sessionId} importDecision={getBranchCapabilityDecision(access, "importStudents")} /> : <ImportPage params={params} />}
     </Suspense></BranchAccessProvider></UserPreferencesProvider>;
 }
 fetch("/api/fixture/access").then(response => response.json()).then(access => createRoot(document.getElementById("root")!).render(<Fixture access={access} />));

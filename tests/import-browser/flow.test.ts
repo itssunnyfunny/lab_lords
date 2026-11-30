@@ -11,7 +11,7 @@ vi.mock("@/importing/services/import-workflow", () => ({ ImportWorkflowService: 
 import * as sessions from "@/app/api/branches/[branchId]/import-sessions/route";
 import * as detail from "@/app/api/branches/[branchId]/import-sessions/[sessionId]/route";
 import * as analysis from "@/app/api/branches/[branchId]/import-sessions/[sessionId]/analyze/route";
-import * as interpretation from "@/app/api/branches/[branchId]/import-sessions/[sessionId]/interpretations/route";
+import * as setup from "@/app/api/branches/[branchId]/import-sessions/[sessionId]/setup/route";
 import * as rows from "@/app/api/branches/[branchId]/import-sessions/[sessionId]/rows/route";
 import * as preview from "@/app/api/branches/[branchId]/import-sessions/[sessionId]/rows/preview/route";
 import * as availability from "@/app/api/branches/[branchId]/import-sessions/[sessionId]/availability/route";
@@ -33,14 +33,14 @@ import type { ImportNormalizedRow } from "@/importing/contracts/import-session.c
 let vite: ChildProcess | undefined;
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 type Route = (req: Request, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
-describe("retained V1 guided import browser → real route → real service → disposable PostgreSQL", () => {
-    beforeEach(async () => { await resetDatabase(); vi.stubEnv("IMPORT_MAX_PLANNED_MUTATIONS", "1000"); });
+describe("current setup import browser → real route → real service → disposable PostgreSQL", () => {
+    beforeEach(async () => { await resetDatabase(); vi.stubEnv("IMPORT_AI_PROVIDER", "gemini"); vi.stubEnv("IMPORT_MAX_PLANNED_MUTATIONS", "1000"); });
     afterEach(() => { vite?.kill(); vi.unstubAllEnvs(); });
     afterAll(disconnectDatabase);
-    it.each([{ width: 1440, height: 1000 }, { width: 390, height: 844 }])("prepares, clarifies, allocates, reviews, commits and recovers at $width px", async viewport => {
+    it.each([{ width: 1440, height: 1000 }, { width: 390, height: 844 }])("prepares, corrects, allocates, reviews, commits and recovers at $width px", async viewport => {
         const f = await createTestWorld({ trialPlan: null }); fixture.user = { id: f.user.id };
         await createSaasSubscription({ organizationId: f.org.id, agreementBranchId: f.branch.id, plan: "BASIC" });
-        const fullDay = await createShift({ branchId: f.branch.id, name: "Full Day", price: 1000, startTime: "06:00", endTime: "18:00" });
+        await createShift({ branchId: f.branch.id, name: "Full Day", price: 1000, startTime: "06:00", endTime: "18:00" });
         const evening = await createShift({ branchId: f.branch.id, name: "Evening", startTime: "18:00", endTime: "23:00" });
         await db.multiShift.create({ data: { branchId: f.branch.id, name: "Morning Evening", price: 1500, components: { create: [{ shiftId: f.shift.id, order: 0 }, { shiftId: evening.id, order: 1 }] } } });
         const secondSeat = await createSeat({ branchId: f.branch.id, label: "B2" });
@@ -72,7 +72,7 @@ describe("retained V1 guided import browser → real route → real service → 
             return { run: current, dispatchPending: false, workflowAttached: false, dispatchRequired: false };
         });
         const failures: string[] = [];
-        const routes: Record<string, unknown> = { "": sessions, detail, analyze: analysis, interpretations: interpretation, rows, "rows/preview": preview, availability, mapping, plans, "plans/payments": payments, payments: paymentChoices, commit, run: runDetail, recipes };
+        const routes: Record<string, unknown> = { "": sessions, detail, analyze: analysis, setup, rows, "rows/preview": preview, availability, mapping, plans, "plans/payments": payments, payments: paymentChoices, commit, run: runDetail, recipes };
         const server = createServer(async (incoming, outgoing) => {
             try {
                 const url = new URL(incoming.url!, "http://127.0.0.1");
@@ -121,41 +121,23 @@ describe("retained V1 guided import browser → real route → real service → 
             // Derive dates from the established runtime business date, rather than
             // faking browser-only time while real server billing uses another day.
             const now = new Date(); const joined = `${now.getFullYear() - 1}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-            const table = `Name\tPhone\tJoined Date\tMonthly Fee\tShift\tSeat\nReady Student\t9876501001\t${joined}\t1000\tMorning\t${f.seat.label}\nAmbiguous Student\t9876501002\t\t1000\tFD\t${secondSeat.label}\nDeferred Student\t9876501003\t${joined}\t1000\tF.D.\t`;
-            // This fixture explicitly covers retained V1 drafts and recovery.
-            // New uploads and the real all-plan shell are covered by
-            // tests/browser/owner-setup-connected.spec.ts with normal auth.
-            const retained = await ImportSessionService.createSession(f.user.id, f.branch.id, {
-                sourceType: "PASTED_TABLE", experience: "GUIDED_CURRENT_MONTH_V1", pastedTable: table, goal: "FULL",
+            const thirdSeat = await createSeat({ branchId: f.branch.id, label: "E5" });
+            const table = `Name\tPhone\tJoined Date\tMonthly Fee\tShift\tSeat\nReady Student\t9876501001\t${joined}\t1000\tMorning\t${f.seat.label}\nAmbiguous Student\t9876501002\t\t1000\tFull Day\t${secondSeat.label}\nThird Student\t9876501003\t${joined}\t1000\tFull Day\t${thirdSeat.label}`;
+            const created = await ImportSessionService.createSession(f.user.id, f.branch.id, {
+                sourceType: "PASTED_TABLE", pastedTable: table, goal: "FULL",
             });
-            await fixture.dispatch(retained.analysisRun);
-            await page.goto(`http://127.0.0.1:4194/branch/${f.branch.id}/onboarding/import/${retained.id}`);
+            await fixture.dispatch(created.analysisRun);
+            await page.goto(`http://127.0.0.1:4194/branch/${f.branch.id}/onboarding/import/${created.id}`);
             await browserExpect(page.getByRole("heading", { name: "Check your students", exact: true })).toBeVisible();
-            await browserExpect(page.getByText("Fix these first", { exact: true })).toHaveCount(0);
             expect(await db.student.count()).toBe(0);
-            const fdGroup = page.getByText("What does “FD” mean?", { exact: true }).locator("..");
-            await browserExpect(fdGroup).toBeVisible();
-            await fdGroup.getByRole("combobox").selectOption(fullDay.id);
-            await fdGroup.getByRole("button", { name: "Confirm for matching students" }).click();
-            await browserExpect(page.getByText(/Meaning applied to matching students/)).toBeVisible();
-            fixture.provider.mockImplementation(async (prompt: string) => {
-                const current = JSON.parse(prompt.match(/opaque structural context\):\n([^\n]+)/)![1]);
-                const assistance = current.shiftAssistance;
-                expect(prompt).toContain('Uploaded columns:\n[]');
-                for (const raw of ["Deferred Student", "Full Day", "F.D.", fullDay.id]) expect(prompt).not.toContain(raw);
-                return { ok: true, data: { entityTypesDetected: ["STUDENT"], columnMappings: [], questions: [], warnings: [],
-                    draftShiftProposals: assistance.groups.flatMap((group: { sourceAlias: string; meaningAlias: string }) => {
-                        const answer = assistance.answers.find((answer: { meaningAlias: string }) => answer.meaningAlias === group.meaningAlias);
-                        return answer ? [{ sourceAlias: group.sourceAlias, choiceAlias: answer.choiceAlias, answerAlias: answer.answerAlias }] : [];
-                    }) } };
-            });
-            await page.getByRole("button", { name: "Prepare remaining records", exact: true }).click();
-            await browserExpect(page.getByText("Students updated from your confirmed meanings: 1", { exact: true })).toBeVisible();
-            await browserExpect(page.getByRole("button", { name: "Prepare remaining records", exact: true })).toHaveCount(0);
-            const prepared = (await db.importRow.findMany({ where: { branchId: f.branch.id } })).find(row => (row.normalizedData as ImportNormalizedRow)?.student?.name === "Deferred Student")!;
-            expect(prepared.normalizedData).toMatchObject({ allocation: { shiftName: "Full Day" } });
-            expect(fixture.provider).toHaveBeenCalledOnce();
-            expect(await db.student.count()).toBe(0);
+            const reviewButton = page.getByRole("button", { name: /^Review and save/ });
+            const stepSelector = page.getByRole("combobox", { name: "Import step", exact: true });
+            const review = async () => {
+                if (viewport.width < 768) {
+                    await stepSelector.click();
+                    await page.getByRole("option", { name: "Review and import", exact: true }).click();
+                } else await reviewButton.click();
+            };
             await page.getByRole("article").filter({ hasText: "Ambiguous Student" }).getByRole("button", { name: "Confirm joining date", exact: true }).click();
             await browserExpect(page.getByLabel("Joined date", { exact: true })).toBeFocused();
             await page.getByRole("tab", { name: "This month's fees", exact: true }).click();
@@ -208,14 +190,14 @@ describe("retained V1 guided import browser → real route → real service → 
             await browserExpect(page.getByText(/saved to draft, not imported/)).toBeVisible();
             await page.getByRole("button", { name: "Review next student", exact: true }).click();
             await nextPending;
-            try { await browserExpect(page.getByRole("button", { name: /^Review and save/ })).toBeDisabled(); }
+            try { await browserExpect(viewport.width < 768 ? stepSelector : reviewButton).toBeDisabled(); }
             finally { releaseNext(); }
-            await browserExpect(page.getByRole("button", { name: /^Review and save/ })).toBeEnabled();
+            await browserExpect(viewport.width < 768 ? stepSelector : reviewButton).toBeEnabled();
             await page.unroute(attentionUrl);
             await page.reload();
             await browserExpect(page.getByRole("heading", { name: "Check your students", exact: true })).toBeVisible();
-            await browserExpect(page.getByRole("heading", { name: "Your students are ready to review", exact: true })).toBeVisible();
-            await browserExpect(page.getByRole("tab", { name: /^Ready for review/ })).toHaveAttribute("aria-selected", "true");
+            await browserExpect(page.getByText("Check the students below, then review exactly what will be saved.", { exact: true })).toBeVisible();
+            await browserExpect(page.getByRole("tab", { name: /^Ready \u00b7/ })).toHaveAttribute("aria-selected", "true");
             const corrected = (await db.importRow.findMany({ where: { branchId: f.branch.id } })).find(row => (row.normalizedData as ImportNormalizedRow)?.student?.name === "Ambiguous Student")!;
             expect((corrected.normalizedData as ImportNormalizedRow).student?.monthlyFee).toBe(1500);
             expect((corrected.normalizedData as ImportNormalizedRow).payment).toBeUndefined();
@@ -235,7 +217,7 @@ describe("retained V1 guided import browser → real route → real service → 
                     ? { code: "IMPORT_REVISION_CONFLICT", error: "This import changed in another tab. Refresh before saving again." }
                     : { code: "IMPORT_BUSINESS_DATE_CHANGED", error: "The business date changed. Refresh payment outcomes and review a new plan before importing." } });
             }, { times: 1 });
-            await page.getByRole("button", { name: /^Review and save/ }).click();
+            await review();
             await browserExpect(page.getByRole("alert").filter({ hasText: concurrentEdit ? /changed in another tab/ : /The business date changed/ })).toBeVisible();
             expect(await db.student.count()).toBe(0);
             await page.getByRole("button", { name: "Refresh review", exact: true }).click();
@@ -268,7 +250,7 @@ describe("retained V1 guided import browser → real route → real service → 
             await page.getByRole("button", { name: /^B2,/ }).click();
             await page.getByRole("button", { name: "Save draft", exact: true }).click();
             await page.getByRole("button", { name: "Back to student list", exact: true }).click();
-            await page.getByRole("button", { name: /^Review and save/ }).click();
+            await review();
             await page.getByRole("button", { name: "Confirm and save", exact: true }).click();
             await page.getByRole("alertdialog").getByRole("button", { name: "Confirm import", exact: true }).click();
             await browserExpect.poll(async () => (await db.importSession.findUniqueOrThrow({ where: { id: session.id } })).status).toBe("COMMITTED");
@@ -280,13 +262,13 @@ describe("retained V1 guided import browser → real route → real service → 
             expect(student.billingStartAt).not.toBeNull();
             const paymentSeat = await createSeat({ branchId: f.branch.id, label: "D4" });
             const paymentRecovery = await ImportSessionService.createSession(f.user.id, f.branch.id, {
-                sourceType: "PASTED_TABLE", experience: "GUIDED_CURRENT_MONTH_V1",
+                sourceType: "PASTED_TABLE", goal: "FULL",
                 pastedTable: `Name\tPhone\tJoined Date\tMonthly Fee\tShift\tSeat\tPayment Status\tPayment Method\tPaid Amount\nPayment Recovery Student\t9876501999\t${joined}\t1000\tFull Day\t${paymentSeat.label}\tPAID\tCASH\t1000`,
             });
             await ImportSessionService.analyzeSession(f.user.id, f.branch.id, paymentRecovery.id);
             await ImportRunRunner.setAnalysisStatus({ importRunId: paymentRecovery.analysisRun.id, status: "COMPLETED" });
             await page.goto(`http://127.0.0.1:4194/branch/${f.branch.id}/onboarding/import/${paymentRecovery.id}`);
-            await page.getByRole("button", { name: /^Review and save/ }).click();
+            await review();
             await page.getByRole("button", { name: "Confirm and save", exact: true }).click();
             await page.getByRole("alertdialog").getByRole("button", { name: "Confirm import", exact: true }).click();
             await browserExpect.poll(async () => (await db.importSession.findUniqueOrThrow({ where: { id: paymentRecovery.id } })).status).toBe("PARTIAL");
@@ -302,7 +284,7 @@ describe("retained V1 guided import browser → real route → real service → 
             await browserExpect(page.getByLabel("Payment amount", { exact: true })).toBeEnabled();
             await page.getByRole("button", { name: "Recheck student for retry", exact: true }).click();
             await page.getByRole("button", { name: "Back to student list", exact: true }).click();
-            await page.getByRole("button", { name: /^Review and save/ }).click();
+            await review();
             await page.getByRole("button", { name: "Confirm and save", exact: true }).click();
             await page.getByRole("alertdialog").getByRole("button", { name: "Confirm import", exact: true }).click();
             await browserExpect.poll(async () => (await db.importSession.findUniqueOrThrow({ where: { id: paymentRecovery.id } })).status).toBe("COMMITTED");
@@ -311,7 +293,7 @@ describe("retained V1 guided import browser → real route → real service → 
             // Recover a saved PDF draft from its URL, without the entry page's
             // transient confirmation state. Extraction itself has parser tests.
             const pdf = await db.importSession.create({ data: { branchId: f.branch.id, uploadedByUserId: f.user.id, engineVersion: 2, goal: "FULL", sourceType: "PDF", status: "UPLOADED",
-                sourceConfiguration: { experience: "GUIDED_CURRENT_MONTH_V1", pdfConfirmed: false }, fileMeta: { columns: ["Name", "Joined Date", "Monthly Fee", "Paid Amount", "Payment Status", "Payment Method"] },
+                sourceConfiguration: { experience: "GUIDED_SETUP_V2", pdfConfirmed: false }, fileMeta: { columns: ["Name", "Joined Date", "Monthly Fee", "Paid Amount", "Payment Status", "Payment Method"] },
                 rows: { create: { rowNumber: 1, rawData: { Name: "PDF Student", "Joined Date": joined, "Monthly Fee": "1000", "Paid Amount": "300.50", "Payment Status": "PAID", "Payment Method": "CASH" } } } } });
             const { ImportRunService } = await import("@/importing/services/import-run.service");
             const pdfRun = await ImportRunService.createOrGetRun({ userId: f.user.id, branchId: f.branch.id, sessionId: pdf.id, kind: "ANALYSIS", targetRevision: 0, idempotencyKey: `pdf-fixture-${viewport.width}` });
