@@ -50,7 +50,7 @@ describe("import writable guards", () => {
     it("rejects public revalidation before reading or writing session rows", async () => {
         const { ImportSessionService } = await import("@/importing/services/import-session.service");
 
-        await expect(ImportSessionService.revalidateSession("user_1", "branch_1", "session_1"))
+        await expect(ImportSessionService.revalidateCurrentDraft("user_1", "branch_1", "session_1"))
             .rejects.toThrow("read-only");
 
         expect(mocks.assertBranchWritable).toHaveBeenCalledWith("branch_1");
