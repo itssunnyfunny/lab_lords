@@ -1,4 +1,4 @@
-import { ImportParserError, ImportPaymentLegendConflictError, ImportPaymentReviewRequiredError, ImportValidationError } from "@/importing/utils/import-errors";
+import { ImportExperienceRetiredError, ImportParserError, ImportPaymentLegendConflictError, ImportPaymentReviewRequiredError, ImportValidationError } from "@/importing/utils/import-errors";
 import { ImportRequestError } from "@/importing/http/import-request";
 import { ImportMutationLimitConfigurationError } from "@/lib/importFeature";
 
@@ -25,7 +25,7 @@ export function toImportApiError(
       body: { error: error.message, code: error.code },
     };
   }
-  if (error instanceof ImportPaymentLegendConflictError || error instanceof ImportPaymentReviewRequiredError) {
+  if (error instanceof ImportExperienceRetiredError || error instanceof ImportPaymentLegendConflictError || error instanceof ImportPaymentReviewRequiredError) {
     return { status: 409, body: { error: error.message, code: error.code } };
   }
   if (error instanceof ImportParserError || error instanceof ImportValidationError) {

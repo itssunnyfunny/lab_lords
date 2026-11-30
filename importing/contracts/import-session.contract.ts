@@ -328,8 +328,16 @@ export type CreateImportSessionInput =
 /** @deprecated Use ImportReadinessPolicy for V2 plans. */
 export type CommitMode = "SAFE_PARTIAL" | "STRICT_ALL_OR_NOTHING";
 
+export type RetiredImportSummary = {
+    totalRows: number;
+    completedRows: number;
+    partiallySavedRows: number;
+    leftOutRows: number;
+};
+
 export type ImportSessionListItem = {
     id: string;
+    isCurrentExperience: boolean;
     branchId: string;
     sourceType: ImportSourceType;
     fileName: string | null;
@@ -339,7 +347,7 @@ export type ImportSessionListItem = {
     draftRevision: number;
     activeEvaluationRevision: number | null;
     archivedAt: string | null;
-    summary: ImportSessionSummary | null;
+    summary: Pick<ImportSessionSummary, "totalRows" | "importedRows" | "skippedRows" | "readinessScore"> | null;
     createdAt: string;
     updatedAt: string;
 };
