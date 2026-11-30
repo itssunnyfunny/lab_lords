@@ -1,4 +1,26 @@
-# Razorpay Test branch subscriptions, 25 November 2026
+# Razorpay Test branch subscriptions, 25–30 November 2026
+
+## Basic payment and sibling access
+
+**The manual Razorpay Test authorization is complete.** On 30 November 2026, an owner authorized Basic in a fresh workspace with three quantity-one Test subscriptions. All three branches were read-only before checkout. The owner left Standard and Pro untouched.
+
+At **10:39:27 IST**, `pnpm exec tsx tests/billing-verification/branch-preauthorization.ts --inspect` reconciled each original subscription and read its branch access from Lab Lords. Basic’s captured ₹99 payment and invoice matched the original Basic subscription and operation (`EXACT_SETTLEMENT`). The inspection made zero provider writes.
+
+| Branch | Razorpay Test status | Paid cycles | Captured invoices | Paid-through boundary (IST) | Lab Lords access |
+| --- | --- | ---: | ---: | --- | --- |
+| Basic | `active` | 1 | 1 | 30 December 2026, 00:00 | Writable |
+| Standard | `created` | 0 | 0 | None | Read-only |
+| Pro | `created` | 0 | 0 | None | Read-only |
+
+## Default branch billing verification
+
+The final implementation was exercised with a second dedicated loopback-only PostgreSQL 16 container, a freshly migrated database, a synthetic owner with three branches, and the real Razorpay Test API. At 11:33 UTC preparation had created one quantity-one subscription for each of Basic (₹99), Standard (₹299) and Pro (₹499). Replaying checkout returned each original operation and subscription. The provider received three subscription creates and zero plan creates. The manual checkout was made available for owner authorization.
+
+At 11:50 UTC all three checkout deadlines had passed. Razorpay still reported each as created, with zero paid cycles. The application found zero captured invoices, no paid-through dates and read-only access on all three branches. This inspection made zero provider writes. [Interactive checkout and verification steps](../billing/independent-branch-rollout.md#test-authorization-and-incident-handling).
+
+Final readback at 09:55 IST on 26 November returned `expired` for each original Test subscription. Each retained one create receipt and zero captured invoices. Paid-through remained empty and each branch stayed read-only. Inspection issued zero provider writes.
+
+## Earlier PR 299 observations
 
 A fresh template0 PostgreSQL database on a verified loopback-only PostgreSQL 16 container received the full Prisma migration history. The test seeded one synthetic owner, one V3 organization, three pending branches and zero trials. Each checkout ran through the application owner, agreement, catalogue, durable dispatch and reconciliation services.
 
@@ -30,7 +52,7 @@ node --import tsx tests/billing-verification/branch-preauthorization.ts --serve
 
 Preparation allows one test subscription per exact synthetic branch. Inspection re-fetches the original subscriptions and reconciles evidence through the application. The optional server runs on loopback port 4193. Opening its page performs zero provider writes. An owner must click their branch and manually authorize inside the official Razorpay Test Checkout. The server verifies the original operation, branch and signed callback. Original checkout payload reads for all three branches succeeded before their expiry.
 
-Real mandate approval, recurring settlement, provider replacement, subsequent paid cutover and cancellation recovery require separate real Test evidence. The six-transition integration suite uses a fake gateway and an isolated PostgreSQL database.
+The 30 November run verified Basic mandate approval and its first paid period. Later renewals, provider replacement, subsequent paid cutover and cancellation recovery require separate real Test evidence. The six-transition integration suite uses a fake gateway and an isolated PostgreSQL database.
 
 ## Local payment simulations
 
