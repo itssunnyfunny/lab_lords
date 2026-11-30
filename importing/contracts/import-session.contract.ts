@@ -1,5 +1,4 @@
 import type {
-    ImportCommitStatus,
     ImportGoal,
     ImportQuestionStatus,
     ImportRowStatus,
@@ -176,7 +175,7 @@ export type ImportPaymentMapping = {
 export type ImportOptions = {
     allocationPolicy?: "EXPLICIT_DECISION";
     preparedSetup?: import("../utils/guided-setup").ImportSetup;
-    /** Server-owned policy for new guided sessions; retained drafts keep their original policy. */
+    /** Server-owned policy for the current import setup. */
     paymentPolicy?: "CURRENT_CALENDAR_MONTH";
     paymentCycle?: PaymentCycleOption;
     paymentAction?: PaymentImportAction;
@@ -303,7 +302,7 @@ export type ImportSessionSummary = {
 
 export type CreateImportSessionInput =
     | {
-          experience?: "GUIDED_CURRENT_MONTH_V1" | "GUIDED_SETUP_V2";
+          experience?: "GUIDED_SETUP_V2";
           sourceType: Extract<ImportSourceType, "CSV" | "XLSX" | "XLS" | "PDF" | "OTHER">;
           fileName?: string;
           fileMeta?: Record<string, unknown>;
@@ -316,7 +315,7 @@ export type CreateImportSessionInput =
           };
       }
     | {
-          experience?: "GUIDED_CURRENT_MONTH_V1" | "GUIDED_SETUP_V2";
+          experience?: "GUIDED_SETUP_V2";
           sourceType: "PASTED_TABLE";
           fileName?: string;
           fileMeta?: Record<string, unknown>;
@@ -324,9 +323,6 @@ export type CreateImportSessionInput =
           goal?: ImportGoal;
           sourceConfiguration?: Record<string, never>;
       };
-
-/** @deprecated Use ImportReadinessPolicy for V2 plans. */
-export type CommitMode = "SAFE_PARTIAL" | "STRICT_ALL_OR_NOTHING";
 
 export type RetiredImportSummary = {
     totalRows: number;
@@ -350,12 +346,6 @@ export type ImportSessionListItem = {
     summary: Pick<ImportSessionSummary, "totalRows" | "importedRows" | "skippedRows" | "readinessScore"> | null;
     createdAt: string;
     updatedAt: string;
-};
-
-export type ImportCommitResult = {
-    status: ImportCommitStatus;
-    summary: Record<string, number>;
-    errors: { rowId?: string; rowNumber?: number; message: string }[];
 };
 
 export type ImportQuestionDto = {
