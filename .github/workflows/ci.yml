@@ -7,6 +7,17 @@ on:
     branches: [main]
 
 jobs:
+  windows-worktrees:
+    name: Windows worktree launcher
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify the shared slot and cancellation
+        run: node --test tests/worktrees/worktree-run.node.mjs
+
   test:
     name: Run Tests
     runs-on: ubuntu-latest
@@ -74,6 +85,9 @@ jobs:
 
       - name: Run lint
         run: pnpm lint
+
+      - name: Check worktree setup and preview ownership
+        run: pnpm test:worktrees
 
       - name: Run tests
         run: pnpm test

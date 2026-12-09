@@ -7,6 +7,7 @@ Lab Lords is a Next.js micro-ERP for self-study libraries, study halls, reading 
 The durable guidance bridge for humans and AI agents is:
 
 - [`AGENTS.md`](AGENTS.md) — repository working agreement and reading map.
+- [Local worktrees](docs/worktrees.md) — parallel editing, checkout setup and running one heavy job at a time.
 - [`SECURITY.md`](SECURITY.md) — trust boundaries and security review policy.
 - [`docs/ai/current-state.md`](docs/ai/current-state.md) — dated architecture and implementation snapshot.
 - [`docs/domain-invariants.md`](docs/domain-invariants.md) — required business rules and known discrepancies.
@@ -62,7 +63,10 @@ environment file; never copy values into documentation or reports.
 Sign-in (`/sign-in`), sign-up (`/sign-up`), and the `/app` fallback are defined
 in code, not through Clerk route environment variables.
 
-Tests use `.env.test`. The test `DATABASE_URL` must include the word `test`; the Vitest setup intentionally aborts otherwise and can truncate all application tables. Verify that the exact target is a dedicated disposable database—never shared, Preview, or Production data.
+Use `pnpm test:unit` for DB-free unit tests. Database-backed tests require a
+confirmed `TEST_DATABASE_URL` or a `DATABASE_URL` defined in this checkout's
+`.env.test`. Verify that the exact target is a dedicated disposable loopback
+database. Integration tests can truncate all application tables.
 Clerk keys are not required for Vitest because Clerk is mocked in auth tests.
 
 Check the current auth environment:

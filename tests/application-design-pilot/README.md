@@ -40,6 +40,12 @@ loaded into memory when the preview starts; restart it after changing fonts.
 pnpm exec node tests/application-design-pilot/server.mjs
 ```
 
+For parallel checkouts, set `$env:PILOT_PORT = '4287'` (or another available
+port) in both the server and test terminals. Use that port for the links below.
+The browser suites and capture scripts verify the checkout and fixture before
+using an existing server. For historical captures, apply the same
+`PILOT_SOURCE_ROOT` setting to both terminals.
+
 Open the after/pilot surfaces:
 
 - Dashboard: <http://127.0.0.1:4187/branch/pilot?mode=after&lang=en>

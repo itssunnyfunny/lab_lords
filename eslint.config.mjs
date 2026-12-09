@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "app/generated/prisma/**",
+    // The Workflow compiler creates these routes during the offline build.
+    "app/.well-known/workflow/v1/**",
     "next-env.d.ts",
     // Ignored local evidence/build snapshots are not maintained source or tests.
     ".agent/**",

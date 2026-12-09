@@ -1,5 +1,13 @@
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { nextConfig } from "@/next.config";
+
+it("keeps bundling and file tracing inside this checkout", () => {
+  const checkout = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+  expect(nextConfig.turbopack?.root).toBe(checkout);
+  expect(nextConfig.outputFileTracingRoot).toBe(checkout);
+});
 
 describe("Next.js response headers", () => {
   it("marks private, auth, and API route families as noindex", async () => {

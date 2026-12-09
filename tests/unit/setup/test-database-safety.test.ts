@@ -31,6 +31,9 @@ describe("test database safety", () => {
       { NODE_ENV: "production" },
     ],
     ["non-PostgreSQL", "mysql://u:p@localhost/lab_test", {}],
+    ["a different client host", "postgresql://localhost/lab_test?host=db.example.test", {}],
+    ["a different client port", "postgresql://localhost:5444/lab_test?port=5445", {}],
+    ["a competing ambient port", "postgresql://localhost/lab_test", { PGPORT: "5444" }],
   ])("rejects %s", (_name, url, env) => {
     expect(() => assertDisposableTestDatabaseTarget(url, env)).toThrow(
       /Refusing database test work/

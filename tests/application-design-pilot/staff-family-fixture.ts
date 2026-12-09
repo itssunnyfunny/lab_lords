@@ -16,7 +16,7 @@ export async function installStaffFixture(page: Page) {
         if (method !== "GET") commands.push({ method, path: url.pathname, body });
         if (query.get("state") === "error" && method === "GET" && !url.pathname.includes("invites")) return route.fulfill({ status: 503, json: { error: "Synthetic staff read failed" } });
         if (url.pathname.includes("staff-invites")) {
-            if (method === "POST") { const invite = { id: "synthetic-invite", role: body.role, token: "SYNTHETIC-NOT-A-CREDENTIAL", inviteUrl: "http://127.0.0.1:4187/invite/SYNTHETIC-NOT-A-CREDENTIAL", createdAt: "2026-09-22T00:00:00Z", expiresAt: "2026-09-29T00:00:00Z" }; invites = [invite]; return route.fulfill({ json: invite }); }
+            if (method === "POST") { const invite = { id: "synthetic-invite", role: body.role, token: "SYNTHETIC-NOT-A-CREDENTIAL", inviteUrl: new URL("/invite/SYNTHETIC-NOT-A-CREDENTIAL", url.origin).href, createdAt: "2026-09-22T00:00:00Z", expiresAt: "2026-09-29T00:00:00Z" }; invites = [invite]; return route.fulfill({ json: invite }); }
             if (method === "DELETE") { invites = []; return route.fulfill({ json: { success: true } }); }
             return route.fulfill({ json: invites });
         }

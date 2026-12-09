@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
+import { previewAddress } from "./tests/application-design-pilot/preview-server.mjs";
 
-const baseURL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000";
+const app = previewAddress("app");
+const baseURL = process.env.PLAYWRIGHT_BASE_URL || app.origin;
 
 export default defineConfig({
   testDir: "./tests/browser",
@@ -26,9 +28,9 @@ export default defineConfig({
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
     : {
-        command: "pnpm dev",
+        command: `pnpm dev --hostname localhost --port ${app.port}`,
         url: baseURL,
-        reuseExistingServer: !process.env.CI,
+        reuseExistingServer: false,
         timeout: 120_000,
       },
 });

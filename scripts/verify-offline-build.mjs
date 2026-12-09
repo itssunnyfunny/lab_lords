@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { join } from "node:path";
 import { parse } from "dotenv";
+import { pnpmLauncher } from "./worktree-setup.mjs";
 
 // Compile without a reachable database or provider writes. This verifies build
 // output, not connected behavior. Development Clerk keys are still required by
@@ -26,12 +26,14 @@ Object.assign(env, {
     WHATSAPP_INTEGRATION_ENABLED: "false",
 });
 
-const pnpm = join(process.env.APPDATA || "", "npm", "node_modules", "pnpm", "bin", "pnpm.cjs");
-if (!existsSync(pnpm)) throw new Error("Expected local pnpm CLI missing");
+const pnpm = pnpmLauncher();
+if (!pnpm) throw new Error("Local pnpm CLI missing");
+env.COREPACK_ENABLE_AUTO_PIN = "0";
+env.COREPACK_ENABLE_NETWORK = "0";
 const secrets = [...new Set(Object.entries({ ...local, ...env })
     .filter(([key, value]) => /KEY|SECRET|TOKEN|PASSWORD|DATABASE_URL|DIRECT_URL/.test(key) && typeof value === "string" && value.length >= 8)
     .map(([, value]) => value))];
-const child = spawn(process.execPath, [pnpm, "build"], { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+const child = spawn(pnpm[0], [...pnpm[1], "build"], { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
 child.on("error", () => { process.stderr.write("Offline build process could not start\n"); process.exitCode = 1; });
 for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => {
     let output = chunk.toString();
