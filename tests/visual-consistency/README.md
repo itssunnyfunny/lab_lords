@@ -7,6 +7,9 @@ the obsolete organization prototype CSS, history guard and transport.
 
 Run from the repository root using pnpm. The browser tests start/reuse the local
 server automatically. The standalone sweep/comparison need that server running.
+To run another checkout concurrently, set `$env:VISUAL_AUDIT_PORT = '4293'`
+(or another free port) in both its server and test terminals. The suites and
+captures verify the checkout and fixture before using the server.
 The default repository Vitest setup must not be used here: it can truncate a DB.
 
 ```powershell

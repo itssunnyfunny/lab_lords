@@ -3,7 +3,9 @@ const org="/org/org-pilot?journey=org&case=future-mixed";
 const route=(path:string,extra="")=>path+"?journey=org"+(extra.includes("&case=")?extra:"&case=future-mixed"+extra);
 const link=(page:Page,name:string)=>page.getByRole("link",{name,exact:true}).filter({visible:true}).last();
 async function switchBranch(page:Page,id:string){await page.getByRole("combobox",{name:"Switch branch",exact:true}).selectOption(id);await expect(page.locator("[data-preview-branch]")).toHaveAttribute("data-preview-branch",id);}
-test.beforeEach(async({page})=>{await page.route(/https?:\/\/(?!127\.0\.0\.1:4187)/,route=>route.abort());});
+test.beforeEach(async ({ page, baseURL }) => {
+    await page.route(url => /^https?:$/.test(url.protocol) && url.origin !== baseURL, route => route.abort());
+});
 test("future-only mixed simulation: Basic operations → Standard → Pro → Billing → correct return",async({page})=>{
  const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
  await page.goto(org);await page.getByTestId("branch-card-pilot").getByRole("link",{name:"Open branch"}).click();

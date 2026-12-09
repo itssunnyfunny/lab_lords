@@ -1,7 +1,9 @@
+import { verifiedPreviewOrigin } from "../application-design-pilot/preview-server.mjs";
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, expect } from '@playwright/test';
 import { installCompletionImport } from './completion-import-fixture.mjs';
+const origin = await verifiedPreviewOrigin("visual");
 const output=path.resolve(process.env.VISUAL_AUDIT_RUN_ROOT||'test-results/design-completion-2026-11-12/before','workflow');
 fs.mkdirSync(output,{recursive:true});
 const inventory=[];
@@ -24,7 +26,7 @@ try {
       expect(errors).toEqual([]);
       expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.viewport);
     }
-    await page.goto('http://127.0.0.1:4193/branch/pilot/onboarding/import/session-guided?mode=after&lang=en');
+    await page.goto(`${origin}/branch/pilot/onboarding/import/session-guided?mode=after&lang=en`);
     await expect(page.getByRole('heading',{name:'Check your students',exact:true})).toBeVisible();
     await expect(page.getByRole('article').filter({hasText:'Anaya Rao'})).toBeVisible();
     await shot('guided-records');
@@ -49,7 +51,7 @@ try {
     await page.getByRole('button',{name:'Confirm import',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Your import results',exact:true})).toBeVisible();
     await shot('guided-recovery');
-    await page.goto('http://127.0.0.1:4193/branch/pilot/onboarding/import/session-unmarked?mode=after&lang=en');
+    await page.goto(`${origin}/branch/pilot/onboarding/import/session-unmarked?mode=after&lang=en`);
     await expect(page.getByRole('heading',{name:'This import is read-only',exact:true})).toBeVisible();
     await shot('retired-import');
     await context.close();

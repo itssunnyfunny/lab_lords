@@ -1,3 +1,4 @@
+import { previewAddress } from "./preview-server.mjs";
 import path from "node:path";
 import { createSyntheticApiMiddleware } from "./synthetic-api";
 import { pilotFonts } from "./fonts";
@@ -25,7 +26,7 @@ const config = {
         ],
     },
     esbuild: { jsx: "automatic" },
-    server: { host: "127.0.0.1", port: 4187, strictPort: true },
+    server: { host: "127.0.0.1", port: previewAddress("pilot").port, strictPort: true },
     plugins: [{
         name: "lab-lords-synthetic-design-pilot",
         configureServer(server: { middlewares: { use: (middleware: ReturnType<typeof createSyntheticApiMiddleware>) => void } }) {

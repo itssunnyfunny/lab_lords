@@ -50,6 +50,15 @@ simple language.
 
 ## Working agreement
 
+- For parallel work, set the working directory explicitly. Compare the checkout and
+  branch with the assignment before editing. Read `docs/worktrees.md` and use
+  `node scripts/worktree-setup.mjs doctor --expect <assigned-branch>`. Older
+  checkouts in this clone can locate both files via
+  `git config --local --get lablords.worktreeTools`. On Windows, run installs,
+  servers, builds and suites through `scripts/worktree-run.ps1` with the assigned
+  branch or detached commit. Editing needs no install. Use `pnpm test:unit` for
+  DB-free tests when available.
+
 - Keep changes narrowly scoped to the approved goal. Avoid unrelated refactors,
   formatting churn, and dependency changes.
 - Do not change package versions, database schema, migration history, seed data,
@@ -113,9 +122,11 @@ If direct `pnpm` invocation fails in PowerShell, use Git Bash or:
 cmd /c "%APPDATA%\npm\pnpm.cmd" <command>
 ```
 
-Integration setup loads `.env.test`, requires `DATABASE_URL` to contain `test`,
-and truncates the configured database. The substring guard is not sufficient
-proof that a database is disposable; verify the exact target first.
+Integration tests truncate tables. Verify the disposable local PostgreSQL
+instance and database first. Supply its URL via `TEST_DATABASE_URL` with
+`TEST_DATABASE_RESET_CONFIRM` set to the exact database name, or use this
+checkout's `.env.test` with its own `DATABASE_URL`. See
+[`docs/worktrees.md`](docs/worktrees.md) for concurrent runs and browser fixtures.
 
 ## Validation
 
