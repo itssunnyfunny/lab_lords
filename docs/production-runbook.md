@@ -450,8 +450,14 @@ the change affects an end-to-end flow.
 > database belongs to the disposable local test instance before running them.
 > The test guard requires a loopback PostgreSQL target with `test` in its name.
 > With `TEST_DATABASE_URL`, set `TEST_DATABASE_RESET_CONFIRM` to the exact database
-> name. Otherwise the runner loads `.env.test`. Keep both targets isolated from
-> shared Development, Preview, staging and Production.
+> name. Otherwise the selected checkout's `.env.test` must itself provide
+> `DATABASE_URL`. An inherited application URL is insufficient. A database-backed
+> Vitest run holds a PostgreSQL advisory lock on its target for the duration of
+> the run. A second guarded run on that database fails before reset. Keep the
+> connected browser fixture separate from integration resets and keep all test
+> targets isolated from shared Development, Preview, staging and Production.
+> Use `pnpm test:unit` for DB-free checks. The [worktree guide](worktrees.md)
+> covers local resource limits and selecting a checkout.
 
 CI provisions its own PostgreSQL service, applies migrations with
 `pnpm prisma migrate deploy`, and then runs lint, tests, build, and coverage. A

@@ -1,3 +1,5 @@
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 import { withWorkflow } from "workflow/next";
 
@@ -32,7 +34,13 @@ const privateRouteSources = [
   "/sign-up/:path*",
 ];
 
+// A nested Git worktree has another Lab Lords lockfile above the application.
+const checkoutRoot = dirname(fileURLToPath(import.meta.url));
+
 export const nextConfig: NextConfig = {
+  turbopack: { root: checkoutRoot },
+  outputFileTracingRoot: checkoutRoot,
+  ...(process.env.LAB_LORDS_WORKTREE_RUN === "1" && { experimental: { cpus: 2 } }),
   async headers() {
     return [
       {

@@ -1,9 +1,11 @@
+import { verifiedPreviewOrigin } from "./preview-server.mjs";
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, expect } from '@playwright/test';
 
 const phase = process.argv[2];
 if (!['before', 'extracted', 'after'].includes(phase)) throw new Error('Choose before, extracted or after');
+const origin = await verifiedPreviewOrigin("pilot");
 const output = path.resolve('docs/redesign/shared-system-evidence', phase);
 if (phase === 'before' && fs.existsSync(path.join(output, 'measurements.json'))) throw new Error('The frozen baseline already exists');
 fs.mkdirSync(output, { recursive: true });
@@ -14,7 +16,7 @@ page.on('pageerror', error => errors.push(error.message));
 async function open(route, query = '') {
     const params = new URLSearchParams({ mode: 'after', lang: 'en' });
     for (const [key, value] of new URLSearchParams(query)) params.set(key, value);
-    await page.goto(`http://127.0.0.1:4187/branch/pilot${route}?${params}`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await page.goto(`${origin}/branch/pilot${route}?${params}`, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await expect(page.locator(route ? '[data-record-list], main p' : '.rd-priorities article').first()).toBeVisible({ timeout: 60000 });
     if (route === '/students' && !['empty', 'error', 'loading'].includes(params.get('state'))) await expect(page.locator('p:visible').filter({ hasText: /^Aarav Mehta$/ }).first()).toBeVisible();
     await page.evaluate(async () => {

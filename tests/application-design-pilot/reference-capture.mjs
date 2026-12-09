@@ -1,14 +1,16 @@
+import { verifiedPreviewOrigin } from "./preview-server.mjs";
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
 
+const origin = await verifiedPreviewOrigin("pilot");
 const output = path.resolve('docs/redesign/reference-dashboard-evidence');
 fs.mkdirSync(output, { recursive: true });
 const browser = await chromium.launch({headless:true});
 const page = await browser.newPage({viewport:{width:1491,height:1076},deviceScaleFactor:1,locale:'en-IN',timezoneId:'Asia/Kolkata'});
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
-await page.goto('http://127.0.0.1:4187/branch/pilot?mode=after&lang=en', {waitUntil:'domcontentloaded',timeout:90000});
+await page.goto(`${origin}/branch/pilot?mode=after&lang=en`, {waitUntil:'domcontentloaded',timeout:90000});
 await page.locator('.rd-priorities article').first().waitFor();
 await page.evaluate(() => document.fonts.ready);
 await page.screenshot({path:path.join(output,'desktop-with-label.png')});

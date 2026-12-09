@@ -1,9 +1,11 @@
+import { verifiedPreviewOrigin } from "../application-design-pilot/preview-server.mjs";
 import { chromium } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 const { PNG } = createRequire(import.meta.resolve("next/package.json"))("pngjs");
+const origin = await verifiedPreviewOrigin("visual");
 const output = path.resolve(process.env.VISUAL_AUDIT_RUN_ROOT ? path.join(process.env.VISUAL_AUDIT_RUN_ROOT, "desktop") : "test-results/visual-desktop-comparison-2026-11-07");
 mkdirSync(output, { recursive: true });
 const original = execFileSync("git", ["show", "HEAD:styles/reference-dashboard.css"], { encoding: "utf8", windowsHide: true });
@@ -15,7 +17,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1024 }, locale: "en-IN", timezoneId: "Asia/Kolkata", reducedMotion: "reduce" });
     await page.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
     await page.clock.setFixedTime(new Date("2026-09-22T10:11:00+05:30"));
-    await page.goto("http://127.0.0.1:4193/branch/pilot?mode=after&lang=en");
+    await page.goto(`${origin}/branch/pilot?mode=after&lang=en`);
     await page.locator(".rd-heatmap button").first().waitFor();
     await page.evaluate(() => document.fonts.ready);
     // Fonts alone do not prove that decorative images have decoded and painted.

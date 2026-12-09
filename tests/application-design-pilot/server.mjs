@@ -1,9 +1,6 @@
-import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
+import { localPreviewVite, previewOwnerPlugin } from "./preview-server.mjs";
 
-const require = createRequire(import.meta.url);
-const vitestRequire = createRequire(require.resolve("vitest/package.json"));
-const { createServer } = await import(pathToFileURL(vitestRequire.resolve("vite")).href);
-const server = await createServer({ configFile: "tests/application-design-pilot/vite.config.ts" });
+const { createServer } = await localPreviewVite();
+const server = await createServer({ plugins: [previewOwnerPlugin("pilot")], configFile: "tests/application-design-pilot/vite.config.ts" });
 await server.listen();
 server.printUrls();

@@ -1,8 +1,10 @@
+import { verifiedPreviewOrigin } from "./preview-server.mjs";
 import fs from 'node:fs';
 import { chromium, expect } from '@playwright/test';
 
 const phase = process.argv[2];
 if (!['before', 'after'].includes(phase)) throw new Error('Choose before or after');
+const origin = await verifiedPreviewOrigin("pilot");
 const output = `docs/redesign/student-card-evidence/${phase}`;
 if (phase === 'before' && fs.existsSync(`${output}/measurements.json`)) throw new Error('Frozen card review baseline already exists');
 fs.mkdirSync(output, { recursive: true });
@@ -20,7 +22,7 @@ await page.route('**/api/branches/pilot/students?**', async route => {
 async function open(query = '') {
     const params = new URLSearchParams({ mode: 'after', lang: 'en' });
     for (const [key, value] of new URLSearchParams(query.replace(/^&/, ''))) params.set(key, value);
-    await page.goto(`http://127.0.0.1:4187/branch/pilot/students?${params}`);
+    await page.goto(`${origin}/branch/pilot/students?${params}`);
     await expect(page.locator('[data-record-list] [aria-busy="true"]')).toHaveCount(0);
     await expect(page.locator('p:visible').filter({ hasText: /^Aarav Mehta$/ }).first()).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
@@ -36,7 +38,7 @@ await page.setViewportSize({ width: 1491, height: 1055 }); await open();
 await page.locator('.ui-table--compact').screenshot({ path: `${output}/desktop-table.png` });
 // Dashboard logic/CSS is unchanged. Freeze/check one full native frame only.
 await page.setViewportSize({ width: 1491, height: 1076 });
-await page.goto('http://127.0.0.1:4187/branch/pilot?mode=after&lang=en');
+await page.goto(`${origin}/branch/pilot?mode=after&lang=en`);
 await expect(page.locator('.rd-priorities article')).toHaveCount(5);
 await page.evaluate(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images).map(img => img.decode().catch(() => {}))); });
 await page.screenshot({ path: `${output}/dashboard.png`, clip: { x: 0, y: 21, width: 1491, height: 1055 } });
@@ -58,7 +60,7 @@ if (phase === 'after') {
     await page.locator('button[aria-label="Actions"]:visible').first().click(); await page.getByRole('menuitem', { name: /Edit Details/ }).click();
     await page.getByRole('dialog').getByLabel('Full Name *').fill('Aarav review draft');
     await page.screenshot({ path: `${output}/edit-en-desktop.png`, animations: 'disabled' });
-    await page.goto('http://127.0.0.1:4187/branch/pilot/gallery?mode=after&lang=en');
+    await page.goto(`${origin}/branch/pilot/gallery?mode=after&lang=en`);
     await page.setViewportSize({ width: 390, height: 2000 }); await page.evaluate(() => document.fonts.ready);
     await expect(page.locator('[data-student-record-card]').first()).toBeVisible();
     await page.screenshot({ path: `${output}/gallery-390.png` });

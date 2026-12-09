@@ -29,6 +29,7 @@ Object.assign(env, { DATABASE_URL: connection, DIRECT_URL: connection, TEST_DATA
 const mode = process.argv[2];
 if (["browser", "retained-browser"].includes(mode) && !correction) throw new Error("The review database contains owner-saved records. Browser reset tests require OWNER_SETUP_CORRECTION=1 and the separate disposable correction database.");
 if (mode === "retained-browser") {
+    env.RETAINED_IMPORT_RESET_DATABASE = proof.database;
     // Let Vitest's global setup supply its synthetic Test Mode billing keys.
     delete env.RAZORPAY_KEY_ID; delete env.RAZORPAY_KEY_SECRET;
 }

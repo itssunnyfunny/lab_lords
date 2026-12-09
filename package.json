@@ -12,6 +12,8 @@
     "benchmark:import-v2": "tsx scripts/benchmark-import-v2.ts",
     "lint": "eslint",
     "test": "vitest run",
+    "test:unit": "vitest run --config vitest.unit.safe.config.ts --maxWorkers 1",
+    "test:worktrees": "node --test --test-concurrency=1 tests/worktrees/setup.node.mjs tests/worktrees/worktree-run.node.mjs tests/application-design-pilot/preview-server.node.mjs",
     "test:workflow": "vitest run --config vitest.workflow.config.ts",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
