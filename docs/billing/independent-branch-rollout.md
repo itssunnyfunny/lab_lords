@@ -34,7 +34,7 @@ If Razorpay has accepted the replacement but retirement of the original mandate 
 
 ## Scheduling and recovery
 
-[vercel.json](../../vercel.json) declares eight named Vercel Schedules. The path targets use GET, UTC and the environment-specific CRON_SECRET bearer. Registration takes effect when this version is promoted to Production. Keep a single registration per route. The billing sweep expires owner trials, reconciles overdue checkouts, retries eligible operations, processes replacement and cancellation deadlines, and archives due branches. Each branch uses its own lease and operation sequence. Provider uncertainty leaves the original evidence available to the next pass. The delivery worker checks current branch access again at final send admission.
+[vercel.mjs](../../vercel.mjs) declares eight named Vercel Schedules. The path targets use GET, UTC and the environment-specific CRON_SECRET bearer. Registration takes effect when this version is promoted to Production. Keep a single registration per route. The billing sweep expires owner trials, reconciles overdue checkouts, retries eligible operations, processes replacement and cancellation deadlines, and archives due branches. Each branch uses its own lease and operation sequence. Provider uncertainty leaves the original evidence available to the next pass. The delivery worker checks current branch access again at final send admission.
 
 | Job | UTC cadence |
 | --- | --- |
@@ -47,7 +47,7 @@ If Razorpay has accepted the replacement but retirement of the original mandate 
 | WhatsApp health | Every 30 minutes |
 | WhatsApp maintenance | Daily 02:00 |
 
-The five-minute sender requires Vercel Pro or Enterprise. Current Hobby Schedules have a minimum 15-minute window. After an authorized deployment, inspect the eight named schedules, their target environment and execution history. Preview schedules start inactive for each branch. Vercel retains subsequent enablement decisions across deployments. A path target receives no automatic HTTP retry. The next scheduled invocation rechecks durable due work. An operator can invoke the same named schedule after a failure, using the existing replay and lease controls. Review failed branch operations in Account Billing before admitting further provider work. [Vercel migration guide](https://vercel.com/docs/schedules/migrate-from-cron-jobs), [schedule limits](https://vercel.com/docs/schedules/limits), [environment defaults and retries](https://vercel.com/docs/schedules/concepts).
+The five-minute sender requires Vercel Pro or Enterprise. Current Hobby Schedules have a minimum 15-minute window. After an authorized deployment, inspect the eight named schedules, their target environment and execution history. Preview declares the sender at a 15-minute interval. Preview schedules start inactive for each branch. Vercel retains subsequent enablement decisions across deployments. A path target receives no automatic HTTP retry. The next scheduled invocation rechecks durable due work. An operator can invoke the same named schedule after a failure, using the existing replay and lease controls. Review failed branch operations in Account Billing before admitting further provider work. [Vercel migration guide](https://vercel.com/docs/schedules/migrate-from-cron-jobs), [schedule limits](https://vercel.com/docs/schedules/limits), [environment defaults and retries](https://vercel.com/docs/schedules/concepts).
 
 ## Test authorization and incident handling
 
