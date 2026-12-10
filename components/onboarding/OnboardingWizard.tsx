@@ -143,6 +143,7 @@ function OnboardingAccountPage({ accountId, requestedBillingPlan, initialPhone =
         markSubmitted(); setError(null);
         if (step === 1 && (!orgName.ok || !phone.ok || !branch.ok || !city.ok)) return;
         if (step === 2 && (!seatCount.ok || !seatLabels?.ok || Object.keys(validatedSchedule.errors).length > 0)) {
+            if (seatLabels && !seatLabels.ok) setCustomSeats(true);
             if (schedule.multiShifts.some(row => Object.keys(validatedSchedule.errors).some(key => key.startsWith(`${row.clientId}.`)))) setCombinationsExpanded(true);
             return;
         }

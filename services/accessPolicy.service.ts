@@ -101,7 +101,7 @@ export class AccessPolicy {
   static async branchProjection(actorId: string, branchId: string, client: Client = prisma): Promise<BranchAccess> {
     const context = await this.resolveBranch(actorId,branchId,client);
     const profile = await EntitlementService.getBranchProfile(branchId,client);
-    return {branchId,branchName:context.branchName,organizationId:context.organizationId,isOwner:context.isOwner,
+    return {branchId,branchName:context.branchName,organizationId:context.organizationId,timezone:context.timezone,isOwner:context.isOwner,
       role:context.role,...(context.staffId ? {staffId:context.staffId} : {}),permissions:{...context.permissions},
       effectivePlan:profile.effectivePlan,entitlements:profile.entitlements,canWrite:profile.canWrite,branchStatus:profile.billingStatus,accessReason:profile.accessReason};
   }

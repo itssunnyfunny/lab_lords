@@ -1,5 +1,13 @@
 # Lab Lords: Current Architecture and Implementation State
 
+## Branch workspace fixes — local, 10 December 2026
+
+The Payments month and the opening date range for Reports use the organization's
+calendar. Seat allocation can retry a failed fee link after saving the seat.
+The student picker offers a retry when its lookup fails. Pricing carries a
+selected plan through branch selection to confirmation, and onboarding reveals
+invalid custom seat labels on Continue. See the [verification record](../redesign/page-family-migration.md#branch-workspace-fixes--local-10-december-2026).
+
 ## One import workspace — local, 30 November 2026
 
 File uploads and pasted tables open the same setup workspace. Staff review

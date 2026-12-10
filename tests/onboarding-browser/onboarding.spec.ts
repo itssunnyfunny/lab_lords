@@ -122,6 +122,8 @@ test("custom seat labels validate their count and survive back navigation", asyn
     await page.getByRole("button", { name: "Use custom seat labels, such as A1 or B1", exact: true }).click();
     await page.getByRole("button", { name: "Custom ranges", exact: true }).click();
     await page.getByLabel("Range 1 end", { exact: true }).fill("7");
+    await page.getByRole("button", { name: "Hide seat label settings", exact: true }).click();
+    await expect(page.getByLabel("Range 1 end", { exact: true })).toHaveCount(0);
     await page.getByLabel("Student monthly fee (₹)", { exact: true }).fill("0");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.getByRole("alert").getByText("Seat labels total 7, but physical seats is 8.", { exact: true })).toBeVisible();

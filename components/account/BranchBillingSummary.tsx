@@ -7,12 +7,14 @@ import { useTranslation } from "@/components/settings/LocalizedText";
 import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
 import { accountBillingHref, accountWorkspaceReturn } from "@/lib/accountNavigation";
 import type { WorkspaceDirectoryOrganization } from "@/types";
+import type { CheckoutBillingPlanId } from "@/lib/billingPlans";
 import { branchAccessLabel, branchPlanLabel } from "@/lib/branchBillingLabels";
 
-export function BranchBillingSummary({ organization, selectedBranchId, returnTo }: {
+export function BranchBillingSummary({ organization, selectedBranchId, returnTo, pendingPlan }: {
     organization: WorkspaceDirectoryOrganization;
     selectedBranchId?: string;
     returnTo?: string | null;
+    pendingPlan?: CheckoutBillingPlanId;
 }) {
     const t = useTranslation();
     const { formatDate, formatNumber } = useUserPreferences();
@@ -41,7 +43,7 @@ export function BranchBillingSummary({ organization, selectedBranchId, returnTo 
                         </> : <p>{t.owned("Branch billing details are unavailable. Refresh to try again.")}</p>}
                     </div>
                     {branch.id === selectedBranchId ? <span className="text-sm">{t.owned("Selected branch")}</span> :
-                        <Link className={appActionClassName("secondary")} href={accountBillingHref(organization.id, branch.id, accountWorkspaceReturn(organization, branch.id, returnTo))}>{t.owned("Manage branch plan")}</Link>}
+                        <Link className={appActionClassName("secondary")} href={accountBillingHref(organization.id, branch.id, accountWorkspaceReturn(organization, branch.id, returnTo), pendingPlan)}>{t.owned("Manage branch plan")}</Link>}
                 </li>;
             })}
         </ul>

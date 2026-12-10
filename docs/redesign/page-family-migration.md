@@ -1,5 +1,30 @@
 # Application page-family migration
 
+## Branch workspace fixes — local, 10 December 2026
+
+| Feature | Reproduction on main | Expected after the fix |
+| --- | --- | --- |
+| 1. Payments | Open a month containing a fee at local midnight on the first day from a different timezone. | The list, counts and month heading agree with the organization's calendar. Earlier unpaid fees still appear under Due. |
+| 2. Reports | Open Reports in Kolkata just after midnight on January 1 while it is still December 31 UTC. | The initial date range is January 1 through January 1. |
+| 3. Seat assignment | Assign a seat and link its fee. Let the assignment succeed and the fee request fail, then retry. | Retry sends only the saved fee request. Closing the dialog refreshes the saved seat. |
+| 4. Allocation student picker | Open Allocate seat when the student lookup fails. | The picker shows the lookup error and offers Retry. |
+| 5. Pricing | Choose Pro on Pricing, select an organization, then choose Manage branch plan. | The selected branch opens the Pro confirmation. Navigation alone starts no billing operation. |
+| 6. Onboarding | Collapse a custom seat range that no longer matches the physical count and press Continue. | The editor reopens with the mismatch visible. Correcting the range allows setup to continue. |
+
+Local checks ran through `scripts/worktree-run.ps1 -Worktree . -ExpectedBranch codex/feature-repairs` from the worktree based on `main` at `231017a8`.
+
+- The seven initial regression files produced 11 failures on the original code. A separate report-only rerun confirmed the incorrect dates in Kolkata and New York after correcting the test's HTML selector.
+- `pnpm test:unit --reporter=default --reporter=json --outputFile.json=test-results/feature-unit.json` passed 2,752 tests in 335 files. The final focused selection passed 134 tests in 13 files, including historical month boundaries and a daylight-saving transition at midnight.
+- `pnpm test:unit tests/unit/pages/payments-request-order.test.tsx tests/unit/services/list-pagination.test.ts tests/unit/api/branch-payments.route.test.ts` passed all 31 tests in a separate Payments rerun. The saved full-suite report also records 10 report checks, three seat-save retry checks, one failed student lookup and recovery check, 18 Account Billing navigation checks, and nine onboarding recovery checks.
+- `pnpm test --maxWorkers 1 tests/integration/services/payment.test.ts tests/integration/services/seatAllocation.test.ts tests/integration/services/onboarding.test.ts tests/e2e/onboarding.test.ts` passed 91 tests in four files on a fresh PostgreSQL 15 database.
+- `pnpm test --maxWorkers 1 --reporter=default --reporter=json --outputFile.json=test-results/integration-full-1796900750954/vitest.json tests/integration` passed all 851 tests in 69 files on a newly migrated PostgreSQL 15 database. The report matched every integration test file on disk, with zero skipped tests and exit code 0. The disposable database container was removed.
+- `pnpm exec playwright test --config tests/onboarding-browser/playwright.config.ts --grep "custom seat labels validate their count"` passed both desktop and mobile Chromium cases using synthetic responses and local font assets.
+- `pnpm lint` and `node scripts/verify-offline-build.mjs` passed. The build type-checked, generated 76 static pages and verified both import workflows.
+
+These repairs require no schema migration or deployment configuration change.
+
+Owner visual review and release are pending.
+
 ## Import upload and column review — local, 30 November 2026
 
 Operators can switch between a pasted table and a selected file without losing

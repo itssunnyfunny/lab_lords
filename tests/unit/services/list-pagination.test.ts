@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   authorize: vi.fn(),
   branchFindUnique: vi.fn(),
+  paymentPolicy: vi.fn(),
   studentFindMany: vi.fn(),
   studentCount: vi.fn(),
   multiShiftFindUnique: vi.fn(),
@@ -12,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    branch: { findUnique: mocks.branchFindUnique, findUniqueOrThrow: vi.fn().mockResolvedValue({ organization: { paymentGraceDays: 0, timezone: "UTC" } }) },
+    branch: { findUnique: mocks.branchFindUnique, findUniqueOrThrow: mocks.paymentPolicy },
     student: {
       findMany: mocks.studentFindMany,
       count: mocks.studentCount,
@@ -34,6 +35,7 @@ describe("high-volume list service pagination", () => {
     vi.clearAllMocks();
     mocks.branchFindUnique.mockResolvedValue({ id: "branch_1" });
     mocks.multiShiftFindUnique.mockResolvedValue({ branchId: "branch_1" });
+    mocks.paymentPolicy.mockResolvedValue({ organization: { paymentGraceDays: 0, timezone: "UTC" } });
   });
 
   it("filters students by exact active multi-shift allocation", async () => {
@@ -94,6 +96,49 @@ describe("high-volume list service pagination", () => {
     expect(mocks.studentFindMany).toHaveBeenLastCalledWith(expect.objectContaining({
       orderBy: [{ name: "asc" }, { id: "asc" }],
     }));
+  });
+
+  it.each([
+    { timezone: "Asia/Kolkata", start: "2026-10-31T18:30:00Z", end: "2026-11-30T18:30:00Z" },
+    { timezone: "America/New_York", start: "2026-11-01T04:00:00Z", end: "2026-12-01T05:00:00Z" },
+  ])("filters each payment tab by the organization's month in $timezone", async ({ timezone, start, end }) => {
+    const { PaymentService } = await import("@/services/payment.service");
+    mocks.paymentPolicy.mockResolvedValue({ organization: { paymentGraceDays: 0, timezone } });
+    mocks.paymentFindMany.mockResolvedValue([]);
+    for (const status of ["DUE", "PAID", "WAIVED"] as const) {
+      await PaymentService.listPayments("user_1", "branch_1", status, new Date("2026-11-01T12:00:00Z"));
+      const range = mocks.paymentFindMany.mock.lastCall![0].where.AND[0].dueDate;
+      const includes = (instant: number) => (!range.gte || instant >= +range.gte)
+        && (!range.lte || instant <= +range.lte) && (!range.lt || instant < +range.lt);
+      expect(includes(Date.parse(start) - 1)).toBe(status === "DUE");
+      expect(includes(Date.parse(start))).toBe(true);
+      expect(includes(Date.parse(end) - 1)).toBe(true);
+      expect(includes(Date.parse(end))).toBe(false);
+    }
+  });
+
+  it.each([
+    ["0000-01-01T12:00:00Z", "0000-01-01", "0000-02-01"],
+    ["0099-12-01T12:00:00Z", "0099-12-01", "0100-01-01"],
+    ["0999-01-01T12:00:00Z", "0999-01-01", "0999-02-01"],
+    ["9999-12-01T12:00:00Z", "9999-12-01", "+010000-01-01"],
+  ])("accepts the payments route month anchor %s", async (anchor, first, next) => {
+    const { PaymentService } = await import("@/services/payment.service");
+    mocks.paymentFindMany.mockResolvedValue([]);
+    await PaymentService.listPayments("user_1", "branch_1", "PAID", new Date(anchor));
+    expect(mocks.paymentFindMany.mock.lastCall![0].where.AND[0].dueDate).toEqual({
+      gte: new Date(first + "T00:00:00Z"), lt: new Date(next + "T00:00:00Z"),
+    });
+  });
+
+  it("projects raw payment instants into the organization's month", async () => {
+    const { PaymentService } = await import("@/services/payment.service");
+    mocks.paymentPolicy.mockResolvedValue({ organization: { paymentGraceDays: 0, timezone: "America/New_York" } });
+    mocks.paymentFindMany.mockResolvedValue([]);
+    await PaymentService.listPayments("user_1", "branch_1", "PAID", new Date("2027-01-01T02:00:00Z"));
+    expect(mocks.paymentFindMany.mock.lastCall![0].where.AND[0].dueDate).toEqual({
+      gte: new Date("2026-12-01T05:00:00Z"), lt: new Date("2027-01-01T05:00:00Z"),
+    });
   });
 
   it("pages payments by dueDate and id while preserving unbounded explicit service reads", async () => {
