@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import type { ImportGoal, ImportSourceType } from "@/app/generated/prisma/enums";
 import { getSessionUser } from "@/lib/auth";
-import { assertImportV2Enabled } from "@/lib/importFeature";
 import { toImportApiError } from "@/importing/http/import-api-error";
 import {
     assertDecodedImportRequestSize,
@@ -11,7 +10,8 @@ import {
     readImportJson,
 } from "@/importing/http/import-request";
 import { inspectXlsxWorkbook } from "@/importing/parsers/xlsx.parser";
-import { ImportParserError } from "@/importing/utils/import-errors";
+import { ImportParserError, ImportValidationError } from "@/importing/utils/import-errors";
+import { parseCreateImportExperience } from "@/importing/utils/import-experience";
 import { ImportSessionService } from "@/importing/services/import-session.service";
 import { ImportWorkflowService } from "@/importing/services/import-workflow";
 
@@ -59,13 +59,15 @@ export async function POST(req: Request, { params }: Params) {
     try {
         const user = await getSessionUser();
         if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        assertImportV2Enabled();
         assertImportContentLength(req);
         const { branchId } = await params;
         const contentType = req.headers.get("content-type") ?? "";
 
         if (contentType.includes("multipart/form-data")) {
             const form = await readImportFormData(req);
+            const markers = form.getAll("experience");
+            if (markers.length > 1) throw new ImportValidationError("Provide a single import format.");
+            const experience = parseCreateImportExperience(markers[0]);
             const file = form.get("file");
             const pastedTable = form.get("pastedTable");
             assertExactlyOneImportSource({
@@ -104,8 +106,7 @@ export async function POST(req: Request, { params }: Params) {
                 fileMeta: { size: file.size, type: file.type },
                 fileBuffer: buffer,
                 goal,
-                ...(form.get("experience") === "GUIDED_SETUP_V2" ? { experience: "GUIDED_SETUP_V2" as const } : {}),
-                ...(form.get("experience") === "GUIDED_CURRENT_MONTH_V1" ? { experience: "GUIDED_CURRENT_MONTH_V1" as const } : {}),
+                experience,
                 sourceConfiguration: {
                     sheetName,
                     headerRow,
@@ -154,8 +155,7 @@ export async function POST(req: Request, { params }: Params) {
             fileMeta: { pasted: true },
             pastedTable,
             goal,
-            ...(body.experience === "GUIDED_SETUP_V2" ? { experience: "GUIDED_SETUP_V2" as const } : {}),
-            ...(body.experience === "GUIDED_CURRENT_MONTH_V1" ? { experience: "GUIDED_CURRENT_MONTH_V1" as const } : {}),
+            experience: parseCreateImportExperience(body.experience),
         });
         const dispatch = await ImportWorkflowService.tryStartRun(session.analysisRun);
         return NextResponse.json({

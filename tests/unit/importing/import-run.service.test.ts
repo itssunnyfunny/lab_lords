@@ -93,7 +93,7 @@ const snapshot = {
 };
 
 function mockReviewedPaymentPlan(plannedStatus: string) {
-    const session = { id: "session_1", branchId: "branch_1", engineVersion: 2, goal: "FULL", draftRevision: 3, activeEvaluationRevision: 3, archivedAt: null };
+    const session = { id: "session_1", branchId: "branch_1", engineVersion: 2, sourceConfiguration: { experience: "GUIDED_SETUP_V2" }, goal: "FULL", draftRevision: 3, activeEvaluationRevision: 3, archivedAt: null };
     const plan = {
         id: "plan_1", importSessionId: session.id, revision: 3, planVersion: "corrected-legend", canRun: true,
         snapshot: { ...snapshot, goal: session.goal,
@@ -124,6 +124,7 @@ describe("ImportRunService", () => {
             id: "session_1",
             branchId: "branch_1",
             engineVersion: 2,
+            sourceConfiguration: { experience: "GUIDED_SETUP_V2" },
             goal: "STUDENTS_ALLOCATIONS",
             draftRevision: 3,
             activeEvaluationRevision: 3,
@@ -182,6 +183,22 @@ describe("ImportRunService", () => {
         ]);
     });
 
+    it.each([{}, { experience: "GUIDED_CURRENT_MONTH_V1" }])("blocks new work on a retired draft and returns its already-admitted commit", async sourceConfiguration => {
+        const { ImportRunService } = await import("@/importing/services/import-run.service");
+        const request = { userId: "user_1", branchId: "branch_1", sessionId: "session_1", targetRevision: 3,
+            kind: "COMMIT" as const, importPlanId: "plan_1", confirmedPlanVersion: "version_1", idempotencyKey: "confirm" };
+        mocks.tx.importSession.findFirst.mockResolvedValue({ id: "session_1", engineVersion: 2, goal: "FULL",
+            draftRevision: 3, activeEvaluationRevision: 3, sourceConfiguration });
+        await expect(ImportRunService.createOrGetRun(request)).rejects.toMatchObject({ code: "IMPORT_EXPERIENCE_RETIRED" });
+        const prior = { id: "started_commit", requestHash: mocks.tx.importRun.findFirst.mock.calls[0][0].where.requestHash };
+        mocks.tx.importRun.findUnique.mockResolvedValueOnce(prior);
+        await expect(ImportRunService.createOrGetRun(request)).resolves.toEqual(prior);
+        await expect(ImportRunService.createOrGetRun({ ...request, kind: "ANALYSIS", importPlanId: undefined, confirmedPlanVersion: undefined }))
+            .rejects.toMatchObject({ code: "IMPORT_EXPERIENCE_RETIRED" });
+        expect(mocks.tx.importRun.create).not.toHaveBeenCalled();
+        expect(mocks.tx.importRunItem.createMany).not.toHaveBeenCalled();
+    });
+
     it("rejects reuse of an idempotency key with a different request hash", async () => {
         mocks.tx.importRun.findUnique.mockResolvedValueOnce({
             id: "run_other",
@@ -215,7 +232,7 @@ describe("ImportRunService", () => {
                 rowId: "row_1", evaluationId: "evaluation_1", payload: { status: "PAID", bucket: "current", amount: 900, method: "CASH" } }],
         };
         const plan = { id: "plan_1", importSessionId: "session_1", revision: 3, planVersion: "old-version", canRun: true, snapshot: legacySnapshot };
-        const session = { id: "session_1", branchId: "branch_1", engineVersion: 2, goal: "FULL", draftRevision: 3, activeEvaluationRevision: 3, archivedAt: null };
+        const session = { id: "session_1", branchId: "branch_1", engineVersion: 2, sourceConfiguration: { experience: "GUIDED_SETUP_V2" }, goal: "FULL", draftRevision: 3, activeEvaluationRevision: 3, archivedAt: null };
         const request = { userId: "user_1", branchId: session.branchId, sessionId: session.id, kind: "COMMIT" as const,
             importPlanId: plan.id, confirmedPlanVersion: plan.planVersion, targetRevision: 3, idempotencyKey: "confirm" };
         mocks.tx.importSession.findFirst.mockResolvedValue(session);
@@ -280,7 +297,7 @@ describe("ImportRunService", () => {
         ["IMPORT_PAID_UNPAID", "FROM_JOINED_PAID_THROUGH_PREVIOUS", "historical"],
     ])("allows %s with %s when the %s status is independent of the source label", async (paymentAction, paymentHistoryMode, bucket) => {
         const { ImportRunService } = await import("@/importing/services/import-run.service");
-        const session = { id: "session_1", branchId: "branch_1", engineVersion: 2, goal: "FULL", draftRevision: 3, activeEvaluationRevision: 3 };
+        const session = { id: "session_1", branchId: "branch_1", engineVersion: 2, sourceConfiguration: { experience: "GUIDED_SETUP_V2" }, goal: "FULL", draftRevision: 3, activeEvaluationRevision: 3 };
         mocks.tx.importSession.findFirst.mockResolvedValue(session);
         const source = { ...snapshot, goal: "FULL",
             mapping: { ...snapshot.mapping, importOptions: { paymentAction, paymentHistoryMode,
@@ -318,6 +335,7 @@ describe("ImportRunService", () => {
             id: "session_1",
             branchId: "branch_1",
             engineVersion: 2,
+            sourceConfiguration: { experience: "GUIDED_SETUP_V2" },
             goal: "STUDENTS_ALLOCATIONS",
             draftRevision: 4,
             activeEvaluationRevision: 4,
@@ -369,7 +387,7 @@ describe("ImportRunService", () => {
     it("confirms PDF extraction once and returns the already-confirmed run on replay", async () => {
         mocks.tx.importSession.findFirst.mockResolvedValue({
             id: "session_1",
-            sourceConfiguration: { parser: "pdf" },
+            sourceConfiguration: { parser: "pdf", experience: "GUIDED_SETUP_V2" },
             archivedAt: null,
         });
         const waitingRun = {

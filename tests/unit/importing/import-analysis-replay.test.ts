@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
         mapImportColumns: vi.fn(),
         sessionFindFirst: vi.fn(),
         sessionUpdateMany: vi.fn(),
+        branchFindUnique: vi.fn(),
         tx,
         transaction: vi.fn(async (operation: (client: typeof tx) => unknown) => operation(tx)),
     };
@@ -34,6 +35,7 @@ vi.mock("@/importing/ai/import-column-mapper.ai", () => ({
 vi.mock("@/lib/prisma", () => ({
     prisma: {
         $transaction: mocks.transaction,
+        branch: { findUnique: mocks.branchFindUnique },
         importSession: {
             findFirst: mocks.sessionFindFirst,
             updateMany: mocks.sessionUpdateMany,
@@ -45,6 +47,7 @@ const initialSession = {
     id: "session_1",
     branchId: "branch_1",
     engineVersion: 2,
+    sourceConfiguration: { experience: "GUIDED_SETUP_V2" },
     goal: "STUDENTS",
     status: "UPLOADED",
     mapping: null,
@@ -70,6 +73,7 @@ describe("import analysis replay", () => {
             analysisLeaseToken: mocks.sessionUpdateMany.mock.calls[0]?.[0]?.data?.analysisLeaseToken,
         }));
         mocks.tx.importSession.update.mockResolvedValue({});
+        mocks.branchFindUnique.mockResolvedValue({ seats: [], shifts: [], multiShifts: [] });
         mocks.mapImportColumns.mockResolvedValue({
             entityTypesDetected: ["STUDENT"],
             columnMappings: [{ sourceColumn: "Name", targetField: "student.name", confidence: 100 }],
@@ -77,6 +81,25 @@ describe("import analysis replay", () => {
             warnings: [],
             suggestedImportOptions: {},
         });
+    });
+
+    it.each([{}, { experience: "GUIDED_CURRENT_MONTH_V1" }, { experience: "unknown" }])("rejects retired drafts before analysis or editing", async sourceConfiguration => {
+        const { ImportSessionService } = await import("@/importing/services/import-session.service");
+        for (const mutation of [
+            () => ImportSessionService.getAnalysisStartState("user_1", "branch_1", "session_1"),
+            () => ImportSessionService.analyzeSession("user_1", "branch_1", "session_1"),
+            () => ImportSessionService.updateMapping("user_1", "branch_1", "session_1", { expectedRevision: 0 }),
+            () => ImportSessionService.revalidateCurrentDraft("user_1", "branch_1", "session_1"),
+        ]) {
+            mocks.sessionFindFirst.mockResolvedValueOnce({ ...initialSession, sourceConfiguration });
+            await expect(mutation()).rejects.toMatchObject({ code: "IMPORT_EXPERIENCE_RETIRED" });
+            expect(mocks.sessionFindFirst).toHaveBeenLastCalledWith(expect.objectContaining({
+                where: expect.objectContaining({ id: "session_1", branchId: "branch_1" }),
+            }));
+        }
+        expect(mocks.mapImportColumns).not.toHaveBeenCalled();
+        expect(mocks.sessionUpdateMany).not.toHaveBeenCalled();
+        expect(mocks.transaction).not.toHaveBeenCalled();
     });
 
     it("advances the analysis base revision exactly once under a session lock", async () => {
@@ -126,6 +149,31 @@ describe("import analysis replay", () => {
         expect(detail).toMatchObject({ activeEvaluationRevision: 1 });
         expect(mocks.mapImportColumns).not.toHaveBeenCalled();
         expect(mocks.sessionUpdateMany).not.toHaveBeenCalled();
+    });
+
+    it("supplies settled guided choices to repeat preparation and retains them at publication", async () => {
+        const settled = { sourceColumn: "Name", targetField: "ignore", confidence: 100, source: "MANUAL", needsReview: false };
+        const unresolved = { sourceColumn: "Legacy value", targetField: "ignore", confidence: 35, source: "AI", needsReview: true };
+        mocks.sessionFindFirst.mockResolvedValueOnce({
+            ...initialSession, sourceConfiguration: { experience: "GUIDED_SETUP_V2" },
+            rows: [{ ...initialSession.rows[0], rawData: { Name: "Fixture", "Legacy value": "Fixture" } }],
+            mapping: { entityTypesDetected: ["STUDENT"], columnMappings: [settled, unresolved],
+                guidance: { version: 1, passes: 1, preparedRevision: 0, answers: [] } },
+        });
+        mocks.branchFindUnique.mockResolvedValueOnce({ seats: [], shifts: [], multiShifts: [] });
+        const { ImportSessionService } = await import("@/importing/services/import-session.service");
+        const internals = ImportSessionService as unknown as {
+            getValidationContext: () => Promise<{ aiBranchContext: object }>;
+            revalidateAuthorizedSession: () => Promise<object>;
+        };
+        vi.spyOn(internals, "getValidationContext").mockResolvedValue({ aiBranchContext: {} });
+        vi.spyOn(internals, "revalidateAuthorizedSession").mockResolvedValue({ id: "session_1" });
+        await ImportSessionService.analyzeSession("user_1", "branch_1", "session_1", 0);
+
+        expect(mocks.mapImportColumns).toHaveBeenCalledWith(expect.objectContaining({
+            draftContext: expect.objectContaining({ confirmedMappings: [settled] }),
+        }));
+        expect(mocks.tx.importSession.update.mock.calls[0][0].data.mapping.columnMappings[0]).toEqual(settled);
     });
 });
 

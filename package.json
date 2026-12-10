@@ -10,6 +10,7 @@
     "postinstall": "prisma generate",
     "auth:check": "tsx scripts/check-auth-env.ts",
     "benchmark:import-v2": "tsx scripts/benchmark-import-v2.ts",
+    "benchmark:import-ai": "tsx scripts/benchmark-import-ai.ts",
     "lint": "eslint",
     "test": "vitest run",
     "test:unit": "vitest run --config vitest.unit.safe.config.ts --maxWorkers 1",

@@ -10,9 +10,6 @@ export type ImportSetup = {
 export const emptyImportSetup = (): ImportSetup => ({ seats: [], shifts: [], multiShifts: [] });
 export const setupKey = (value: string) => value.normalize("NFKC").trim().toLocaleLowerCase("en-IN");
 export const proposedId = (kind: string, name: string) => `draft:${kind}:${encodeURIComponent(setupKey(name))}`;
-export function isSetupImport(source: unknown) {
-    return !!source && typeof source === "object" && "experience" in source && source.experience === "GUIDED_SETUP_V2";
-}
 
 /** Strictly bounded, explicit configuration. No price ever comes from a student. */
 export function parseImportSetup(value: unknown): ImportSetup {

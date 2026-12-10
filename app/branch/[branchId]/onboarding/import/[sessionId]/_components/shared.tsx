@@ -3,25 +3,16 @@ import { CheckCircle2, XCircle } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { formControlClass } from "@/components/ui/formSurface";
-import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
 import { cn } from "@/lib/utils";
 import {
     pageInsetSurfaceClass,
     pageMutedTextClass,
     pageSubtleTextClass,
 } from "@/components/ui/pageSurface";
-import {
-    labelImportStatus,
-    planCheckTone,
-    statusTone,
-    type ImportWizardTone,
-} from "@/importing/utils/import-wizard-view-model";
-import type { ImportIssue } from "@/importing/contracts/import-session.contract";
+import type { ImportWizardTone } from "@/importing/utils/import-wizard-view-model";
 
 export const importFieldClass =
     `${formControlClass} min-h-11 p-2 text-sm`;
-
-export const importSelectClass = importFieldClass;
 
 export function navigateImportTabs(event: KeyboardEvent<HTMLDivElement>) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -34,34 +25,6 @@ export function navigateImportTabs(event: KeyboardEvent<HTMLDivElement>) {
     tabs[index].focus();
     tabs[index].click();
 }
-
-export const importOptionClass =
-    "bg-[color:var(--ui-form-input-select-bg)] text-[color:var(--ui-form-input-text)]";
-
-export const rowFilterLabels = {
-    attention: "Needs attention",
-    ready: "Ready",
-    all: "All rows",
-    skipped: "Skipped",
-} as const;
-
-export const previewSummaryLabels: Record<string, string> = {
-    createStudents: "Students",
-    createSeats: "Create seats",
-    createShifts: "Create shifts",
-    createMultiShifts: "Create bundles",
-    createAllocations: "Seat links",
-    generatePayments: "Payments",
-    markPaid: "Mark paid",
-    markWaived: "Mark waived",
-    historicalPaid: "Historical paid",
-    historicalDue: "Historical due",
-    currentCyclePayments: "Current cycle",
-    skippedHistoricalPayments: "Old cycles skipped",
-    skippedRows: "Skipped",
-    blockedRows: "Blocked",
-    warningRows: "Warnings",
-};
 
 export function AccessibleTableScroll({
     label,
@@ -83,72 +46,6 @@ export function AccessibleTableScroll({
             )}
         >
             {children}
-        </div>
-    );
-}
-
-function FormattedImportAmount({ value }: { value: number }) {
-    const { formatNumber } = useUserPreferences();
-    return <>₹{formatNumber(value)}</>;
-}
-
-export function formatAmount(value: number | null | undefined): ReactNode {
-    if (value === null || value === undefined) return "-";
-    return <FormattedImportAmount value={value} />;
-}
-
-export function Metric({
-    label,
-    value,
-    tone = "default",
-}: {
-    label: string;
-    value: string | number;
-    tone?: ImportWizardTone;
-}) {
-    const { formatNumber } = useUserPreferences();
-    const displayValue = typeof value === "number" ? formatNumber(value) : value;
-
-    return (
-        <dl className="ui-import-metric">
-            <dt><OwnedLabel text={label} /></dt><dd><Badge variant={tone}>{displayValue}</Badge></dd>
-        </dl>
-    );
-}
-
-export function StatusBadge({ status }: { status: string | undefined | null }) {
-    return <Badge variant={statusTone(status)}><OwnedLabel text={labelImportStatus(status)} /></Badge>;
-}
-
-export function PlanCheckBadge({ status }: { status: string }) {
-    return <Badge variant={planCheckTone(status)}><OwnedLabel text={status} /></Badge>;
-}
-
-export function IssueList({ issues, emptyText = "Clean" }: { issues: ImportIssue[]; emptyText?: string }) {
-    if (issues.length === 0) {
-        return (
-            <div className={cn("p-3", pageInsetSurfaceClass)}>
-                <div className="flex items-center gap-2 text-sm text-[color:var(--ui-tone-success-text)]">
-                    <CheckCircle2 className="h-4 w-4" />
-                    <OwnedLabel text={emptyText} />
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <div className="space-y-2">
-            {issues.map((issue, index) => (
-                <div key={`${issue.code}-${index}`} className={cn("p-3", pageInsetSurfaceClass)}>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant={issue.severity === "error" ? "danger" : issue.severity === "warning" ? "warning" : "cyan"}>
-                            <OwnedLabel text={issue.severity} />
-                        </Badge>
-                        <p className="text-sm font-semibold text-[color:var(--text-primary)]">{issue.code.replace(/_/g, " ")}</p>
-                    </div>
-                    <p className={cn("mt-2 text-xs", pageMutedTextClass)}><LocalizedError error={issue.message} /></p>
-                </div>
-            ))}
         </div>
     );
 }

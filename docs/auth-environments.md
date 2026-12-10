@@ -81,9 +81,9 @@ from permission to invite users, contact providers or enable Production flags.
 Public redirect tests need the existing development
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY in the Playwright process,
 not just in the dev server's dotenv environment. Pass them in memory from the
-approved source without printing values. Test-local import processes require
-IMPORT_V2_ENABLED and a positive IMPORT_MAX_PLANNED_MUTATIONS; keep GEMINI_API_KEY
-empty for the deterministic local rehearsal. None of this authorizes external
+approved source without printing values. Set a positive
+`IMPORT_MAX_PLANNED_MUTATIONS` for a local rehearsal that compiles or commits
+a plan. Use a mocked AI provider for deterministic rehearsal. None of this authorizes external
 Razorpay/Meta/Gemini canaries.
 
 ## Production

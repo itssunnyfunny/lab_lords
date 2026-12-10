@@ -1,4 +1,5 @@
-import { isSetupImport, parseImportSetup, validateImportSetup, branchWithImportSetup, prepareSupportedAssignment, allocationDecisionIssues, addSetupToValidationContext, setupOverview } from "../utils/guided-setup";
+import { parseImportSetup, validateImportSetup, branchWithImportSetup, prepareSupportedAssignment, allocationDecisionIssues, addSetupToValidationContext, setupOverview } from "../utils/guided-setup";
+import { assertCurrentImportExperience, isSetupImport, parseCreateImportExperience } from "../utils/import-experience";
 import { StaffService } from "@/services/staff.service";
 import { AccessPolicy } from "@/services/accessPolicy.service";
 import { randomUUID } from "node:crypto";
@@ -32,7 +33,6 @@ import {
     markManualNormalizedData,
 } from "@/importing/pipeline/import-extraction.pipeline";
 import { detectDuplicateImportRows, detectExistingStudentDuplicates } from "@/importing/utils/duplicate-detector";
-import { dedupeImportQuestionDrafts } from "@/importing/utils/import-question-dedupe";
 import { findStagedAllocationConflicts, stagedAllocationConflictWarnings } from "@/importing/utils/staged-allocation-conflicts";
 import { applyImportDefaults, normalizeImportRow } from "@/importing/utils/row-normalizer";
 import { paymentStatusForManualRow, recordEditedPaymentStatus } from "../utils/manual-payment-status";
@@ -46,7 +46,7 @@ import { validateImportShift } from "@/importing/validators/import-shift.validat
 import { validateImportStudent } from "@/importing/validators/import-student.validator";
 import { inferConfirmedPaymentMapping } from "@/importing/utils/payment-mapping-inference";
 import { applyImportGoalMappingPolicy, applyImportGoalPolicy } from "@/importing/utils/import-goal-policy";
-import { isGuidedImport, guidedImportOptions, evaluatedCurrentMonthOutcome, importBusinessDate } from "@/importing/utils/current-month-import";
+import { guidedImportOptions, evaluatedCurrentMonthOutcome, importBusinessDate } from "@/importing/utils/current-month-import";
 import { importGuidanceGroups, unresolvedShift } from "../utils/import-guidance";
 import { buildGuidedShiftAssistance, validGuidedShiftProposals, withGuidedShiftChoice, type GuidedShiftProposal } from "../utils/guided-shift-assistance";
 import { guidedRecoveryDates, reviewedDate } from "./import-recovery-context";
@@ -169,8 +169,7 @@ function terminalImportSessionStatus(status: string) {
 }
 
 function importSessionIsEditable(engineVersion: number, status: string) {
-    if (engineVersion === 1 && terminalImportSessionStatus(status)) return false;
-    return !["COMMITTING", "COMMITTED", "CANCELLED"].includes(status);
+    return engineVersion === 2 && !["COMMITTING", "COMMITTED", "CANCELLED"].includes(status);
 }
 
 function expectedImportRevision(value: number) {
@@ -501,16 +500,6 @@ export class ImportSessionService {
         await EntitlementService.assertBranchWritable(branchId);
     }
 
-    static async getSessionEngineVersion(userId: string, branchId: string, sessionId: string) {
-        await this.authorize(userId, branchId);
-        const session = await prisma.importSession.findFirst({
-            where: { id: sessionId, branchId, archivedAt: null },
-            select: { engineVersion: true },
-        });
-        if (!session) throw new Error("Import session not found");
-        return session.engineVersion;
-    }
-
     static async getAnalysisStartState(userId: string, branchId: string, sessionId: string) {
         await this.authorize(userId, branchId);
         const session = await prisma.importSession.findFirst({
@@ -523,11 +512,16 @@ export class ImportSessionService {
             },
         });
         if (!session) throw new Error("Import session not found");
+        assertCurrentImportExperience(session.sourceConfiguration, session.engineVersion);
         return session;
     }
 
     static async createSession(userId: string, branchId: string, input: CreateImportSessionInput) {
         await this.authorizeMutation(userId, branchId);
+        const experience = parseCreateImportExperience(input.experience);
+        if (input.sourceConfiguration && "experience" in input.sourceConfiguration) {
+            parseCreateImportExperience(input.sourceConfiguration.experience);
+        }
         const parsed = await parseImportSource(input);
         if (
             !Array.isArray(parsed.rowNumbers)
@@ -542,7 +536,7 @@ export class ImportSessionService {
         }
         assertImportRowLimit(parsed.rows.length);
         const sourceProfile = buildImportSourceProfile(parsed);
-        const goal = input.experience === "GUIDED_CURRENT_MONTH_V1" ? "FULL" : input.goal ?? "STUDENTS";
+        const goal = input.goal ?? "STUDENTS";
         const now = new Date();
 
         const persisted = await prisma.$transaction(async tx => {
@@ -558,8 +552,8 @@ export class ImportSessionService {
                     fileName: input.fileName,
                     sourceConfiguration: asJson({
                         sourceType: input.sourceType,
-                        ...(input.experience ? { experience: input.experience } : {}),
                         ...(input.sourceConfiguration ?? {}),
+                        experience,
                         parser: parsed.parserMetadata ?? null,
                     }),
                     fileMeta: asJson({
@@ -627,34 +621,36 @@ export class ImportSessionService {
         });
         const savedRows = sessions.length ? await prisma.importRow.groupBy({
             by: ["importSessionId"],
-            where: { importSessionId: { in: sessions.map(session => session.id) }, status: "IMPORTED" },
+            where: { branchId, importSessionId: { in: sessions.map(session => session.id) }, status: "IMPORTED" },
             _count: { _all: true },
         }) : [];
         const savedCounts = new Map(savedRows.map(row => [row.importSessionId, row._count._all]));
 
-        return sessions.map(session => ({
-            id: session.id,
-            branchId: session.branchId,
-            sourceType: session.sourceType,
-            fileName: session.fileName,
-            status: session.status,
-            engineVersion: session.engineVersion,
-            goal: session.goal,
-            draftRevision: session.draftRevision,
-            activeEvaluationRevision: session.activeEvaluationRevision,
-            archivedAt: session.archivedAt ? toStringDate(session.archivedAt) : null,
-            summary: session.summary ? { ...(session.summary as ImportSessionSummary), importedRows: savedCounts.get(session.id) ?? 0 } : null,
-            createdAt: toStringDate(session.createdAt),
-            updatedAt: toStringDate(session.updatedAt),
-        }));
+        return sessions.map(session => {
+            const savedSummary = session.summary as ImportSessionSummary | null;
+            return {
+                id: session.id,
+                isCurrentExperience: isSetupImport(session.sourceConfiguration, session.engineVersion),
+                branchId: session.branchId,
+                sourceType: session.sourceType,
+                fileName: session.fileName,
+                status: session.status,
+                engineVersion: session.engineVersion,
+                goal: session.goal,
+                draftRevision: session.draftRevision,
+                activeEvaluationRevision: session.activeEvaluationRevision,
+                archivedAt: session.archivedAt ? toStringDate(session.archivedAt) : null,
+                summary: savedSummary ? {
+                    totalRows: savedSummary.totalRows, importedRows: savedCounts.get(session.id) ?? 0,
+                    skippedRows: savedSummary.skippedRows, readinessScore: savedSummary.readinessScore,
+                } : null,
+                createdAt: toStringDate(session.createdAt),
+                updatedAt: toStringDate(session.updatedAt),
+            };
+        });
     }
 
-    static async getSessionDetail(
-        userId: string,
-        branchId: string,
-        sessionId: string,
-        options: ImportSessionDetailOptions = {}
-    ) {
+    private static async loadSessionHeader(userId: string, branchId: string, sessionId: string) {
         await this.authorize(userId, branchId);
         const session = await prisma.importSession.findFirst({
             where: { id: sessionId, branchId },
@@ -705,6 +701,46 @@ export class ImportSessionService {
                 dispatchRequired: isImportRunDispatchRequired(latestRun),
             }
             : null;
+        return { session, latestRun: latestRunPublic };
+    }
+
+    static async getSessionReview(userId: string, branchId: string, sessionId: string, options: ImportSessionDetailOptions = {}) {
+        const header = await this.loadSessionHeader(userId, branchId, sessionId);
+        const { session, latestRun } = header;
+        if (isSetupImport(session.sourceConfiguration, session.engineVersion)) return this.currentSessionDetail(header, options);
+
+        const rows = await prisma.importRow.findMany({
+            where: { branchId, importSessionId: sessionId },
+            select: {
+                status: true, skipped: true, createdEntityIds: true,
+                _count: { select: { runItems: { where: {
+                    status: "SUCCEEDED", kind: { in: ["STUDENT", "ALLOCATION", "PAYMENT_CYCLE"] },
+                    run: { branchId, importSessionId: sessionId, kind: "COMMIT" },
+                } } } },
+            },
+        });
+        const retiredSummary = { totalRows: rows.length, completedRows: 0, partiallySavedRows: 0, leftOutRows: 0 };
+        for (const row of rows) {
+            if (row.status === "IMPORTED") retiredSummary.completedRows++;
+            else if (row._count.runItems || retainedCreatedEntityId(row.createdEntityIds, "studentId")
+                || retainedCreatedEntityIds(row.createdEntityIds, "allocationIds").length
+                || retainedCreatedEntityIds(row.createdEntityIds, "paymentIds").length) retiredSummary.partiallySavedRows++;
+            else if (row.skipped || row.status === "SKIPPED") retiredSummary.leftOutRows++;
+        }
+        return { id: session.id, status: session.status, fileName: session.fileName, sourceConfiguration: null, retiredSummary, latestRun };
+    }
+
+    static async getSessionDetail(userId: string, branchId: string, sessionId: string, options: ImportSessionDetailOptions = {}) {
+        const header = await this.loadSessionHeader(userId, branchId, sessionId);
+        assertCurrentImportExperience(header.session.sourceConfiguration, header.session.engineVersion);
+        return this.currentSessionDetail(header, options);
+    }
+
+    private static async currentSessionDetail(
+        { session, latestRun }: Awaited<ReturnType<typeof ImportSessionService.loadSessionHeader>>,
+        options: ImportSessionDetailOptions,
+    ) {
+        const { id: sessionId, branchId } = session;
         const extractionPreview = session.sourceType === "PDF" && latestRun?.status === "WAITING_FOR_USER"
             ? await prisma.importRow.findMany({
                 where: { importSessionId: session.id },
@@ -763,17 +799,16 @@ export class ImportSessionService {
         });
         const existingBranchContext = await getImportBranchContext(branchId);
         const branchContext = branchWithImportSetup(existingBranchContext, mapping.importOptions?.preparedSetup);
-        const guided = isGuidedImport(session.sourceConfiguration);
-        const assistance = guided ? buildGuidedShiftAssistance(summaryRows.filter(row => !hasManualNormalizedData(row.mappedData)), branchContext, mapping.guidance?.answers ?? []).context : undefined;
-        const reusable = assistance ? validGuidedShiftProposals(assistance.groups.flatMap(group => {
+        const assistance = buildGuidedShiftAssistance(summaryRows.filter(row => !hasManualNormalizedData(row.mappedData)), branchContext, mapping.guidance?.answers ?? []).context;
+        const reusable = validGuidedShiftProposals(assistance.groups.flatMap(group => {
             const answer = assistance.answers.find(answer => answer.meaningAlias === group.meaningAlias);
             return answer ? [{ sourceAlias: group.sourceAlias, choiceAlias: answer.choiceAlias, answerAlias: answer.answerAlias }] : [];
-        }), assistance) : [];
-        const reusableRows = reusable.reduce((count, proposal) => count + (assistance?.groups.find(group => group.sourceAlias === proposal.sourceAlias)?.affectedRecords ?? 0), 0);
+        }), assistance);
+        const reusableRows = reusable.reduce((count, proposal) => count + (assistance.groups.find(group => group.sourceAlias === proposal.sourceAlias)?.affectedRecords ?? 0), 0);
         const columnsToReview = mapping.columnMappings.filter(column => column.needsReview).length;
         const hasSavedWork = latestRun?.kind === "COMMIT" || summaryRows.some(row => row.status === "IMPORTED" || retainedCreatedEntityId(row.createdEntityIds, "studentId"));
-        const savedFinancials = guided && hasSavedWork ? await guidedSavedOutcomes(prisma, branchId, sessionId) : undefined;
-        const recoveryDates = isGuidedImport(session.sourceConfiguration) ? await guidedRecoveryDates(prisma, branchId, sessionId) : new Map<string, string>();
+        const savedFinancials = hasSavedWork ? await guidedSavedOutcomes(prisma, branchId, sessionId) : undefined;
+        const recoveryDates = await guidedRecoveryDates(prisma, branchId, sessionId);
         const summary = summarizeRows(summaryRows, {
             mapping,
             sourceProfile,
@@ -799,7 +834,7 @@ export class ImportSessionService {
 
         return {
             ...session,
-            ...(isGuidedImport(session.sourceConfiguration) ? { guidance: {
+            guidance: {
                 businessDate: importBusinessDate(),
                 setup: setupOverview(summaryRows),
                 savedSeating: {
@@ -818,7 +853,7 @@ export class ImportSessionService {
                 ready: summaryRows.filter(row => importReadiness(row) === "ready").length,
                 nonStudentRows: summaryRows.filter(row => !row.skipped && importIssueCodeMatches(row.issues, "NON_STUDENT_SOURCE_ROW")).map(row => ({ id: row.id, rowNumber: row.rowNumber })),
                 needsHelp: summaryRows.filter(row => importReadiness(row) === "attention").length,
-            } } : {}),
+            },
             createdAt: toStringDate(session.createdAt),
             updatedAt: toStringDate(session.updatedAt),
             mapping,
@@ -836,7 +871,7 @@ export class ImportSessionService {
             },
             existingBranchContext,
             branchContext,
-            latestRun: latestRunPublic,
+            latestRun,
             extractionPreview,
             rows: returnedRows.map(row => ({
                 id: row.id,
@@ -850,7 +885,7 @@ export class ImportSessionService {
                 confidence: row.confidence,
                 skipped: row.skipped,
                 createdEntityIds: row.createdEntityIds,
-                ...(isGuidedImport(session.sourceConfiguration) ? { paymentOutcome: evaluatedCurrentMonthOutcome(row.normalizedData as ImportNormalizedRow ?? {}, row.issues as ImportIssue[] ?? [], reviewedDate(recoveryDates.get(row.id))) } : {}),
+                paymentOutcome: evaluatedCurrentMonthOutcome(row.normalizedData as ImportNormalizedRow ?? {}, row.issues as ImportIssue[] ?? [], reviewedDate(recoveryDates.get(row.id))),
             })),
             questions: session.questions.map(question => ({
                 id: question.id,
@@ -965,11 +1000,11 @@ export class ImportSessionService {
         });
         if (!session) throw new Error("Import session not found");
         if (session.archivedAt) throw new Error("Import session is archived");
+        assertCurrentImportExperience(session.sourceConfiguration, session.engineVersion);
         if (terminalImportSessionStatus(session.status)) {
             return this.getSessionDetail(userId, branchId, sessionId);
         }
         const analysisBaseRevision = expectedImportRevision(targetRevision ?? session.draftRevision);
-        const guided = isGuidedImport(session.sourceConfiguration);
         const previousMapping = session.mapping as ImportMappingState | null;
         if (session.draftRevision < analysisBaseRevision) throw new ImportRevisionConflictError();
         if (
@@ -977,7 +1012,7 @@ export class ImportSessionService {
             || (
                 session.mapping
                 && session.activeEvaluationRevision === session.draftRevision
-                && (!guided || previousMapping?.guidance?.preparedRevision === session.draftRevision)
+                && previousMapping?.guidance?.preparedRevision === session.draftRevision
             )
         ) {
             return session.activeEvaluationRevision === session.draftRevision
@@ -985,7 +1020,7 @@ export class ImportSessionService {
                 : this.revalidateAuthorizedSession(userId, branchId, sessionId);
         }
 
-        if (guided && (previousMapping?.guidance?.passes ?? 0) >= 3) {
+        if ((previousMapping?.guidance?.passes ?? 0) >= 3) {
             throw new ImportValidationError("AI preparation has reached its limit. Your work is saved; continue with manual corrections.");
         }
         const analysisLeaseToken = randomUUID();
@@ -1008,33 +1043,34 @@ export class ImportSessionService {
             const columns = Object.keys((session.rows[0]?.rawData ?? {}) as Record<string, unknown>);
             const sourceProfile = sourceProfileFromSession(session, columns);
             const context = await this.getValidationContext(branchId);
-            const shiftAssistance = guided ? buildGuidedShiftAssistance(session.rows.filter(row => !hasManualNormalizedData(row.mappedData)),
-                branchWithImportSetup(await getImportBranchContext(branchId), previousMapping?.importOptions?.preparedSetup), previousMapping?.guidance?.answers ?? []) : undefined;
+            const shiftAssistance = buildGuidedShiftAssistance(session.rows.filter(row => !hasManualNormalizedData(row.mappedData)),
+                branchWithImportSetup(await getImportBranchContext(branchId), previousMapping?.importOptions?.preparedSetup), previousMapping?.guidance?.answers ?? []);
+            const confirmedMappings = previousMapping?.columnMappings.filter(column => column.source === "MANUAL" || !column.needsReview) ?? [];
             const aiMapping = await mapImportColumns({
                 branchContext: context.aiBranchContext,
                 sourceProfile,
                 columns,
                 sampleRows: session.rows.slice(0, 8).map(row => row.rawData as Record<string, string>),
-                ...(guided ? { draftContext: { revision: analysisBaseRevision,
+                draftContext: { revision: analysisBaseRevision,
+                    confirmedMappings,
                     rows: (previousMapping ? session.rows : []).filter(row => !row.skipped && !["IMPORTED", "READY"].includes(row.status)).map(row => ({
                         rowNumber: row.rowNumber, manual: hasManualNormalizedData(row.mappedData),
                         fields: Object.entries((row.normalizedData ?? {}) as ImportNormalizedRow).flatMap(([entity, values]) =>
                             Object.keys(values ?? {}).map(field => `${entity}.${field}`)),
                         problems: [...(Array.isArray(row.issues) ? row.issues : []), ...(Array.isArray(row.warnings) ? row.warnings : [])]
                             .flatMap(issue => issue && typeof issue === "object" && "code" in issue ? [String(issue.code)] : []),
-                    })), answers: previousMapping?.guidance?.answers ?? [], shiftAssistance: shiftAssistance?.context } } : {}),
+                    })), answers: previousMapping?.guidance?.answers ?? [], shiftAssistance: shiftAssistance.context },
             });
 
             const { draftShiftProposals, ...preparedMapping } = aiMapping;
             const mapping = applyImportGoalMappingPolicy(session.goal, {
                 ...preparedMapping,
-                ...(guided ? { guidance: { version: 1 as const, passes: (previousMapping?.guidance?.passes ?? 0) + 1,
+                guidance: { version: 1, passes: (previousMapping?.guidance?.passes ?? 0) + 1,
                     preparedRevision: analysisBaseRevision + 1, preparedRows: 0, answers: previousMapping?.guidance?.answers ?? [] },
-                    columnMappings: aiMapping.columnMappings.map(proposal => {
-                        const confirmed = previousMapping?.columnMappings.find(column => column.sourceColumn === proposal.sourceColumn);
-                        return confirmed && (confirmed.source === "MANUAL" || !confirmed.needsReview) ? confirmed : proposal;
-                    }), questions: [] } : {}),
-                importOptions: guided ? guidedImportOptions(previousMapping?.importOptions, isSetupImport(session.sourceConfiguration)) : applyImportGoalPolicy(session.goal, aiMapping.suggestedImportOptions),
+                columnMappings: aiMapping.columnMappings.map(proposal =>
+                    confirmedMappings.find(column => column.sourceColumn === proposal.sourceColumn) ?? proposal
+                ),
+                questions: [],
                 analysis: buildImportSessionAnalysis({
                     sourceProfile,
                     attention: [],
@@ -1043,11 +1079,10 @@ export class ImportSessionService {
                     ai: aiMapping.aiTrace,
                 }),
             });
+            mapping.importOptions = guidedImportOptions(previousMapping?.importOptions);
 
-            if (guided) {
-                const duplicateColumns = duplicateGuidedSourceColumns(mapping);
-                mapping.columnMappings = mapping.columnMappings.map(column => duplicateColumns.has(column.sourceColumn) ? { ...column, needsReview: true, autoApplied: false } : column);
-            }
+            const duplicateColumns = duplicateGuidedSourceColumns(mapping);
+            mapping.columnMappings = mapping.columnMappings.map(column => duplicateColumns.has(column.sourceColumn) ? { ...column, needsReview: true, autoApplied: false } : column);
             const publishedMapping = await prisma.$transaction(async tx => {
                 await tx.$queryRaw<Array<{ id: string }>>`
                     SELECT "id" FROM "ImportSession"
@@ -1072,8 +1107,8 @@ export class ImportSessionService {
                 if (["COMMITTING", "COMMITTED", "PARTIAL", "FAILED", "CANCELLED"].includes(current.status)) {
                     throw new Error("Import session is not editable");
                 }
-                if (guided && previousMapping) await reconcileManualSourceRows(tx, sessionId, branchId, previousMapping, mapping);
-                if (shiftAssistance && mapping.guidance) mapping.guidance.preparedRows = await applyGuidedShiftAssistance(tx, sessionId, branchId, shiftAssistance, draftShiftProposals, mapping);
+                if (previousMapping) await reconcileManualSourceRows(tx, sessionId, branchId, previousMapping, mapping);
+                if (mapping.guidance) mapping.guidance.preparedRows = await applyGuidedShiftAssistance(tx, sessionId, branchId, shiftAssistance, draftShiftProposals, mapping);
                 await tx.importSession.update({
                     where: { id: sessionId },
                     data: {
@@ -1138,6 +1173,7 @@ export class ImportSessionService {
         });
         if (!session) throw new Error("Import session not found");
         if (session.archivedAt) throw new Error("Import session is archived");
+        assertCurrentImportExperience(session.sourceConfiguration, session.engineVersion);
         if (!importSessionIsEditable(session.engineVersion, session.status)) throw new Error("Import session is not editable");
         if (session.draftRevision !== expectedRevision) throw new ImportRevisionConflictError();
 
@@ -1174,14 +1210,12 @@ export class ImportSessionService {
             }),
         });
 
-        if (input.importOptions?.preparedSetup !== undefined && !isSetupImport(session.sourceConfiguration)) throw new ImportValidationError("This saved import keeps its original setup policy. Use its existing review controls.");
         if (input.importOptions?.preparedSetup !== undefined) {
             next.importOptions!.preparedSetup = parseImportSetup(input.importOptions.preparedSetup);
             next.importOptions!.configurationBatchApproved = false;
         }
-        if (isGuidedImport(session.sourceConfiguration)) next.importOptions = guidedImportOptions(next.importOptions, isSetupImport(session.sourceConfiguration));
-        else if (next.importOptions) delete next.importOptions.paymentPolicy;
-        if (isGuidedImport(session.sourceConfiguration) && duplicateGuidedSourceColumns(next).size) {
+        next.importOptions = guidedImportOptions(next.importOptions);
+        if (duplicateGuidedSourceColumns(next).size) {
             throw new ImportValidationError("Each field can use one source column. Choose the correct column and explicitly ignore the other.");
         }
 
@@ -1227,7 +1261,7 @@ export class ImportSessionService {
                 try { validateImportSetup(next.importOptions?.preparedSetup ?? { seats: [], shifts: [], multiShifts: [] }, branchContext); }
                 catch (error) { throw new ImportValidationError(error instanceof Error ? error.message : "Check the proposed setup."); }
             }
-            if (isGuidedImport(session.sourceConfiguration)) await reconcileManualSourceRows(tx, sessionId, branchId, normalizeMapping(session.mapping, []), next);
+            await reconcileManualSourceRows(tx, sessionId, branchId, normalizeMapping(session.mapping, []), next);
             await tx.importSession.update({
                 where: { id: sessionId },
                 data: {
@@ -1308,6 +1342,7 @@ export class ImportSessionService {
             });
             if (!session) throw new Error("Import session not found");
             if (session.archivedAt) throw new Error("Import session is archived");
+            assertCurrentImportExperience(session.sourceConfiguration, session.engineVersion);
             if (!importSessionIsEditable(session.engineVersion, session.status)) {
                 throw new Error("Import session is not editable");
             }
@@ -1365,7 +1400,7 @@ export class ImportSessionService {
                     const before = existingRow.normalizedData as ImportNormalizedRow | null;
                     manualMetadata = recordEditedPaymentStatus(manualMetadata, before?.payment?.status, edit.normalizedData.payment?.status);
                 }
-                if (edit.normalizedData && isGuidedImport(session.sourceConfiguration)) {
+                if (edit.normalizedData) {
                     const sourceFields = confirmedAnswer || preserveSourceHolds ? [] : normalizeMapping(session.mapping, []).columnMappings
                         .filter(column => column.targetField !== "ignore" && String((existingRow.rawData as Record<string, unknown>)?.[column.sourceColumn] ?? "").trim())
                         .map(column => column.targetField);
@@ -1437,7 +1472,6 @@ export class ImportSessionService {
         if (typeof input.source !== "string" || !input.source.trim() || input.source.length > 200
             || typeof input.targetId !== "string" || input.targetId.length > 200) throw new ImportValidationError("Invalid shift interpretation");
         const detail = await this.getSessionDetail(userId, branchId, sessionId);
-        if (!isGuidedImport(detail.sourceConfiguration)) throw new Error("Import session not found");
         const branch = detail.branchContext;
         const shift = branch.shifts.find(s => s.id === input.targetId);
         const bundle = branch.multiShifts.find(s => s.id === input.targetId);
@@ -1457,25 +1491,6 @@ export class ImportSessionService {
             { field: "allocation.shiftName", source: input.source.trim(), target: (bundle ?? shift)!.name, affected: edits.length });
     }
 
-    static async revalidateSession(userId: string, branchId: string, sessionId: string) {
-        await this.authorizeMutation(userId, branchId);
-        const bumped = await prisma.importSession.updateMany({
-            where: {
-                id: sessionId,
-                branchId,
-                archivedAt: null,
-                engineVersion: 2,
-                status: { notIn: ["COMMITTING", "COMMITTED", "CANCELLED"] },
-            },
-            data: {
-                draftRevision: { increment: 1 },
-                purgeAfter: importStagingPurgeAfter(),
-            },
-        });
-        if (bumped.count !== 1) throw new Error("Import session not found");
-        return this.revalidateAuthorizedSession(userId, branchId, sessionId);
-    }
-
     static async revalidateCurrentDraft(userId: string, branchId: string, sessionId: string) {
         await this.authorizeMutation(userId, branchId);
         return this.revalidateAuthorizedSession(userId, branchId, sessionId);
@@ -1488,25 +1503,24 @@ export class ImportSessionService {
         });
         if (!session) throw new Error("Import session not found");
         if (session.archivedAt) throw new Error("Import session is archived");
-        if (session.engineVersion === 2 && session.activeEvaluationRevision === session.draftRevision) {
+        assertCurrentImportExperience(session.sourceConfiguration, session.engineVersion);
+        if (session.activeEvaluationRevision === session.draftRevision) {
             return this.getSessionDetail(userId, branchId, sessionId);
         }
 
-        const succeededRowItems = session.engineVersion === 2
-            ? await prisma.importRunItem.findMany({
-                where: {
-                    importRowId: { in: session.rows.map(row => row.id) },
-                    status: "SUCCEEDED",
-                    run: { importSessionId: sessionId, kind: "COMMIT" },
-                },
-                orderBy: { createdAt: "desc" },
-                select: {
-                    importRowId: true,
-                    kind: true,
-                    result: true,
-                },
-            })
-            : [];
+        const succeededRowItems = await prisma.importRunItem.findMany({
+            where: {
+                importRowId: { in: session.rows.map(row => row.id) },
+                status: "SUCCEEDED",
+                run: { importSessionId: sessionId, kind: "COMMIT" },
+            },
+            orderBy: { createdAt: "desc" },
+            select: {
+                importRowId: true,
+                kind: true,
+                result: true,
+            },
+        });
         const succeededStudentIdByRow = new Map<string, string>();
         const allocationSucceededRowIds = new Set<string>();
         const paymentSucceededRowIds = new Set<string>();
@@ -1532,9 +1546,9 @@ export class ImportSessionService {
 
         const columns = Object.keys((session.rows[0]?.rawData ?? {}) as Record<string, unknown>);
         const mapping = normalizeMapping(session.mapping, columns);
-        const guided = isGuidedImport(session.sourceConfiguration);
-        const recoveryDates = guided ? await guidedRecoveryDates(prisma, branchId, sessionId) : new Map<string, string>();
-        if (guided) { mapping.importOptions = guidedImportOptions(mapping.importOptions, isSetupImport(session.sourceConfiguration)); mapping.questions = []; }
+        const recoveryDates = await guidedRecoveryDates(prisma, branchId, sessionId);
+        mapping.importOptions = guidedImportOptions(mapping.importOptions);
+        mapping.questions = [];
         const sourceProfile = sourceProfileFromSession(session, columns);
         const context = await this.getValidationContext(branchId);
         const setupBranch = addSetupToValidationContext(context, mapping.importOptions?.preparedSetup);
@@ -1557,7 +1571,7 @@ export class ImportSessionService {
             ) {
                 const saved = row.normalizedData as ImportNormalizedRow;
                 // A guided row has one payment cycle. Seating recovery can follow a completed payment.
-                const reviewed = guided && paymentSucceededRowIds.has(row.id) ? saved
+                const reviewed = paymentSucceededRowIds.has(row.id) ? saved
                     : paymentStatusForManualRow(row.rawData as ParsedImportRow, mapping, saved, row.mappedData);
                 const defaulted = applyImportDefaults(reviewed, mapping.importOptions);
                 const promoted = promoteKnownMultiShiftAllocation(defaulted, context);
@@ -1578,7 +1592,7 @@ export class ImportSessionService {
                 mapping.columnMappings,
                 mapping.importOptions?.paymentMapping
             );
-            const prepared = isSetupImport(session.sourceConfiguration) ? prepareSupportedAssignment(normalized.normalizedData, setupBranch) : normalized.normalizedData;
+            const prepared = prepareSupportedAssignment(normalized.normalizedData, setupBranch);
             const defaulted = applyImportDefaults(prepared, mapping.importOptions);
             const promoted = promoteKnownMultiShiftAllocation(defaulted, context);
             const normalizedData = applyImportDefaults(promoted, mapping.importOptions, context);
@@ -1609,14 +1623,6 @@ export class ImportSessionService {
             normalizedData: item.normalizedData,
         }));
 
-        const questionDrafts: { rowId?: string; field?: string; question: string; options?: unknown }[] = [
-            ...(mapping.questions ?? []).map(question => ({
-                field: question.field,
-                question: question.question,
-                options: question.options,
-            })),
-        ];
-
         const processedRows = normalizedRows.map(item => {
             if (["IMPORTED", "FAILED"].includes(item.row.status)) {
                 return {
@@ -1627,27 +1633,24 @@ export class ImportSessionService {
                     warnings: Array.isArray(item.row.warnings) ? item.row.warnings as ImportIssue[] : [],
                     confidence: item.confidence,
                     status: item.row.status,
-                    questions: [],
                 };
             }
 
-            const baseIssues = [...item.normalizationIssues, ...(guided ? guidedSourceHolds(item.mappedData) : []),
+            const baseIssues = [...item.normalizationIssues, ...guidedSourceHolds(item.mappedData),
                 ...(item.allocationAlreadySucceeded ? [] : allocationDecisionIssues(item.normalizedData, mapping.importOptions))];
-            if (guided) {
-                const parser = (session.sourceConfiguration as { parser?: { titleRowNumbers?: number[] } } | null)?.parser;
-                if (parser?.titleRowNumbers?.includes(item.row.rowNumber) || repeatedRegisterHeader(item.row.rawData as Record<string, unknown>, mapping.columnMappings.map(column => column.sourceColumn))) {
-                    baseIssues.push({ code: "NON_STUDENT_SOURCE_ROW", field: "source.row", severity: "error", message: "This looks like a register title or repeated header. Check the uploaded values and explicitly leave it out if it is not a student." });
-                }
-                for (const column of mapping.columnMappings.filter(column => column.needsReview)) {
-                    const raw = item.row.rawData as Record<string, unknown> | null;
-                    if (raw?.[column.sourceColumn]) baseIssues.push({ code: "SOURCE_COLUMN_REVIEW", field: "source.column",
-                        message: `Confirm the meaning of column “${column.sourceColumn}” or explicitly ignore it in column interpretation.`, severity: "error" });
-                }
+            const parser = (session.sourceConfiguration as { parser?: { titleRowNumbers?: number[] } } | null)?.parser;
+            if (parser?.titleRowNumbers?.includes(item.row.rowNumber) || repeatedRegisterHeader(item.row.rawData as Record<string, unknown>, mapping.columnMappings.map(column => column.sourceColumn))) {
+                baseIssues.push({ code: "NON_STUDENT_SOURCE_ROW", field: "source.row", severity: "error", message: "This looks like a register title or repeated header. Check the uploaded values and explicitly leave it out if it is not a student." });
+            }
+            for (const column of mapping.columnMappings.filter(column => column.needsReview)) {
+                const raw = item.row.rawData as Record<string, unknown> | null;
+                if (raw?.[column.sourceColumn]) baseIssues.push({ code: "SOURCE_COLUMN_REVIEW", field: "source.column",
+                    message: `Confirm the meaning of column “${column.sourceColumn}” or explicitly ignore it in column interpretation.`, severity: "error" });
             }
             const result = mergeValidatorResults(
                 { issues: baseIssues, warnings: [], questions: [] },
                 validateRequiredImportFields(item.normalizedData),
-                validateImportStudent(item.normalizedData, context, guided),
+                validateImportStudent(item.normalizedData, context, true),
                 ...(item.allocationAlreadySucceeded ? [] : [
                     validateImportSeat(item.normalizedData, {
                         seatsByLabel: context.seatsByLabel,
@@ -1710,12 +1713,9 @@ export class ImportSessionService {
                 warnings,
                 confidence: item.confidence,
                 status,
-                questions: result.questions,
             };
         });
 
-        if (!guided) questionDrafts.push(...processedRows.flatMap(row => row.questions));
-        const uniqueQuestions = dedupeImportQuestionDrafts(questionDrafts);
         const detectedPaymentValues = Array.from(new Set(processedRows
             .map(row => row.normalizedData.payment?.rawStatus)
             .filter((value): value is string => Boolean(value))));
@@ -1757,29 +1757,14 @@ export class ImportSessionService {
             await tx.importQuestion.deleteMany({
                 where: { importSessionId: sessionId, status: "OPEN" },
             });
-            if (uniqueQuestions.length > 0) {
-                await tx.importQuestion.createMany({
-                    data: uniqueQuestions.map(question => ({
-                        importSessionId: sessionId,
-                        rowId: question.rowId,
-                        field: question.field,
-                        question: question.question,
-                        options: asJson(question.options ?? null),
-                    })),
-                });
-            }
-
             const rows = await tx.importRow.findMany({ where: { importSessionId: sessionId } });
-            const questions = await tx.importQuestion.findMany({ where: { importSessionId: sessionId } });
-            const openQuestions = questions.filter(question => question.status === "OPEN").length;
             const hasReviewBlocking = rows.some(row => !row.skipped && actionableImportStatuses.includes(row.status));
             const status: ImportSessionStatus =
-                openQuestions > 0 ? "NEEDS_INFO" :
                 hasReviewBlocking ? "VALIDATED" :
                 rows.some(row => row.status === "READY" || row.status === "WARNING") ? "READY_TO_COMMIT" :
                 "NEEDS_MAPPING";
             const unresolvedRows = rows.filter(row => row.status !== "IMPORTED");
-            const attention = buildImportAttention({ rows: unresolvedRows, questions, mapping });
+            const attention = buildImportAttention({ rows: unresolvedRows, questions: [], mapping });
             const nextMapping: ImportMappingState = {
                 ...mapping,
                 analysis: buildImportSessionAnalysis({
@@ -1797,34 +1782,32 @@ export class ImportSessionService {
                 ...summarizeRows(rows, {
                     mapping: nextMapping,
                     sourceProfile,
-                    openQuestions,
+                    openQuestions: 0,
                 }),
                 attention,
             };
-            if (session.engineVersion === 2) {
-                await tx.importRowEvaluation.createMany({
-                    data: rows.map(row => ({
-                        importRowId: row.id,
-                        branchId: session.branchId,
-                        revision: session.draftRevision,
-                        engineVersion: 2,
-                        status: row.status,
-                        mappedData: row.mappedData === null ? undefined : asJson(row.mappedData),
-                        normalizedData: row.normalizedData === null ? undefined : asJson(row.normalizedData),
-                        issues: asJson(Array.isArray(row.issues) ? row.issues : []),
-                        warnings: asJson(Array.isArray(row.warnings) ? row.warnings : []),
-                        confidence: row.confidence,
-                        skipped: row.skipped,
-                    })),
-                });
-            }
+            await tx.importRowEvaluation.createMany({
+                data: rows.map(row => ({
+                    importRowId: row.id,
+                    branchId: session.branchId,
+                    revision: session.draftRevision,
+                    engineVersion: 2,
+                    status: row.status,
+                    mappedData: row.mappedData === null ? undefined : asJson(row.mappedData),
+                    normalizedData: row.normalizedData === null ? undefined : asJson(row.normalizedData),
+                    issues: asJson(Array.isArray(row.issues) ? row.issues : []),
+                    warnings: asJson(Array.isArray(row.warnings) ? row.warnings : []),
+                    confidence: row.confidence,
+                    skipped: row.skipped,
+                })),
+            });
             const updated = await tx.importSession.updateMany({
                 where: { id: sessionId, branchId, draftRevision: session.draftRevision },
                 data: {
                     status,
                     mapping: asJson(nextMapping),
                     summary: asJson(summary),
-                    ...(session.engineVersion === 2 ? { activeEvaluationRevision: session.draftRevision } : {}),
+                    activeEvaluationRevision: session.draftRevision,
                     purgeAfter: importStagingPurgeAfter(),
                 },
             });

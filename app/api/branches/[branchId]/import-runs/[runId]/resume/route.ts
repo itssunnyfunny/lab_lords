@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { assertImportV2Enabled } from "@/lib/importFeature";
 import { toImportApiError } from "@/importing/http/import-api-error";
 import { ImportRunService } from "@/importing/services/import-run.service";
 import { ImportWorkflowService } from "@/importing/services/import-workflow";
@@ -11,7 +10,6 @@ export async function POST(_req: Request, { params }: Params) {
     try {
         const user = await getSessionUser();
         if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        assertImportV2Enabled();
         const { branchId, runId } = await params;
         const run = await ImportRunService.getDispatchableRun(user.id, branchId, runId);
         const dispatch = await ImportWorkflowService.tryStartRun(run);

@@ -19,6 +19,7 @@ import {
 } from "../utils/import-plan-compiler";
 import { ImportRevisionConflictError } from "../utils/import-errors";
 import { assertCurrentMonthPlanDate } from "../utils/current-month-import";
+import { assertCurrentImportExperience } from "../utils/import-experience";
 import { importStagingPurgeAfter } from "../utils/import-retention";
 import { guidedRecoveryDates } from "./import-recovery-context";
 import {
@@ -223,6 +224,7 @@ export class ImportPlanService {
                 select: {
                     id: true,
                     engineVersion: true,
+                    sourceConfiguration: true,
                     goal: true,
                     mapping: true,
                     summary: true,
@@ -260,6 +262,7 @@ export class ImportPlanService {
                 throw new Error("Import session does not use the V2 engine");
             }
             await AccessPolicy.authorizeCapability(input.userId, input.branchId, "importStudents", tx);
+            assertCurrentImportExperience(session.sourceConfiguration);
             if (
                 session.draftRevision !== input.targetRevision
                 || session.activeEvaluationRevision !== input.targetRevision

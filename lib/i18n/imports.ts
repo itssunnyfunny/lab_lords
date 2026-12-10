@@ -1,4 +1,8 @@
 export const importMessages = {
+    "Copy the column names and student rows from your spreadsheet.": ["अपनी स्प्रेडशीट से कॉलम के नाम और छात्रों की पंक्तियाँ कॉपी करें।", "Apni spreadsheet se column names aur student rows copy karein."],
+    "Check the suggested fields. For each column, choose what to import or leave it out.": ["सुझाए गए फ़ील्ड जाँचें। हर कॉलम के लिए फ़ील्ड चुनें या उसे छोड़ दें।", "Suggested fields check karein. Har column ke liye field chunein ya use chhod dein."],
+    "Reviewed manually": ["खुद जाँचा गया", "Khud review kiya"],
+    "Selected during column review.": ["कॉलम की जाँच के दौरान चुना गया।", "Column review ke dauran chuna gaya."],
     "Refresh the review and confirm the affected student's payment status before importing.": [
         "इम्पोर्ट करने से पहले समीक्षा रीफ़्रेश करें और संबंधित छात्र के भुगतान की स्थिति की पुष्टि करें।",
         "Import karne se pehle review refresh karein aur sambandhit student ka payment status confirm karein.",

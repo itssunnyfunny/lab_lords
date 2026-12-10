@@ -1,10 +1,11 @@
 import { reviewEvidencePath } from "../browser/helpers/review-evidence";
 import fs from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { installCompletionImport } from "../visual-consistency/completion-import-fixture.mjs";
 import AxeBuilder from "@axe-core/playwright";
 
 const evidence = reviewEvidencePath("docs/redesign/application-rollout-evidence/guided");
-const sessionPath = "/branch/pilot/onboarding/import/session-pilot";
+const sessionPath = "/branch/pilot/onboarding/import/session-guided";
 const selectedCaptures = new Set([
     "onboarding-entry:desktop-1440",
     "onboarding-entry:mobile-390",
@@ -27,50 +28,27 @@ async function capture(page: Page, info: TestInfo, name: string) {
     await page.screenshot({ path: `${evidence}/${name}-${info.project.name}.png`, animations: "disabled" });
 }
 
-const session = {
-    id: "session-pilot",
-    status: "ANALYZED",
-    goal: "STUDENTS",
-    sourceType: "PASTED_TABLE",
-    draftRevision: 1,
-    activeEvaluationRevision: 1,
-    fileName: "Pasted table",
-    mapping: {
-        entityTypesDetected: ["STUDENT"],
-        columnMappings: [{ sourceColumn: "Name", targetField: "student.name", confidence: 100, source: "MANUAL", autoApplied: true, needsReview: false }],
-        importOptions: {},
-        analysis: { sourceProfile: { rowCount: 1, columnCount: 1, emptyCellRate: 0, columns: [], highSignalColumns: [], lowSignalColumns: [] }, attention: [] },
-    },
-    summary: {
-        totalRows: 1, readyRows: 1, needsReviewRows: 0, blockedRows: 0, warningRows: 0,
-        duplicateRows: 0, conflictRows: 0, skippedRows: 0, readinessScore: 100,
-        detectedEntityCounts: { STUDENT: 1 }, attention: [],
-    },
-    rows: [],
-    rowPage: { filter: "attention", issueCode: null, limit: 120, cursor: null, nextCursor: null, hasMore: false, totalRows: 1, filteredRows: 0, returnedRows: 0 },
-    questions: [],
-    commits: [],
-    latestRun: null,
-};
-
 type ImportFixture = {
     historyFails: boolean;
-    detailFails: boolean;
     createFails: boolean;
     creates: Array<{ method: string; body: Record<string, unknown> }>;
 };
 
 async function installImportFixtures(page: Page): Promise<ImportFixture> {
-    const fixture: ImportFixture = { historyFails: false, detailFails: false, createFails: false, creates: [] };
+    const fixture: ImportFixture = { historyFails: false, createFails: false, creates: [] };
     await page.route(/\/api\/branches\/pilot\/import-sessions(?:\?.*)?$/, async route => {
         if (route.request().method() === "GET") {
             await route.fulfill(fixture.historyFails
                 ? { status: 503, json: { error: "Synthetic import history failure" } }
                 : { json: [{
-                    id: "session-pilot", branchId: "pilot", sourceType: "PASTED_TABLE", fileName: "Pasted table",
-                    status: "ANALYZED", engineVersion: 2, goal: "STUDENTS", draftRevision: 1,
-                    activeEvaluationRevision: 1, archivedAt: null, summary: session.summary,
+                    id: "session-guided", branchId: "pilot", sourceType: "PASTED_TABLE", fileName: "Pasted table",
+                    status: "ANALYZED", engineVersion: 2, goal: "FULL", isCurrentExperience: true, draftRevision: 1,
+                    activeEvaluationRevision: 1, archivedAt: null, summary: { totalRows: 1, readinessScore: 100 },
                     createdAt: "2026-09-28T06:00:00.000Z", updatedAt: "2026-09-28T06:00:00.000Z",
+                }, {
+                    id: "session-unmarked", branchId: "pilot", sourceType: "CSV", fileName: "Older register.csv",
+                    status: "PARTIAL", engineVersion: 2, goal: "FULL", isCurrentExperience: false, draftRevision: 1,
+                    summary: { totalRows: 4, readinessScore: 50 }, updatedAt: "2026-09-20T06:00:00.000Z",
                 }] });
             return;
         }
@@ -78,15 +56,10 @@ async function installImportFixtures(page: Page): Promise<ImportFixture> {
             fixture.creates.push({ method: "POST", body: route.request().postDataJSON() as Record<string, unknown> });
             await route.fulfill(fixture.createFails
                 ? { status: 503, json: { error: "Synthetic staging failure" } }
-                : { json: { sessionId: "session-pilot", runId: null, status: "ANALYZED" } });
+                : { json: { sessionId: "session-guided", runId: null, status: "ANALYZED" } });
             return;
         }
         await route.fulfill({ status: 405, json: { error: "Fixture method not allowed" } });
-    });
-    await page.route(/\/api\/branches\/pilot\/import-sessions\/session-pilot(?:\?.*)?$/, async route => {
-        await route.fulfill(fixture.detailFails
-            ? { status: 503, json: { error: "Synthetic session read failure" } }
-            : { json: session });
     });
     return fixture;
 }
@@ -196,6 +169,7 @@ test("import assistant recovers history and preserves pasted staging request", a
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     const fixture = await installImportFixtures(page);
+    await installCompletionImport(page);
     fixture.historyFails = true;
     await page.goto("/branch/pilot/onboarding/import?mode=after&lang=en");
     await expect(page.getByRole("heading", { level: 1, name: "Import assistant" })).toBeVisible();
@@ -205,50 +179,90 @@ test("import assistant recovers history and preserves pasted staging request", a
     fixture.historyFails = false;
     await page.getByRole("button", { name: "Retry history" }).click();
     await expect(page.getByRole("button", { name: "Resume Pasted table" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /View import history.*Older register/ })).toBeVisible();
     await page.locator("#main-content").evaluate(async element => {
         element.scrollTop = 0;
         await new Promise(requestAnimationFrame);
     });
     await capture(page, info, "import-assistant");
     await page.getByRole("button", { name: "Paste table" }).click();
-    await page.getByRole("textbox", { name: "Paste rows with a header" }).fill("Name\tMobile\nAarav Mehta\t9876543210");
+    const pastedRows = page.getByRole("textbox", { name: "Paste rows with a header" });
+    const table = "Name\tMobile\nAarav Mehta\t9876543210";
+    await pastedRows.fill(table);
+    await page.getByRole("button", { name: "Upload file" }).click();
+    await page.locator('input[type="file"]').setInputFiles({
+        name: "synthetic-workbook.xlsx",
+        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        buffer: Buffer.from("synthetic workbook fixture"),
+    });
+    await page.route("**/api/branches/pilot/import-sessions", async route => {
+        if (!route.request().headers()["content-type"]?.startsWith("multipart/form-data")) return route.fallback();
+        await route.fulfill({ status: 422, json: {
+            code: "IMPORT_WORKBOOK_SELECTION_REQUIRED",
+            workbook: { sheets: [{
+                name: "Roster", populatedRows: 7, columnCount: 2, suggestedHeaderRow: 1,
+                headerCandidates: [{ rowNumber: 1, values: ["Name", "Mobile"], filledCells: 2 }],
+            }] },
+        } });
+    });
+    await page.getByRole("button", { name: "Prepare my records" }).click();
+    const headerRow = page.getByRole("spinbutton", { name: "Header row number" });
+    await headerRow.fill("3");
+    await page.getByRole("button", { name: "Paste table" }).click();
+    await expect(pastedRows).toHaveValue(table);
+    await page.getByRole("button", { name: "Upload file" }).click();
+    await expect(headerRow).toHaveValue("3");
+    await expect(page.getByText("synthetic-workbook.xlsx", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Paste table" }).click();
     fixture.createFails = true;
     await page.getByRole("button", { name: "Prepare my records", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Something went wrong. Try again.");
     expect(fixture.creates[0]).toMatchObject({ method: "POST", body: { goal: "FULL", experience: "GUIDED_SETUP_V2", fileName: "Pasted table", pastedTable: "Name\tMobile\nAarav Mehta\t9876543210" } });
     fixture.createFails = false;
     await page.getByRole("button", { name: "Prepare my records", exact: true }).click();
-    await expect(page).toHaveURL(/\/onboarding\/import\/session-pilot\?goal=FULL/);
+    await expect(page).toHaveURL(/\/onboarding\/import\/session-guided\?goal=FULL/);
+    await expect(page.getByRole("heading", { name: "Check your students" })).toBeVisible();
     await expect.poll(() => fixture.creates.length).toBe(2);
     await expectNoHorizontalOverflow(page);
     expect(errors).toEqual([]);
 });
 
-test("import review handles load failure and read-only staged data", async ({ page }, info) => {
+test("import review retries and shows the current workspace with editable source meanings", async ({ page }, info) => {
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
-    const fixture = await installImportFixtures(page);
-    fixture.detailFails = true;
+    const fixture = await installCompletionImport(page);
+    fixture.failRead = true;
     await page.goto(`${sessionPath}?mode=after&lang=en`);
-    await expect(page.getByRole("heading", { level: 1, name: "Import review" })).toBeVisible();
-    await expect(page.locator('[data-app-design-pilot="workspace"]').first()).toBeVisible();
-    await expect(page.getByRole("alert")).toContainText("Something went wrong. Try again.");
-    fixture.detailFails = false;
+    await expect(page.getByRole("heading", { name: "Import could not be loaded" })).toBeVisible();
+    fixture.failRead = false;
     await page.getByRole("button", { name: "Try again", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Column meanings" })).toBeVisible();
-    await expect(page.getByRole("progressbar", { name: "Import readiness" })).toHaveAttribute("aria-valuenow", "100");
+    await expect(page.getByRole("heading", { name: "Check your students", exact: true })).toBeVisible();
+    const steps = ["Records", "Timings", "Seats and assignments", "Review and import"];
+    if (page.viewportSize()!.width < 768) {
+        await page.getByRole("combobox", { name: "Import step" }).click();
+        for (const name of steps) await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
+        await page.keyboard.press("Escape");
+    } else {
+        const navigation = page.getByRole("navigation", { name: "Import steps" });
+        for (const name of steps) await expect(navigation.getByRole("button", { name, exact: true })).toBeVisible();
+    }
     await capture(page, info, "import-review");
+    await page.getByText("Inspect uploaded columns and meanings", { exact: true }).click();
+    const field = page.getByRole("combobox", { name: "ERP field for Name" });
+    const column = field.locator("xpath=ancestor::*[self::tr or self::article][1]");
+    await expect(column.getByText("Matched the uploaded heading.", { exact: true })).toBeVisible();
+    await field.click();
+    await page.getByRole("option", { name: "Phone number", exact: true }).click();
+    await expect(column.getByText("Reviewed manually", { exact: true })).toBeVisible();
+    await expect(column.getByText("Selected during column review.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Reset column changes", exact: true }).click();
+    await expect(field).toContainText("Student name");
+    await expect(column.getByText("Matched the uploaded heading.", { exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await page.goto(`${sessionPath}?mode=after&lang=en&role=readonly`);
-    await expect(page.getByText("Import changes are disabled.")).toBeVisible();
+    await expect(page.getByText("Import access is currently unavailable.")).toBeVisible();
+    await page.getByText("Inspect uploaded columns and meanings", { exact: true }).click();
     await expect(page.getByRole("button", { name: "Confirm columns" })).toBeDisabled();
-    // Tablet uses the compact link too; select the accessible action, not a project-name heuristic.
-    const history = page.getByRole("link", { name: "Back to import history", exact: true })
-        .or(page.getByRole("button", { name: "All imports", exact: true }));
-    await expect(history).toHaveCount(1);
-    await expect(history).toBeVisible();
-    await expect(history).toBeEnabled();
-    await history.click();
-    await expect(page).toHaveURL(/\/branch\/pilot\/onboarding\/import$/);
+    expect(fixture.requests).toEqual([]);
     expect(errors).toEqual([]);
 });

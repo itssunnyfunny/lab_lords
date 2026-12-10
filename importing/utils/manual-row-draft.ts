@@ -15,8 +15,6 @@ export type ImportRowDraft = {
     referenceId: string;
 };
 
-export type ImportRowDraftDirty = Partial<Record<keyof ImportRowDraft, boolean>>;
-
 type DraftRow = {
     rawData?: Record<string, string>;
     mappedData?: unknown;
@@ -25,10 +23,6 @@ type DraftRow = {
 
 type PaymentStatusDraft = NonNullable<ImportNormalizedRow["payment"]>["status"];
 type PaymentMethodDraft = NonNullable<ImportNormalizedRow["payment"]>["method"];
-// Guided imports edit recorded facts only. Legacy payment-policy editors retain
-// their fee-based display default and synchronization behavior.
-export type ImportPaymentDraftMode = "FEE_DEFAULT" | "RECORDED_ONLY";
-
 export function importRowFieldWasCleared(row: DraftRow, field: ImportColumnMapping["targetField"]) {
     const mapped = row.mappedData;
     if (!mapped || typeof mapped !== "object" || Array.isArray(mapped)) return false;
@@ -67,22 +61,6 @@ export function findShift(context: ImportBranchContext | undefined, name: string
 export function findMultiShift(context: ImportBranchContext | undefined, name: string) {
     const target = importNameKey(name);
     return context?.multiShifts.find(multiShift => importNameKey(multiShift.name) === target);
-}
-
-export function feeLooksAutoFilled(draft: ImportRowDraft, context: ImportBranchContext | undefined) {
-    const fee = numberFromDraft(draft.fee);
-    if (fee === undefined) return true;
-    const shift = findShift(context, draft.shift);
-    const multiShift = findMultiShift(context, draft.multiShift);
-    return fee === shift?.price || fee === multiShift?.price || fee === (context?.defaultFee ?? 0);
-}
-
-export function feeFromSelection(draft: ImportRowDraft, context: ImportBranchContext | undefined) {
-    const multiShift = findMultiShift(context, draft.multiShift);
-    if (multiShift) return multiShift.price.toString();
-    const shift = findShift(context, draft.shift);
-    if (shift) return shift.price.toString();
-    return draft.fee;
 }
 
 export function allocationSelectionFromDraft(draft: ImportRowDraft, context: ImportBranchContext | undefined) {
@@ -135,13 +113,8 @@ const draftFieldByTarget: Partial<Record<ImportColumnMapping["targetField"], key
     "payment.referenceId": "referenceId",
 };
 
-function draftWithPaymentAmountDefault(draft: ImportRowDraft) {
-    if (draft.paymentAmount.trim() || !draft.fee.trim()) return draft;
-    return { ...draft, paymentAmount: draft.fee };
-}
-
-export function draftFromImportRow(row: DraftRow, mode: ImportPaymentDraftMode = "FEE_DEFAULT"): ImportRowDraft {
-    const draft = {
+export function draftFromImportRow(row: DraftRow): ImportRowDraft {
+    return {
         studentName: importRowFieldValue(row, "studentName"),
         phone: importRowFieldValue(row, "phone"),
         joinedAt: importRowFieldValue(row, "joinedAt"),
@@ -154,17 +127,16 @@ export function draftFromImportRow(row: DraftRow, mode: ImportPaymentDraftMode =
         paymentMethod: importRowFieldValue(row, "paymentMethod"),
         referenceId: importRowFieldValue(row, "referenceId"),
     };
-    return mode === "RECORDED_ONLY" ? draft : draftWithPaymentAmountDefault(draft);
 }
 
-export function draftFromImportRowWithFallback(row: DraftRow, mappings: ImportColumnMapping[] = [], mode: ImportPaymentDraftMode = "FEE_DEFAULT"): ImportRowDraft {
-    const draft = draftFromImportRow(row, mode);
+export function draftFromImportRowWithFallback(row: DraftRow, mappings: ImportColumnMapping[] = []): ImportRowDraft {
+    const draft = draftFromImportRow(row);
     if (!row.rawData) return draft;
 
     const next = { ...draft };
     for (const mapping of mappings) {
         const draftField = draftFieldByTarget[mapping.targetField];
-        if (mode === "RECORDED_ONLY" && importRowFieldWasCleared(row, mapping.targetField)) continue;
+        if (importRowFieldWasCleared(row, mapping.targetField)) continue;
         if (!draftField || next[draftField].trim()) continue;
         const rawValue = row.rawData[mapping.sourceColumn];
         if (typeof rawValue === "string" && rawValue.trim()) {
@@ -172,59 +144,7 @@ export function draftFromImportRowWithFallback(row: DraftRow, mappings: ImportCo
         }
     }
 
-    return mode === "RECORDED_ONLY" ? next : draftWithPaymentAmountDefault(next);
-}
-
-export function importRowDraftSourceKey(row: DraftRow, mappings: ImportColumnMapping[] = []) {
-    return JSON.stringify({
-        rawData: row.rawData ?? {},
-        normalizedData: row.normalizedData ?? {},
-        mappings: mappings.map(mapping => [mapping.sourceColumn, mapping.targetField]),
-    });
-}
-
-export function hasDirtyImportDraft(dirty: ImportRowDraftDirty | undefined) {
-    return Boolean(dirty && Object.values(dirty).some(Boolean));
-}
-
-export function nextImportRowDraft(input: {
-    draft: ImportRowDraft;
-    dirty?: ImportRowDraftDirty;
-    field: keyof ImportRowDraft;
-    value: string;
-    context?: ImportBranchContext;
-    linkFeeToSelection?: boolean;
-}) {
-    const dirty = { ...(input.dirty ?? {}), [input.field]: true };
-    const previousFee = input.draft.fee;
-    const previousPaymentAmount = input.draft.paymentAmount;
-    const nextDraft = {
-        ...input.draft,
-        [input.field]: input.value,
-        ...(input.field === "shift" ? { multiShift: "" } : {}),
-        ...(input.field === "multiShift" ? { shift: "" } : {}),
-    };
-
-    const shouldSyncPaymentAmount =
-        input.field !== "paymentAmount" &&
-        (!dirty.paymentAmount || !previousPaymentAmount.trim() || previousPaymentAmount === previousFee);
-
-    if (input.field === "fee" && shouldSyncPaymentAmount) {
-        nextDraft.paymentAmount = input.value;
-    }
-
-    if (input.field === "shift" || input.field === "multiShift") {
-        const canSyncFee = input.linkFeeToSelection || !dirty.fee || !input.draft.fee.trim() || feeLooksAutoFilled(input.draft, input.context);
-        if (canSyncFee) {
-            const nextFee = feeFromSelection(nextDraft, input.context);
-            if (nextFee && nextFee !== nextDraft.fee) {
-                nextDraft.fee = nextFee;
-                if (shouldSyncPaymentAmount) nextDraft.paymentAmount = nextFee;
-            }
-        }
-    }
-
-    return { draft: nextDraft, dirty };
+    return next;
 }
 
 function removeEmptyObject<T extends Record<string, unknown>>(value: T) {
@@ -235,7 +155,6 @@ export function normalizedFromImportDraft(
     row: DraftRow,
     draft: ImportRowDraft,
     context?: ImportBranchContext,
-    mode: ImportPaymentDraftMode = "FEE_DEFAULT"
 ): ImportNormalizedRow {
     const next = cloneNormalized(row.normalizedData);
     const studentName = draft.studentName.trim();
@@ -249,12 +168,6 @@ export function normalizedFromImportDraft(
     const paymentStatus = draft.paymentStatus.trim();
     const paymentMethod = draft.paymentMethod.trim();
     const referenceId = draft.referenceId.trim();
-    const hasExplicitPaymentOverride = Boolean(
-        paymentStatus ||
-        paymentMethod ||
-        referenceId ||
-        (paymentAmount !== undefined && (mode === "RECORDED_ONLY" || paymentAmount !== monthlyFee))
-    );
     const shiftContext = findShift(context, shift);
     const multiShiftContext = findMultiShift(context, multiShift);
     const feeSource =
@@ -327,7 +240,7 @@ export function normalizedFromImportDraft(
     else delete next.allocation;
 
     const payment = { ...(next.payment ?? {}) };
-    if (paymentAmount !== undefined && hasExplicitPaymentOverride) payment.amount = paymentAmount;
+    if (paymentAmount !== undefined) payment.amount = paymentAmount;
     else delete payment.amount;
     if (paymentStatus) {
         payment.status = paymentStatus as PaymentStatusDraft;

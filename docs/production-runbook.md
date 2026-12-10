@@ -1,5 +1,44 @@
 # Production runbook
 
+## Single import workspace — 30 November 2026
+
+Ship the matching upload screen, session workspace and services together.
+Eligible branches can start importing as soon as this release serves traffic.
+Configure `IMPORT_MAX_PLANNED_MUTATIONS` before releasing reviewed commits.
+The former `IMPORT_V2_ENABLED` setting has no effect on this release and can
+be removed from its environment. Unmarked and November 3 drafts open as
+read-only history. To continue, start a new import
+from the source, review the current setup and confirm the plan. If an earlier
+run imported some rows, check its recorded results and upload only the
+outstanding rows. An already-admitted commit can finish or replay from its
+ledger. The change requires no data migration or new environment setting.
+
+## OpenAI import assistance
+
+For local testing, use the OpenAI Developers key picker to save a project key
+as `OPENAI_API_KEY` in the ignored `.env.local`. Set `IMPORT_AI_PROVIDER=openai`
+in the server environment and restart the application. `OPENAI_IMPORT_MODEL`
+selects a Responses model with Structured Outputs. `OPENAI_IMPORT_PROMPT`
+accepts `direct`, `contextual` or `few-shot`. The locally tested defaults are
+`gpt-6-luna` and `contextual`. An unrecognized prompt setting leaves unresolved
+columns for manual review. Analytics and reports use their existing provider
+configuration. The benchmark uses synthetic inputs. Authorized users can
+stage uploads on writable branches. Compiling a plan requires a positive
+`IMPORT_MAX_PLANNED_MUTATIONS`.
+
+Run `pnpm benchmark:import-ai` for the network-free control. With a configured
+project key, `pnpm benchmark:import-ai --live` sends only synthetic masked cases
+to OpenAI and incurs API usage. See the [comparison method and results](evidence/import-ai-comparison.md).
+In a local import, review the proposed fields, edit or ignore unresolved columns,
+then preview the import. Retry a failed preparation within the existing pass limit
+or finish the column choices manually.
+
+Before enabling OpenAI for customer imports, complete the existing Import V2
+provider processing, consent, region and retention review for the selected project.
+The request sets `store: false`. Project-level data controls also apply.
+Restore `IMPORT_AI_PROVIDER=gemini` and restart the server to switch future
+analyses back. Staged work, confirmed plans and runs use the existing data model.
+
 ## Independent branch agreements — 25 November 2026
 
 Follow [branch billing operations](billing/independent-branch-rollout.md) for the forward migration, repeatable tenant-scoped initialization, eight authenticated jobs, provider setup and recovery.
@@ -25,7 +64,7 @@ rewrite recorded payments. Existing V2 rollback/drain requirements still apply.
 ## Complete setup imports — 5 November 2026
 
 No schema migration, package change or new environment variable is required.
-Existing Import V2 enablement and mutation limits continue to apply. New uploads
+The server-side mutation limit applies to reviewed plans. New uploads
 are marked `GUIDED_SETUP_V2`; older sessions and onboarding pending-command
 receipts keep their existing policy and meaning. Optional setup/assignment review
 fields are stored in existing JSON columns. Deploy matching UI, API, compiler and
@@ -44,14 +83,14 @@ authorize Production operations, release, merge or provider calls.
 
 ## Guided current-month imports — 3 November 2026
 
-No new migration or application environment setting is required. The existing
-Import V2 enablement and positive mutation cap still apply. Only newly marked
+No new migration or application environment setting is required. The positive
+plan mutation cap still applies. Only newly marked
 sessions adopt the simplified policy; old drafts and frozen active/terminal
 plans retain their interpretation. Current-month boundaries persist on the
 student even without an immediate payment. Business-date changes require a new
 review before a new commit; active runs keep their frozen dates and outcomes.
 
-For rollback, disable new Import V2 starts and drain or explicitly cancel active
+For rollback, hold new import requests at ingress and drain or explicitly cancel active
 runs through the existing ledger controls before changing application versions.
 Do not reinterpret marked drafts with older payment compilation code: retain
 staging and successful operation evidence and re-review with a compatible
@@ -88,8 +127,8 @@ The local migration test covers ACTIVE, EXPIRED, REVOKED and AVAILABLE historica
 Keep client/server versions together: new trial selections require the new
 server, persisted tier and V2 hash. Old clients and frozen V1 receipts remain
 supported by the new server and retain Standard. Drain old onboarding writers
-before exposing new tier choices. Basic import uses the existing Import V2 flag
-and mutation limit; there is no new environment variable, schedule, provider
+before exposing new tier choices. Basic import uses the shared mutation
+limit; there is no new environment variable, schedule, provider
 integration or automatic provider write.
 
 Before exposing new non-Standard grants, an application rollback may retain the
@@ -409,9 +448,10 @@ capabilities held and contains no usable credential or approved rate.
 | Meta WhatsApp credentials and mode | `META_WHATSAPP_MODE`, `META_APP_ID`, `META_APP_SECRET`, `META_EMBEDDED_SIGNUP_CONFIG_ID`, `META_BUSINESS_ID`, `META_SYSTEM_USER_ID`, `META_SYSTEM_USER_ACCESS_TOKEN`, `META_GRAPH_API_VERSION` (exactly `v25.0`), `META_WHATSAPP_WEBHOOK_VERIFY_TOKEN` |
 | WhatsApp release controls | `WHATSAPP_INTEGRATION_ENABLED`, `WHATSAPP_META_ONBOARDING_WRITES_ENABLED`, `WHATSAPP_META_TEMPLATE_WRITES_ENABLED`, `WHATSAPP_META_MESSAGE_WRITES_ENABLED`, `WHATSAPP_AUTOMATION_PLANNER_ENABLED`, `WHATSAPP_REPORTS_ENABLED`, `WHATSAPP_REPORT_PLANNER_ENABLED`, `WHATSAPP_SERVICE_NOTICES_ENABLED`, `WHATSAPP_HEALTH_RECONCILIATION_ENABLED`, `WHATSAPP_OPERATIONS_UI_ENABLED`, `WHATSAPP_WEBHOOK_INGEST_ENABLED`, `WHATSAPP_LIVE_CANARY_ORG_IDS`, `WHATSAPP_LIVE_DELIVERY_CANARY_ORG_IDS`, `WHATSAPP_LIVE_AUTOMATION_CANARY_ORG_IDS`, `WHATSAPP_HEALTH_CANARY_ORG_IDS` |
 | WhatsApp estimated rate card | `WHATSAPP_UTILITY_RATE_MICROS_INR`, `WHATSAPP_RATE_CARD_VERSION`, `WHATSAPP_RATE_CARD_EFFECTIVE_AT`, `WHATSAPP_RATE_CARD_EXPIRES_AT`; this is an operator-approved estimate, not a Meta invoice |
-| Import V2 release controls | `IMPORT_V2_ENABLED`, `IMPORT_MAX_PLANNED_MUTATIONS` |
+| Import plan mutation limit | `IMPORT_MAX_PLANNED_MUTATIONS` |
 | Scheduled jobs | `CRON_SECRET` |
 | Gemini | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FLASH_MODEL`, `GEMINI_PRO_MODEL`, `GEMINI_IMPORT_MODEL`, `GEMINI_FALLBACK_MODELS` |
+| Import AI selection and OpenAI | `IMPORT_AI_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_IMPORT_MODEL`, `OPENAI_IMPORT_PROMPT` |
 | Public application configuration | `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPPORT_EMAIL`, `NEXT_PUBLIC_BUSINESS_ADDRESS`, `NEXT_PUBLIC_GA_MEASUREMENT_ID` |
 | Script/deployment context | `BILLING_ENV_FILE`, `VERCEL_ENV`, `NODE_ENV` |
 
@@ -1917,9 +1957,9 @@ whole-file transaction, and cleanup is not rollback.
 
 ### Required evidence before enabling
 
-1. Keep `IMPORT_V2_ENABLED=false` or absent. Apply the additive V2 migration
-   through the normal reviewed migration path and confirm old application code
-   remains compatible. Verify unfinished V1 sessions are archived and receive
+1. Before routing users to the new application, apply any pending additive
+   import migration through the normal reviewed path and confirm compatibility
+   with the previous release. Verify unfinished V1 sessions are archived and receive
    the migration's 30-day purge deadline; do not rewrite terminal V1 history.
 2. In an isolated Preview environment, verify `workflow` 4.6.0, the Next.js
    Workflow build integration, provider-authenticated internal endpoint, Fluid
@@ -1975,16 +2015,19 @@ whole-file transaction, and cleanup is not rollback.
    suite, lint, build, and Preview smoke evidence. Record the approved rollback
    authority, observation window, alerts, and how active runs will be drained
    or cancelled.
-10. Deploy the reviewed mutation cap while the flag is still held. Only after
-    the evidence and human approvals above, create a separate observed
-    deployment with `IMPORT_V2_ENABLED=true`. Verify one synthetic/restricted
-    run and its ledger/Workflow/retention telemetry before wider use.
+10. Set the reviewed mutation cap on the release deployment. Promotion opens
+    import admission for eligible branches. Verify the synthetic rehearsal,
+    rollback authority and ledger, Workflow and retention monitoring before
+    promotion. Observe that telemetry as traffic reaches the new release.
 
 ### Disable, rollback, and recovery
 
-- To stop new V2 starts, set `IMPORT_V2_ENABLED=false` and create a new
-  deployment. Changing the variable without redeployment does nothing, and the
-  flag does not cancel an already-started Workflow run.
+- To pause new imports, use the deployment's traffic controls to hold POST
+  requests for session creation, analysis, commit, retry and resume on every
+  serving deployment. Keep run-status reads and authorized cancellation
+  available. Verify the hold at ingress and check the ledger for work admitted
+  before it took effect. The plan mutation cap limits the size of reviewed
+  work. Uploads and analysis can still start when the cap is missing.
 - Inspect durable PostgreSQL run/item state before choosing to drain or request
   cancellation. Do not delete Workflow state, run items, plans, idempotency
   keys, or success markers to simulate rollback.
@@ -2544,7 +2587,7 @@ recovery path.
 | Application deployment | Vercel Instant Rollback can point Production traffic to a previous deployment artifact. It does not reverse database migrations or external provider actions. Verify configuration and cron state afterward. |
 | Environment configuration | Changing a Vercel variable does not change an existing deployment. Set the intended configuration and create a new deployment. A rolled-back artifact can carry stale configuration assumptions. |
 | Database | This repository has no down-migration or automatic Production database rollback procedure. Prefer a compatible forward fix. Restore only through the operator-owned, tested backup procedure with explicit approval and a data-loss assessment. |
-| Import Workflow | Holding `IMPORT_V2_ENABLED` in a new deployment stops new starts only. Existing deployment-pinned runs must be drained or explicitly cancelled; completed items and the PostgreSQL ledger are not rolled back. |
+| Import Workflow | Hold new import admissions at ingress. Drain or explicitly cancel deployment-pinned runs and preserve completed items and the PostgreSQL ledger. |
 | Razorpay | An application rollback does not cancel, refund, or reverse provider subscriptions, mandates, invoices, payments, or webhook delivery. Reconcile provider and local state; ambiguous cases require manual review. |
 | Meta WhatsApp | Holding integration/onboarding/template/message/planners/report/notice/health/operations/webhook flags, clearing every canary, and separately pausing WhatsApp schedules stops new work only after the new deployment/control is active. It does not undo an in-flight provider result, WABA/system-user subscription, phone registration, template creation, accepted/unknown message, report snapshot, notice, incident, budget state, sender evidence, or customer-owned asset. Preserve history and prefer forward reconciliation; local disconnect is deliberately non-destructive. |
 | Scheduled jobs | Disable or update schedules through the approved Vercel control, then verify their state in the Schedules view. Do not assume deployment rollback paused them. |
@@ -2591,7 +2634,7 @@ and provider state.
   leases settle. Continue accepting valid signed webhooks unless the incident
   commander determines webhook processing itself is harmful; provider evidence
   is needed for reconciliation.
-- For an import execution incident, deploy with `IMPORT_V2_ENABLED=false`,
+- For an import execution incident, hold new import admissions at ingress,
   inspect the PostgreSQL ledger, and decide explicitly whether active
   deployment-pinned runs drain or receive cancellation requests. Disable the
   import-retention cron separately only when purging is implicated. Preserve
@@ -2668,7 +2711,7 @@ those external monitoring and communications gaps.
    subscription/invoice/payment cross-linkage, `paidThrough`, entitlements,
    queued operations, leases, and provider reconciliation. Restart with one
    reviewed canary before broad writes.
-7. For import incidents, verify the feature gate deployment, current
+7. For import incidents, verify the deployment receiving traffic, its mutation cap, current
    revision/plan hash, run and item counts, duplicate-safe replay, active leases,
    cancellation state, redacted results, staging deadline, and retention-cron
    health. Repair only through a new revision and plan.
@@ -2919,8 +2962,8 @@ pass. A fresh target is not approved merely because empty bootstrap succeeds.
    cannot be demonstrated.
 4. **Hold admissions.** Through the operator's established traffic/deployment
    controls, stop interactive onboarding, operational/billing/AI/import writes
-   and old maintenance admissions. Hold RAZORPAY_BILLING_WRITES_ENABLED and
-   IMPORT_V2_ENABLED in the held deployment; this is insufficient by itself.
+   and old maintenance admissions. Hold RAZORPAY_BILLING_WRITES_ENABLED in
+   the deployment and verify import admissions are blocked at ingress.
    Stop all eight scheduled writer populations declared in vercel.json, including
    import retention and daily dues during the schema window. Apply existing
    WhatsApp delivery/planner controls and separately prove already-admitted

@@ -100,7 +100,10 @@ lifecycle. Workflow and Cron credentials remain server-only.
 
 ## Rollout and rollback
 
-1. Apply the additive schema migration while V2 starts remain disabled.
+The 30 November 2026 consolidation removes the original rollout switch.
+Admission now follows deployment promotion and branch authorization.
+
+1. Apply the additive schema migration before routing traffic to the new release.
 2. Archive all unfinished pre-v2 sessions and set their purge deadline 30 days
    later; preserve legacy terminal history read-only.
 3. Validate parsing, replay, authorization, failure, repair, cancellation, and
@@ -111,10 +114,10 @@ lifecycle. Workflow and Cron credentials remain server-only.
    `IMPORT_MAX_PLANNED_MUTATIONS` only from the largest workload with a further
    two-times passing headroom, and record separate analysis and completion SLOs
    from measured percentiles.
-6. Deploy with `IMPORT_V2_ENABLED=false`, then enable new sessions in a
-   separately observed deployment.
+6. Promote the reviewed application with the measured cap and monitor new
+   sessions and their run ledgers.
 
-Rollback first disables new starts. Active runs are explicitly cancelled or
+For rollback, hold new import admissions at ingress. Active runs are explicitly cancelled or
 allowed to drain based on impact; their PostgreSQL ledger is retained. The
 additive schema stays in place because Workflow runs are pinned to the
 deployment that started them. An application rollback does not undo completed

@@ -53,6 +53,7 @@ describe("ImportPlanService", () => {
         mocks.tx.importSession.findFirst.mockResolvedValue({
             id: "session_1",
             engineVersion: 2,
+            sourceConfiguration: { experience: "GUIDED_SETUP_V2" },
             goal: "FULL",
             mapping: { entityTypesDetected: ["STUDENT"], columnMappings: [] },
             summary: null,
@@ -85,6 +86,15 @@ describe("ImportPlanService", () => {
                 items: [],
             },
         });
+    });
+
+    it.each([{}, { experience: "GUIDED_CURRENT_MONTH_V1" }])("refuses a retired draft before renewing staging or returning a cached plan", async sourceConfiguration => {
+        mocks.tx.importSession.findFirst.mockResolvedValueOnce({ id: "session_1", engineVersion: 2, goal: "FULL", sourceConfiguration });
+        const { ImportPlanService } = await import("@/importing/services/import-plan.service");
+        await expect(ImportPlanService.compilePlan({ userId: "user_1", branchId: "branch_1", sessionId: "session_1",
+            targetRevision: 3, readinessPolicy: "READY_ROWS_ONLY" })).rejects.toMatchObject({ code: "IMPORT_EXPERIENCE_RETIRED" });
+        expect(mocks.tx.importPlan.findUnique).not.toHaveBeenCalled();
+        expect(mocks.tx.importSession.update).not.toHaveBeenCalled();
     });
 
     it("does not reuse a runnable plan after the current mutation cap is lowered", async () => {
@@ -149,6 +159,7 @@ describe("ImportPlanService", () => {
         mocks.tx.importSession.findFirst.mockResolvedValueOnce({
             id: "session_1",
             engineVersion: 2,
+            sourceConfiguration: { experience: "GUIDED_SETUP_V2" },
             goal: "STUDENTS_ALLOCATIONS",
             mapping: { entityTypesDetected: ["STUDENT", "ALLOCATION"], columnMappings: [] },
             summary: null,

@@ -15,15 +15,23 @@ export async function installCompletionImport(page,kind='guided') {
   const rows=[row('row-1','Mira Sharma'),row('row-2','Anaya Rao',[issue('CONFIRM_JOINING_DATE','student.joinedAt','Confirm the original joining date. It will not be guessed.')]),row('row-3','Kabir Verma',[issue('UNKNOWN_SHIFT','allocation.shiftName','Choose the uploaded timings.'),issue('UNKNOWN_SEAT','allocation.seatLabel','Choose an available seat.')],{allocation:{seatLabel:'Unknown',shiftName:'FD'}}),{...row('row-4','Source heading'),skipped:true,status:'SKIPPED'}];
   rows[1].normalizedData.student.joinedAt='';
   rows[2].rawData.Timing='FD';
-  const state={revision:1,rows,requests:[],experience:'GUIDED_SETUP_V2',failRead:false,failSave:false,failPlan:false,failCommit:false,loseCommitResponse:false,run:null};
+  const state={revision:1,rows,requests:[],failRead:false,failSave:false,failPlan:false,failCommit:false,loseCommitResponse:false,run:null};
   const sessionId='session-'+kind;
   const ready=()=>rows.filter(r=>!r.skipped&&r.status==='READY');
   function detail(url) {
+    if (kind === 'unmarked') return { id:sessionId,status:'ANALYZED',fileName:'Earlier register.csv',sourceConfiguration:{} };
+    if (kind === 'november') {
+      return {
+        id:sessionId,status:'PARTIAL',fileName:'Earlier register.csv',sourceType:'CSV',
+        sourceConfiguration:{experience:'GUIDED_CURRENT_MONTH_V1'},
+        retiredSummary:{totalRows:4,completedRows:1,partiallySavedRows:1,leftOutRows:1},
+      };
+    }
     const filter=url.searchParams.get('rowFilter')||'all';
     const selected=rows.filter(r=>filter==='ready'?r.status==='READY':filter==='attention'?r.issues.length&&!r.skipped:filter==='skipped'?r.skipped:true).filter(r=>!url.searchParams.get('cursor')||r.rowNumber>Number(url.searchParams.get('cursor')));
     const needs=rows.filter(r=>!r.skipped&&r.issues.length).length;
-    return {id:sessionId,status:state.run?'PARTIAL':'ANALYZED',engineVersion:2,goal:'FULL',sourceType:'PASTED_TABLE',sourceConfiguration:kind==='legacy'?{}:{experience:state.experience},draftRevision:state.revision,activeEvaluationRevision:state.revision,fileName:'September student register',updatedAt:stamp,
-      mapping:{entityTypesDetected:['STUDENT'],columnMappings:[['Name','student.name'],['Phone','student.phone'],['Joined','student.joinedAt'],['Timing','allocation.shiftName'],['Seat','allocation.seatLabel'],['Fee','student.monthlyFee']].map(([sourceColumn,targetField])=>({sourceColumn,targetField,confidence:100,source:'MANUAL',autoApplied:true,needsReview:false})),importOptions:{paymentPolicy:'CURRENT_CALENDAR_MONTH',paymentCycle:'USE_JOINED_AT_ANNIVERSARY'},guidance:{passes:1},analysis:{attention:[],sourceProfile:{rowCount:4,columnCount:6,emptyCellRate:0,columns:[],highSignalColumns:[],lowSignalColumns:[]}}},
+    return {id:sessionId,status:state.run?'PARTIAL':'ANALYZED',engineVersion:2,goal:'FULL',sourceType:'PASTED_TABLE',sourceConfiguration:{experience:'GUIDED_SETUP_V2'},draftRevision:state.revision,activeEvaluationRevision:state.revision,fileName:'September student register',updatedAt:stamp,
+      mapping:{entityTypesDetected:['STUDENT'],columnMappings:[['Name','student.name'],['Phone','student.phone'],['Joined','student.joinedAt'],['Timing','allocation.shiftName'],['Seat','allocation.seatLabel'],['Fee','student.monthlyFee']].map(([sourceColumn,targetField])=>({sourceColumn,targetField,confidence:100,source:'DETERMINISTIC',reason:'Matched the uploaded heading.',autoApplied:true,needsReview:false})),importOptions:{paymentPolicy:'CURRENT_CALENDAR_MONTH',paymentCycle:'USE_JOINED_AT_ANNIVERSARY'},guidance:{passes:1},analysis:{attention:[],sourceProfile:{rowCount:4,columnCount:6,emptyCellRate:0,columns:[],highSignalColumns:[],lowSignalColumns:[]}}},
       summary:{totalRows:rows.length,readyRows:ready().length,needsReviewRows:needs,blockedRows:needs,warningRows:0,duplicateRows:0,conflictRows:0,skippedRows:rows.filter(r=>r.skipped).length,readinessScore:50,detectedEntityCounts:{STUDENT:4},attention:[]},
       guidance:{businessDate,ready:ready().length,needsHelp:needs,partialStudents:0,createdStudents:state.run?1:0,createdAllocations:state.run?1:0,createdPayments:state.run?1:0,imported:state.run?1:0,groups:[],preparation:{canImprove:false,reusableRows:0,columnsToReview:0},setup:{counts:{matched:2,decision:1,conflict:0,deferred:0},timings:[{value:'Morning',count:2},{value:'FD',count:1}],seats:[{value:'A2',count:2},{value:'Unknown',count:1}]}},
       rows:selected,rowPage:{filter,issueCode:null,limit:25,cursor:null,nextCursor:null,hasMore:false,totalRows:rows.length,filteredRows:selected.length,returnedRows:selected.length},branchContext,existingBranchContext:branchContext,questions:[],commits:[],latestRun:state.run};
@@ -47,14 +55,14 @@ export async function installCompletionImport(page,kind='guided') {
     if(suffix==='/rows/preview') return route.fulfill({json:{rowId:input.rowId,rowNumber:rows.find(r=>r.id===input.rowId)?.rowNumber||1,status:'READY',normalizedData:input.normalizedData,issues:[],warnings:[],paymentPreview:{enabled:true,amount:1400,amountSource:'UPLOADED',status:'DUE',message:'Existing recorded facts',blockers:[]},suggestedFixes:[]}});
     if(suffix==='/rows') {
       if(state.failSave)return route.fulfill({status:503,json:{error:'Synthetic draft save failure'}});
-      if(input.expectedRevision!==state.revision)return route.fulfill({status:409,json:{error:'Revision changed'}});
+      if(input.expectedRevision!==state.revision)return route.fulfill({status:409,json:{code:'IMPORT_REVISION_CONFLICT',error:'Revision changed'}});
       for(const edit of input.edits||[]) {const target=rows.find(r=>r.id===edit.rowId);if(target){target.normalizedData=edit.normalizedData;target.issues=[];target.status='READY';target.paymentOutcome={...target.paymentOutcome,state:'CREATE_NOW'};}}
       for(const target of rows){if(input.skipRowIds?.includes(target.id)){target.skipped=true;target.status='SKIPPED';}if(input.unskipRowIds?.includes(target.id)){target.skipped=false;target.status=target.issues.length?'BLOCKED':'READY';}}
       state.revision++;return route.fulfill({json:detail(url)});
     }
     if(suffix==='/setup') {
       if(state.failSave)return route.fulfill({status:503,json:{error:'Synthetic draft save failure'}});
-      if(input.expectedRevision!==state.revision)return route.fulfill({status:409,json:{error:'Revision changed'}});
+      if(input.expectedRevision!==state.revision)return route.fulfill({status:409,json:{code:'IMPORT_REVISION_CONFLICT',error:'Revision changed'}});
       const target=rows.find(r=>r.id===input.rowId);
       if(target){const shift=shifts.find(s=>s.id===input.targetId),seat=branchContext.seats.find(s=>s.id===input.seatId);
         target.normalizedData.allocation=input.action==='DEFER_ROW'?{deferred:true}:{shiftName:shift?.name,seatLabel:seat?.label};
@@ -65,7 +73,7 @@ export async function installCompletionImport(page,kind='guided') {
     if(suffix==='/mapping') {state.revision++;return route.fulfill({json:{draftRevision:state.revision}});}
     if(suffix==='/plans') {
       if(state.failPlan)return route.fulfill({status:503,json:{error:'Synthetic review request failed'}});
-      if(input.targetRevision!==state.revision)return route.fulfill({status:409,json:{error:'Synthetic draft revision changed'}});
+      if(input.targetRevision!==state.revision)return route.fulfill({status:409,json:{code:'IMPORT_REVISION_CONFLICT',error:'Synthetic draft revision changed'}});
       return route.fulfill({json:plan(input)});
     }
     if(suffix==='/commit') {

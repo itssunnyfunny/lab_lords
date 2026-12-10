@@ -1,5 +1,6 @@
 
-import { useTranslation } from "@/components/settings/LocalizedText";import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "@/components/settings/LocalizedText";
+import { useEffect, useMemo, useState } from "react";
 import { Brain, Save } from "lucide-react";
 import { AppButton, AppPanel, AppSelect } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
@@ -8,15 +9,12 @@ import { IMPORT_TARGET_FIELDS, type ImportColumnMapping } from "@/importing/cont
 import { aiAssistanceState } from "@/importing/utils/import-wizard-view-model";
 import { pageInsetSurfaceClass, pageMutedTextClass, pageTableBodyDividerClass, pageTableHeadClass, pageTableRowClass } from "@/components/ui/pageSurface";
 import { AccessibleTableScroll, StepNotice } from "./shared";
-import type { ImportRecipe } from "@/lib/api/importSessions";
-import type { ImportDetail, ImportGoal } from "./types";
+import type { ImportDetail } from "./types";
 
 type ColumnsStepProps = {
     detail: ImportDetail;
-    goal: ImportGoal;
     saving: boolean;
     mutationsDisabled: boolean;
-    suggestedRecipe?: ImportRecipe | null;
     onDirtyChange: (dirty: boolean) => void;
     onSave: (columnMappings: ImportColumnMapping[]) => Promise<void>;
 };
@@ -45,32 +43,21 @@ const targetFieldLabels: Record<ImportColumnMapping["targetField"], string> = {
     ignore: "Do not import this column",
 };
 
-function fieldAllowedForGoal(field: ImportColumnMapping["targetField"], goal: ImportGoal) {
-    if (field === "ignore" || field.startsWith("student.")) return true;
-    if (goal === "STUDENTS") return false;
-    if (field.startsWith("payment.")) return goal === "FULL";
-    return true;
-}
+const fieldGroups = [
+    ["Student", ["student."]],
+    ["Seats and shifts", ["seat.", "shift.", "multiShift.", "allocation."]],
+    ["Payments", ["payment."]],
+] as const;
 
-function targetOptions(goal: ImportGoal) {
-    const groups = [
-        ["Student", "student.", true],
-        ["Seats and shifts", "seat.|shift.|multiShift.|allocation.", goal !== "STUDENTS"],
-        ["Payments", "payment.", goal === "FULL"],
-    ] as const;
-    return [
-        ...groups.filter(([, , visible]) => visible).map(([label, prefixes]) => ({
-            label,
-            options: IMPORT_TARGET_FIELDS
-                .filter(field => field !== "ignore" && prefixes.split("|").some(prefix => field.startsWith(prefix)))
-                .map(field => ({
-                    value: field,
-                    label: targetFieldLabels[field],
-                })),
-        })),
-        { label: "Other", options: [{ value: "ignore", label: targetFieldLabels.ignore }] },
-    ];
-}
+const targetOptions = [
+    ...fieldGroups.map(([label, prefixes]) => ({
+        label,
+        options: IMPORT_TARGET_FIELDS
+            .filter(field => prefixes.some(prefix => field.startsWith(prefix)))
+            .map(field => ({ value: field, label: targetFieldLabels[field] })),
+    })),
+    { label: "Other", options: [{ value: "ignore", label: targetFieldLabels.ignore }] },
+];
 
 function spreadsheetColumnName(index: number) {
     if (!Number.isInteger(index) || index < 0) return null;
@@ -84,7 +71,7 @@ function spreadsheetColumnName(index: number) {
     return label;
 }
 
-export function ColumnsStep({ detail, goal, saving, mutationsDisabled, suggestedRecipe, onDirtyChange, onSave }: ColumnsStepProps) {
+export function ColumnsStep({ detail, saving, mutationsDisabled, onDirtyChange, onSave }: ColumnsStepProps) {
     const t = useTranslation();
     const mapping = useMemo(() => detail.mapping?.columnMappings ?? [], [detail.mapping?.columnMappings]);
     const [draft, setDraft] = useState<ImportColumnMapping[]>(mapping);
@@ -122,44 +109,36 @@ export function ColumnsStep({ detail, goal, saving, mutationsDisabled, suggested
     const mappedCount = draft.filter(item => item.targetField !== "ignore").length;
     const intentionalBehavior = [
         "Student status is not imported; every new student starts active.",
-        goal !== "STUDENTS" ? "Allocation start dates are not imported; allocations start when this plan is applied." : null,
-        goal === "FULL" ? detail.sourceConfiguration?.experience === "GUIDED_CURRENT_MONTH_V1"
-            ? t("Past months are excluded. Future dues use normal generation.")
-            : "Payment periods are not mapped; payment history is generated only by the four joined-date policies in Payments." : null,
-    ].filter((message): message is string => Boolean(message)).join(" ");
+        "Allocation start dates are not imported; allocations start when this plan is applied.",
+        t("Past months are excluded. Future dues use normal generation."),
+    ].join(" ");
     const updateTargetField = (index: number, targetField: ImportColumnMapping["targetField"]) => {
         setDraft(current => current.map((item, itemIndex) => itemIndex === index
             ? {
                 ...item,
                 targetField,
                 source: "MANUAL",
+                confidence: 100,
+                reason: "Selected during column review.",
                 needsReview: false,
-                autoApplied: targetField !== "ignore",
+                autoApplied: false,
             }
             : item));
     };
-    const applySuggestedRecipe = () => {
-        if (!suggestedRecipe) return;
-        setDraft(current => current.map((item, index) => {
-            const recipeMapping = suggestedRecipe.columnMappings[index];
-            if (!recipeMapping || !fieldAllowedForGoal(recipeMapping.targetField, goal)) return item;
-            return {
-                ...item,
-                targetField: recipeMapping.targetField,
-                confidence: 100,
-                reason: `Suggested by saved recipe ${suggestedRecipe.name}.`,
-                source: "MANUAL",
-                autoApplied: recipeMapping.targetField !== "ignore",
-                needsReview: false,
-            };
-        }));
+    const confidenceLabel = (item: ImportColumnMapping) => item.source === "MANUAL"
+        ? <Badge variant="default">{t("Reviewed manually")}</Badge>
+        : <Badge variant={item.confidence >= 85 ? "success" : item.confidence >= 60 ? "warning" : "default"}>{Math.round(item.confidence)}%</Badge>;
+    const reasonLabel = (item: ImportColumnMapping) => {
+        if (item.reason === "Selected during column review." || (!item.reason && item.source === "MANUAL")) {
+            return t("Selected during column review.");
+        }
+        return item.reason || "—";
     };
-
     return (
         <div className="space-y-5">
             <AppPanel density="compact"
                 title={t("Column meanings")}
-                description={t("Confirm how each source column maps into the ERP. AI is only a suggestion layer.")}
+                description={t("Check the suggested fields. For each column, choose what to import or leave it out.")}
                 action={
                     <div className="flex flex-wrap gap-2">{changed && <AppButton density="compact" variant="quiet" disabled={saving || mutationsDisabled} onClick={() => setDraft(mapping)}>{t("Reset column changes")}</AppButton>}<AppButton density="compact"
                         variant="primary"
@@ -175,21 +154,6 @@ export function ColumnsStep({ detail, goal, saving, mutationsDisabled, suggested
                 <div className="space-y-4">
                     <StepNotice tone={aiState.tone} title={aiState.title} message={aiState.message} />
                     <StepNotice tone="cyan" title={t("Intentional import behavior")} message={intentionalBehavior} />
-
-                    {suggestedRecipe && (
-                        <div className={cn("flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between", pageInsetSurfaceClass)}>
-                            <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Badge variant="purple">{t("Saved recipe")}</Badge>
-                                    <p className="text-sm font-semibold text-[color:var(--text-primary)]">{suggestedRecipe.name}</p>
-                                </div>
-                                <p className={cn("mt-1 text-xs leading-5", pageMutedTextClass)}>
-                                    {t("The headers match a recipe used before. Apply its field meanings, then review every column before confirming.")}</p>
-                            </div>
-                            <AppButton density="compact" variant="secondary" onClick={applySuggestedRecipe} disabled={mutationsDisabled || saving}>
-                                {t("Use recipe, then review")}</AppButton>
-                        </div>
-                    )}
 
                     <div className="grid gap-3 sm:grid-cols-3">
                         <div className={cn("p-3", pageInsetSurfaceClass)}>
@@ -240,10 +204,10 @@ export function ColumnsStep({ detail, goal, saving, mutationsDisabled, suggested
                                         id={selectId}
                                         aria-label={t("ERP field for {column}", { column: displayLabel })}
                                         value={item.targetField}
-                                        disabled={mutationsDisabled}
+                                        disabled={mutationsDisabled || saving}
                                         aria-describedby={mutationsDisabled ? "import-session-mutation-blocker" : undefined}
                                         onValueChange={value => updateTargetField(index, value as ImportColumnMapping["targetField"])}
-                                        options={targetOptions(goal)}
+                                        options={targetOptions}
                                         containerClassName="mt-2 w-full"
                                     />
 
@@ -251,9 +215,7 @@ export function ColumnsStep({ detail, goal, saving, mutationsDisabled, suggested
                                         <div className="flex items-center justify-between gap-3">
                                             <dt className={pageMutedTextClass}>{t("Confidence")}</dt>
                                             <dd>
-                                                <Badge variant={item.confidence >= 85 ? "success" : item.confidence >= 60 ? "warning" : "default"}>
-                                                    {Math.round(item.confidence)}%
-                                                </Badge>
+                                                {confidenceLabel(item)}
                                             </dd>
                                         </div>
                                         <div>
@@ -265,7 +227,7 @@ export function ColumnsStep({ detail, goal, saving, mutationsDisabled, suggested
                                         <div>
                                             <dt className={pageMutedTextClass}>{t("Mapping reason")}</dt>
                                             <dd className="mt-1 break-words leading-5 text-[color:var(--text-primary)]">
-                                                {item.reason || "Manual mapping."}
+                                                {reasonLabel(item)}
                                             </dd>
                                         </div>
                                     </dl>
@@ -303,22 +265,20 @@ export function ColumnsStep({ detail, goal, saving, mutationsDisabled, suggested
                                                 <AppSelect
                                                     aria-label={t("ERP field for {column}", { column: displayLabel })}
                                                     value={item.targetField}
-                                                    disabled={mutationsDisabled}
+                                                    disabled={mutationsDisabled || saving}
                                                     aria-describedby={mutationsDisabled ? "import-session-mutation-blocker" : undefined}
                                                     onValueChange={value => updateTargetField(index, value as ImportColumnMapping["targetField"])}
-                                                    options={targetOptions(goal)}
+                                                    options={targetOptions}
                                                 />
                                             </td>
                                             <td className="p-3">
-                                                <Badge variant={item.confidence >= 85 ? "success" : item.confidence >= 60 ? "warning" : "default"}>
-                                                    {Math.round(item.confidence)}%
-                                                </Badge>
+                                                {confidenceLabel(item)}
                                             </td>
                                             <td className={cn("max-w-[220px] p-3 text-xs", pageMutedTextClass)}>
                                                 {profile?.sampleValues?.slice(0, 3).join(", ") || "-"}
                                             </td>
                                             <td className={cn("max-w-[260px] p-3 text-xs leading-5", pageMutedTextClass)}>
-                                                {item.reason || "Manual mapping."}
+                                                {reasonLabel(item)}
                                             </td>
                                         </tr>
                                     );

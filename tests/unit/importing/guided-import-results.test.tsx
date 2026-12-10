@@ -1,9 +1,34 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { GuidedImportResults } from "@/app/branch/[branchId]/onboarding/import/[sessionId]/_components/GuidedImportResults";
+import { RetiredImportNotice } from "@/app/branch/[branchId]/onboarding/import/[sessionId]/_components/RetiredImportNotice";
 import type { ImportDetail, Run } from "@/app/branch/[branchId]/onboarding/import/[sessionId]/_components/types";
 
 const noAction = () => {};
+const retiredSummary = { totalRows: 10, completedRows: 5, partiallySavedRows: 2, leftOutRows: 1 };
+
+describe("read-only import history", () => {
+    it("shows partially saved rows separately from the rows eligible for a new upload", () => {
+        const html = renderToStaticMarkup(<RetiredImportNotice branchId="branch" canImport error={null} onRefresh={noAction}
+            detail={{ status: "PARTIAL", retiredSummary }} />);
+        expect(html).toMatch(/Rows fully imported<\/dt><dd[^>]*>5/);
+        expect(html).toMatch(/Rows partly saved<\/dt><dd[^>]*>2/);
+        expect(html).toMatch(/Rows left out<\/dt><dd[^>]*>1/);
+        expect(html).toMatch(/Rows without saved work<\/dt><dd[^>]*>2/);
+        expect(html).toContain("upload only the outstanding rows");
+        expect(html).toContain("View saved students");
+        expect(html).toContain("Start a new import");
+    });
+
+    it("offers a progress read while an admitted save is pending", () => {
+        const html = renderToStaticMarkup(<RetiredImportNotice branchId="branch" canImport error={null} onRefresh={noAction}
+            detail={{ status: "COMMITTING", retiredSummary, latestRun: { kind: "COMMIT", status: "QUEUED" } as Run }} />);
+        expect(html).toContain("Wait for its result");
+        expect(html).toContain("Refresh progress");
+        expect(html).not.toContain("Start a new import");
+    });
+});
+
 const detail = { summary: { readyRows: 0, warningRows: 0, skippedRows: 0 }, guidance: { needsHelp: 1, createdStudents: 1, imported: 0 } } as ImportDetail;
 function render(status: string) {
     return renderToStaticMarkup(<GuidedImportResults branchId="branch" detail={detail} run={{ status, totalItems: 3, completedItems: 3, failedItems: 0 } as Run}

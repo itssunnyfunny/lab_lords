@@ -1,5 +1,6 @@
 import { ImportSessionService } from "./import-session.service";
-import { isGuidedImport, importBusinessDate } from "../utils/current-month-import";
+import { importBusinessDate } from "../utils/current-month-import";
+import { assertCurrentImportExperience } from "../utils/import-experience";
 import { guidedPaymentChoice, type GuidedPaymentResolution } from "../utils/guided-payment-choice";
 import { ImportRevisionConflictError, ImportValidationError } from "../utils/import-errors";
 import type { ImportNormalizedRow } from "../contracts/import-session.contract";
@@ -8,7 +9,7 @@ import { MAX_IMPORT_ROWS } from "../constants/import-limits";
 export class ImportPaymentChoiceService {
     private static async context(userId: string, branchId: string, sessionId: string) {
         const detail = await ImportSessionService.getSessionDetail(userId, branchId, sessionId);
-        if (!isGuidedImport(detail.sourceConfiguration)) throw new Error("Import session not found");
+        assertCurrentImportExperience(detail.sourceConfiguration);
         const asOf = new Date();
         return { detail, review: { draftRevision: detail.draftRevision, businessDate: importBusinessDate(asOf),
             rows: detail.rows.filter(row => !row.skipped).map(row => guidedPaymentChoice(row, detail.mapping.columnMappings, asOf)) } };

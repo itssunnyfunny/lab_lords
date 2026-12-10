@@ -3,6 +3,7 @@ import { ImportPlanService } from "@/importing/services/import-plan.service";
 import { ImportRunExecutor } from "@/importing/services/import-run-executor.service";
 import { ImportRunService } from "@/importing/services/import-run.service";
 import { ImportRunRunner } from "@/importing/services/import-runner.service";
+import { guidedImportOptions } from "@/importing/utils/current-month-import";
 import { createTestWorld, createSaasSubscription } from "@/tests/factories";
 import { disconnectDatabase, resetDatabase, testPrisma } from "@/tests/setup/db";
 import { freezeTime, restoreTime } from "@/tests/setup/time";
@@ -69,7 +70,9 @@ describe("Import V2 commit flow integration", () => {
                 phone: "9876501001",
                 joinedAt: "2026-06-05T00:00:00.000Z",
                 monthlyFee: 1200,
+                joinedAtSource: "UPLOADED" as const,
             },
+            allocation: { deferred: true },
             payment: {
                 amount: 1200,
                 status: "PAID" as const,
@@ -89,7 +92,7 @@ describe("Import V2 commit flow integration", () => {
                 status: "READY_TO_COMMIT",
                 draftRevision: 1,
                 activeEvaluationRevision: 1,
-                sourceConfiguration: { sourceType: "PASTED_TABLE" },
+                sourceConfiguration: { sourceType: "PASTED_TABLE", experience: "GUIDED_SETUP_V2" },
                 fileMeta: { columns: ["Student Name", "Phone", "Joined Date", "Monthly Fee", "Payment Status"], rowCount: 1 },
                 mapping: {
                     entityTypesDetected: ["STUDENT", "PAYMENT"],
@@ -102,19 +105,15 @@ describe("Import V2 commit flow integration", () => {
                     ],
                     questions: [],
                     warnings: [],
-                    importOptions: {
-                        paymentCycle: "USE_JOINED_AT_ANNIVERSARY",
-                        paymentAction: "IMPORT_PAID_UNPAID",
-                        paymentHistoryMode: "START_CURRENT_JOINED_CYCLE",
+                    importOptions: guidedImportOptions({
                         paymentMapping: {
                             confirmed: true,
                             paidValues: ["paid"],
                             unpaidValues: ["due"],
                             waivedValues: [],
                             unclearValues: [],
-                            defaultMethod: "CASH",
                         },
-                    },
+                    }),
                 },
                 summary: {
                     totalRows: 1,

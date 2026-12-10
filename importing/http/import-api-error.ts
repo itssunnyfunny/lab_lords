@@ -1,9 +1,6 @@
-import { ImportParserError, ImportPaymentLegendConflictError, ImportPaymentReviewRequiredError, ImportValidationError } from "@/importing/utils/import-errors";
+import { ImportExperienceRetiredError, ImportParserError, ImportPaymentLegendConflictError, ImportPaymentReviewRequiredError, ImportValidationError } from "@/importing/utils/import-errors";
 import { ImportRequestError } from "@/importing/http/import-request";
-import {
-  ImportMutationLimitConfigurationError,
-  ImportV2DisabledError,
-} from "@/lib/importFeature";
+import { ImportMutationLimitConfigurationError } from "@/lib/importFeature";
 
 export type ImportApiErrorPayload = {
   status: number;
@@ -28,7 +25,7 @@ export function toImportApiError(
       body: { error: error.message, code: error.code },
     };
   }
-  if (error instanceof ImportPaymentLegendConflictError || error instanceof ImportPaymentReviewRequiredError) {
+  if (error instanceof ImportExperienceRetiredError || error instanceof ImportPaymentLegendConflictError || error instanceof ImportPaymentReviewRequiredError) {
     return { status: 409, body: { error: error.message, code: error.code } };
   }
   if (error instanceof ImportParserError || error instanceof ImportValidationError) {
@@ -36,9 +33,6 @@ export function toImportApiError(
       status: error.message.includes("4 MiB") ? 413 : 400,
       body: { error: error.message, code: "INVALID_IMPORT_SOURCE" },
     };
-  }
-  if (error instanceof ImportV2DisabledError) {
-    return { status: 503, body: { error: error.message, code: error.code } };
   }
   if (error instanceof ImportMutationLimitConfigurationError) {
     return {

@@ -1,5 +1,6 @@
 import { ImportSessionService } from "./import-session.service";
-import { assignmentState, isSetupImport, setupKey, type SetupResolution } from "../utils/guided-setup";
+import { assignmentState, setupKey, type SetupResolution } from "../utils/guided-setup";
+import { assertCurrentImportExperience } from "../utils/import-experience";
 import type { ImportNormalizedRow } from "../contracts/import-session.contract";
 import { ImportValidationError, ImportRevisionConflictError } from "../utils/import-errors";
 import { guidedSavedFields } from "../utils/guided-import-presentation";
@@ -7,7 +8,7 @@ import { guidedSavedFields } from "../utils/guided-import-presentation";
 export class ImportSetupService {
     static async resolve(userId: string, branchId: string, sessionId: string, input: SetupResolution) {
         const detail = await ImportSessionService.getSessionDetail(userId, branchId, sessionId);
-        if (!isSetupImport(detail.sourceConfiguration)) throw new Error("Import session not found");
+        assertCurrentImportExperience(detail.sourceConfiguration);
         if (detail.draftRevision !== input.expectedRevision) throw new ImportRevisionConflictError();
         if (!["TIMING", "SEAT", "DEFER_UNRESOLVED", "DEFER_GROUP", "ASSIGN_ROW", "DEFER_ROW"].includes(input.action)
             || (input.source !== undefined && (typeof input.source !== "string" || input.source.length > 200))

@@ -28,6 +28,7 @@ import { isImportRunDispatchRequired } from "../utils/import-run-dispatch";
 import { syncImportSessionRunLifecycle } from "./import-run-lifecycle.service";
 import { assertImportPlanConfigurationCurrent } from "./import-plan-configuration.service";
 import { assertCurrentMonthPlanDate } from "../utils/current-month-import";
+import { assertCurrentImportExperience } from "../utils/import-experience";
 
 const ACTIVE_RUN_STATUSES: ImportRunStatus[] = [
     "QUEUED",
@@ -141,7 +142,7 @@ export class ImportRunService {
             const run = await tx.importRun.findFirst({
                 where: { id: importRunId, branchId },
                 include: {
-                    session: { select: { id: true, branchId: true, archivedAt: true } },
+                    session: { select: { id: true, branchId: true, archivedAt: true, sourceConfiguration: true } },
                     plan: { select: { id: true, importSessionId: true, snapshot: true } },
                 },
             });
@@ -153,6 +154,7 @@ export class ImportRunService {
             ) {
                 throw new Error("Import run not found");
             }
+            if (run.kind === "ANALYSIS") assertCurrentImportExperience(run.session.sourceConfiguration);
             if (run.kind === "COMMIT") {
                 if (!run.plan || run.plan.importSessionId !== run.session.id) {
                     throw new Error("Import run not found");
@@ -212,6 +214,7 @@ export class ImportRunService {
             });
             if (!session || session.archivedAt) throw new Error("Import session not found");
             await AccessPolicy.authorizeCapability(userId, branchId, "importStudents", tx);
+            assertCurrentImportExperience(session.sourceConfiguration);
             const run = await tx.importRun.findFirst({
                 where: {
                     importSessionId: session.id,
@@ -273,6 +276,7 @@ export class ImportRunService {
                         id: true,
                         branchId: true,
                         engineVersion: true,
+                        sourceConfiguration: true,
                         goal: true,
                         draftRevision: true,
                         activeEvaluationRevision: true,
@@ -288,6 +292,7 @@ export class ImportRunService {
                 if (session.draftRevision !== input.targetRevision) {
                     throw new ImportRevisionConflictError();
                 }
+                if (input.kind === "ANALYSIS") assertCurrentImportExperience(session.sourceConfiguration);
 
                 const duplicateKey = await tx.importRun.findUnique({ where: { idempotencyKey } });
                 if (duplicateKey) {
@@ -306,6 +311,8 @@ export class ImportRunService {
                 });
                 if (duplicateRequest) return duplicateRequest;
 
+                // A previously admitted commit replays its frozen work. A new run requires a current draft.
+                if (input.kind === "COMMIT") assertCurrentImportExperience(session.sourceConfiguration);
                 let plan: Awaited<ReturnType<typeof tx.importPlan.findFirst>> = null;
                 let snapshot: ImportPlanSnapshot | null = null;
                 if (input.kind === "COMMIT") {

@@ -7,13 +7,14 @@ import type {
     ImportOptions,
     ImportPipelineStep,
     ImportSourceProfile,
+    RetiredImportSummary,
 } from "@/importing/contracts/import-session.contract";
 import type { ImportRowDraftPreview } from "@/importing/contracts/import-preview.contract";
-import type { ImportPlanResponse, ImportRecipe, ImportRun } from "@/lib/api/importSessions";
+import type { ImportGoal, ImportSourceType } from "@/app/generated/prisma/enums";
+import type { ImportPlanResponse, ImportRun } from "@/lib/api/importSessions";
 import type { ImportRowDraft } from "@/importing/utils/manual-row-draft";
 
 export type RowFilter = "attention" | "ready" | "all" | "skipped";
-export type ImportGoal = "STUDENTS" | "STUDENTS_ALLOCATIONS" | "FULL";
 
 export type ImportRow = {
     paymentOutcome?: import("@/importing/utils/current-month-import").CurrentMonthOutcome;
@@ -47,7 +48,7 @@ export type ImportDetail = {
     id: string;
     status: string;
     goal?: ImportGoal | null;
-    sourceType?: ImportRecipe["sourceType"];
+    sourceType?: ImportSourceType;
     sourceConfiguration?: {
         pdfConfirmed?: boolean;
         sheetName?: string;
@@ -132,14 +133,10 @@ export type ImportDetail = {
     latestRun?: ImportRun | null;
 };
 
-export type PaymentDraft = {
-    paid: string;
-    unpaid: string;
-    waived: string;
-    defaultMethod: string;
-};
-
 export type RowDraft = ImportRowDraft;
+export type RetiredImportDetail = Pick<ImportDetail, "sourceConfiguration" | "fileName" | "status" | "latestRun"> & {
+    retiredSummary: RetiredImportSummary | null;
+};
 export type RowPreview = ImportRowDraftPreview;
 export type Plan = ImportPlanResponse;
 export type Run = ImportRun;

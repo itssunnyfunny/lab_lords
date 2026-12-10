@@ -83,38 +83,34 @@ test("seat correction preserves the source record and monthly fee",async({page},
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
-for (const experience of ["GUIDED_CURRENT_MONTH_V1", "GUIDED_SETUP_V2"]) {
-    test(`guided version ${experience} can reach and confirm final review`, async ({ page }) => {
-        const state = await installCompletionImport(page);
-        state.experience = experience;
-        await page.goto("/branch/pilot/onboarding/import/session-guided?mode=after&lang=en");
-        const headerReview = page.getByRole("button", { name: /^Review and save/ });
-        const stepSelector = page.getByRole("combobox", { name: "Import step", exact: true });
-        if (experience === "GUIDED_SETUP_V2" && page.viewportSize()!.width < 768) {
-            await expect(headerReview).toBeHidden();
-            await stepSelector.click();
-            await page.getByRole("option", { name: "Review and import", exact: true }).click();
-        } else {
-            if (experience === "GUIDED_CURRENT_MONTH_V1") await expect(stepSelector).toHaveCount(0);
-            await expect(headerReview).toBeVisible();
-            await expect(headerReview).toBeEnabled();
-            await headerReview.click();
-        }
-        await expect(page.getByRole("heading", { name: "Check what will be saved", exact: true })).toBeVisible();
-        expect(state.requests.filter((request: { path: string }) => request.path === "/plans")).toMatchObject([
-            { body: { targetRevision: 1, readinessPolicy: "READY_ROWS_ONLY" } },
-        ]);
-        await page.getByRole("button", { name: "Confirm and save", exact: true }).click();
-        const confirmation = page.getByRole("alertdialog", { name: "Save the reviewed students?", exact: true });
-        await expect(confirmation).toBeVisible();
-        expect(state.requests.filter((request: { path: string }) => request.path === "/commit")).toHaveLength(0);
-        await confirmation.getByRole("button", { name: "Confirm import", exact: true }).click();
-        await expect(page.getByRole("heading", { name: "Your import results", exact: true })).toBeVisible();
-        expect(state.requests.filter((request: { path: string }) => request.path === "/commit")).toMatchObject([
-            { body: { planId: "plan-completion-1" } },
-        ]);
-    });
-}
+test("current import can reach and confirm final review", async ({ page }) => {
+    const state = await installCompletionImport(page);
+    await page.goto("/branch/pilot/onboarding/import/session-guided?mode=after&lang=en");
+    const headerReview = page.getByRole("button", { name: /^Review and save/ });
+    const stepSelector = page.getByRole("combobox", { name: "Import step", exact: true });
+    if (page.viewportSize()!.width < 768) {
+        await expect(headerReview).toBeHidden();
+        await stepSelector.click();
+        await page.getByRole("option", { name: "Review and import", exact: true }).click();
+    } else {
+        await expect(headerReview).toBeVisible();
+        await expect(headerReview).toBeEnabled();
+        await headerReview.click();
+    }
+    await expect(page.getByRole("heading", { name: "Check what will be saved", exact: true })).toBeVisible();
+    expect(state.requests.filter((request: { path: string }) => request.path === "/plans")).toMatchObject([
+        { body: { targetRevision: 1, readinessPolicy: "READY_ROWS_ONLY" } },
+    ]);
+    await page.getByRole("button", { name: "Confirm and save", exact: true }).click();
+    const confirmation = page.getByRole("alertdialog", { name: "Save the reviewed students?", exact: true });
+    await expect(confirmation).toBeVisible();
+    expect(state.requests.filter((request: { path: string }) => request.path === "/commit")).toHaveLength(0);
+    await confirmation.getByRole("button", { name: "Confirm import", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Your import results", exact: true })).toBeVisible();
+    expect(state.requests.filter((request: { path: string }) => request.path === "/commit")).toMatchObject([
+        { body: { planId: "plan-completion-1" } },
+    ]);
+});
 
 for (const saved of [false, true]) {
     test(`inline editor ${saved ? "saved" : "unchanged"} exposes a failed final review and permits retry`, async ({ page }, info) => {
