@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ run: vi.fn() }));
@@ -15,7 +17,6 @@ describe("GET /api/cron/whatsapp/plan", () => {
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
     if (originalSecret === undefined) delete process.env.CRON_SECRET;
     else process.env.CRON_SECRET = originalSecret;
   });
@@ -65,20 +66,15 @@ describe("GET /api/cron/whatsapp/plan", () => {
     expect(mocks.run).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ["preview", "*/15 * * * *"],
-    ["production", "*/5 * * * *"],
-  ])("registers each authenticated GET job once at its %s cadence", async (environment, senderCadence) => {
-    vi.stubEnv("VERCEL_ENV", environment);
-    vi.resetModules();
-    const { config: configuration } = await import("../../../vercel.mjs");
-    expect(configuration).not.toHaveProperty("crons");
+  it("registers each authenticated GET job once at its operating cadence", () => {
+    const configuration = JSON.parse(readFileSync("vercel.json", "utf8"));
+    expect(configuration.crons).toBeUndefined();
     const routes = [
       ["/api/cron/payments/daily", "0 0 * * *"],
       ["/api/cron/billing/hourly", "0 * * * *"],
       ["/api/cron/imports/daily", "30 0 * * *"],
       ["/api/cron/whatsapp/plan", "*/15 * * * *"],
-      ["/api/cron/whatsapp/send", senderCadence],
+      ["/api/cron/whatsapp/send", "*/5 * * * *"],
       ["/api/cron/whatsapp/reports", "*/15 * * * *"],
       ["/api/cron/whatsapp/health", "*/30 * * * *"],
       ["/api/cron/whatsapp/maintenance", "0 2 * * *"],

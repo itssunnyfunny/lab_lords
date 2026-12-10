@@ -34,7 +34,7 @@ Evidence: [entitlement service](../../services/entitlement.service.ts), [legacy 
 
 - The catalogue migration intentionally rejects any legacy billing/webhook ledger rows. A populated ledger needs the separately reviewed, history-preserving transition described in the [cutover runbook](../billing/three-plan-cutover.md). Never delete evidence to pass the guard. Old internal `PRO` meant the previous public Standard; the migration prevents silently reclassifying it as new WhatsApp Pro.
 - Live v2 Razorpay mappings, merchant capabilities, actual Checkout settlement, publicly reachable verified webhooks and subsequent renewal/cutover need authorized deployment evidence. This audit used synthetic payment providers; historical Razorpay Test evidence is not a new Live check.
-- [Eight cron schedules](../../vercel.mjs) remain configured. The runbook records a hosting hold and an owner-managed hosting upgrade plan. Current account tier, deployed registration and execution were not inspected, so the old hold must not be assumed resolved or still active solely from its date.
+- [Eight cron schedules](../../vercel.json) remain configured. The runbook records a hosting hold and an owner-managed hosting upgrade plan. Current account tier, deployed registration and execution were not inspected, so the old hold must not be assumed resolved or still active solely from its date.
 - WhatsApp Pro entitlement requires setup, feature flags/canaries, sender readiness, approved Utility templates, recipient consent, budgets and operation-specific permissions. Real onboarding and delivery availability were not established here.
 
 These are release gates and policy conditions, not proof that a deployed payment or WhatsApp service is currently broken.

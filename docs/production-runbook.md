@@ -422,7 +422,7 @@ documentation.
 | Local Development | Dedicated local/development database and Clerk development instance | Test Mode only when billing is exercised | `TEST` only; synthetic/injected fake provider unless an explicitly approved isolated Test-app exercise is being performed | No automatic Vercel schedule; invoke protected routes manually | Synthetic or approved development data only |
 | Automated Test | Dedicated disposable PostgreSQL test database; Clerk is mocked where needed | Test/fake configuration supplied by the test harness | Injected fake client and mocked Facebook SDK only; never contact Meta | None | Disposable fixtures only |
 | Preview | Database and Clerk development instance isolated from Production | Test Mode with a Preview-only webhook secret | `TEST` only, dedicated Test app/config/WABA/phone and Preview-only secret/callback if separately configured | Static schedules start inactive per Preview branch. Check the branch's stored enablement before a manual invocation. | Demo or approved sanitized data only |
-| Production | Production database and Clerk production instance | Live Mode with Production-only credentials and webhook secret | `LIVE` only, Production-only configuration, and all WhatsApp flags held until the separately approved rollout | `vercel.mjs` declares schedules for the active Production deployment; verify that they are deployed and enabled | Customer data under the approved access and retention policy |
+| Production | Production database and Clerk production instance | Live Mode with Production-only credentials and webhook secret | `LIVE` only, Production-only configuration, and all WhatsApp flags held until the separately approved rollout | `vercel.json` declares schedules for the active Production deployment; verify that they are deployed and enabled | Customer data under the approved access and retention policy |
 
 Preview and Production must have different database fingerprints, Clerk
 instances, Razorpay modes and credentials, webhook secrets, and cron secrets.
@@ -2046,7 +2046,7 @@ whole-file transaction, and cleanup is not rollback.
 
 ## Vercel Schedules
 
-[`vercel.mjs`](../vercel.mjs) defines eight named HTTP path schedules using `GET` and UTC.
+[`vercel.json`](../vercel.json) defines eight named HTTP path schedules using `GET` and UTC.
 
 | Path | Schedule | UTC interpretation | Repository behavior |
 | --- | --- | --- | --- |
@@ -2054,14 +2054,14 @@ whole-file transaction, and cleanup is not rollback.
 | `/api/cron/billing/hourly` | `0 * * * *` | At minute 0 of every UTC hour | Processes billing deadlines, retries, cancellations/replacements, expired leases, and reconciliation |
 | `/api/cron/imports/daily` | `30 0 * * *` | Daily at 00:30 UTC | Drains at most 20 batches of 100 expired staging sessions, terminalizing stale active ledger work before scrubbing retained run-item payloads/errors |
 | `/api/cron/whatsapp/plan` | `*/15 * * * *` | Every 15 minutes | When enabled, claims at most 25 eligible branch leases and creates bounded deterministic automatic outbox/budget reservations only; when planner/integration is held, returns before collection-table or provider work |
-| `/api/cron/whatsapp/send` | Production `*/5 * * * *`, Preview `*/15 * * * *` | Every 5 minutes in Production, every 15 in Preview when enabled | When message writes are enabled, leases a bounded fair outbox batch, performs full send-time revalidation, and is the only automatic Meta message caller; when held, returns before table/provider work |
+| `/api/cron/whatsapp/send` | `*/5 * * * *` | Every 5 minutes | When message writes are enabled, leases a bounded fair outbox batch, performs full send-time revalidation, and is the only automatic Meta message caller; when held, returns before table/provider work |
 | `/api/cron/whatsapp/reports` | `*/15 * * * *` | Every 15 minutes | When independently enabled, creates bounded snapshot-first branch/organization report reservations with tenant/source/canary checks; never calls Meta |
 | `/api/cron/whatsapp/health` | `*/30 * * * *` | Every 30 minutes | When independently enabled/canaried, reconciles a bounded sender batch using provider reads only and records safety/incident/job evidence |
 | `/api/cron/whatsapp/maintenance` | `0 2 * * *` | Daily at 02:00 UTC | Performs bounded local challenge/subscription/lease/notice/stuck-work/job/snapshot maintenance; never calls Meta or deletes submitted/consent/audit history |
 
 Production promotion registers these schedules. Confirm one enabled schedule
 per route in the project's Schedules view. The five-minute sender requires Pro
-or Enterprise. Preview declares a 15-minute sender interval to meet the Hobby jitter limit. Preview schedules start inactive and retain the branch enablement setting on redeployment.
+or Enterprise. Hobby can run a schedule at most every 15 minutes.
 [Vercel migration guide](https://vercel.com/docs/schedules/migrate-from-cron-jobs),
 [frequency and jitter limits](https://vercel.com/docs/schedules/limits).
 
@@ -2757,7 +2757,7 @@ Remaining risks and owners:
 - [WhatsApp reports and operational hardening decision](./decisions/0004-whatsapp-daily-reports-and-operational-hardening.md) — Accepted architecture; not rollout approval
 - [CI workflow](../.github/workflows/ci.yml)
 - [Production migration workflow](../.github/workflows/production-migrate.yml)
-- [Vercel cron configuration](../vercel.mjs)
+- [Vercel cron configuration](../vercel.json)
 
 ### Billing and WhatsApp tenant constraints (20260905173000)
 
@@ -2964,7 +2964,7 @@ pass. A fresh target is not approved merely because empty bootstrap succeeds.
    controls, stop interactive onboarding, operational/billing/AI/import writes
    and old maintenance admissions. Hold RAZORPAY_BILLING_WRITES_ENABLED in
    the deployment and verify import admissions are blocked at ingress.
-   Stop all eight scheduled writer populations declared in vercel.mjs, including
+   Stop all eight scheduled writer populations declared in vercel.json, including
    import retention and daily dues during the schema window. Apply existing
    WhatsApp delivery/planner controls and separately prove already-admitted
    deliveries have settled. An environment edit affects only newly started

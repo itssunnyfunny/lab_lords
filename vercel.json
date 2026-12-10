@@ -1,4 +1,5 @@
-export const config = {
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "schedules": {
     "payments-daily": {
       "path": "/api/cron/payments/daily",
@@ -22,7 +23,7 @@ export const config = {
     },
     "whatsapp-send": {
       "path": "/api/cron/whatsapp/send",
-      "schedule": process.env.VERCEL_ENV === "preview" ? "*/15 * * * *" : "*/5 * * * *",
+      "schedule": "*/5 * * * *",
       "requestMethod": "GET"
     },
     "whatsapp-reports": {
@@ -41,4 +42,4 @@ export const config = {
       "requestMethod": "GET"
     }
   }
-};
+}
