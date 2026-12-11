@@ -264,6 +264,7 @@ export const management = {
     "Seat assignment actions are disabled.": ["सीट देने की कार्रवाई बंद है।", "Seat assignment actions disabled hain."],
     "Filter students by shift": ["शिफ्ट के हिसाब से छात्र देखें", "Shift ke hisaab se students dekhein"],
     "All Shifts": ["सभी शिफ्ट", "Sabhi shifts"],
+    "Student directory unavailable": ["छात्रों की सूची उपलब्ध नहीं है", "Students ki list available nahi hai"],
     "No students in this view yet.": ["इस सूची में अभी कोई छात्र नहीं है।", "Is view mein abhi koi student nahi hai."],
     "No students match this search or shift filter.": ["इस खोज या शिफ्ट फ़िल्टर से कोई छात्र नहीं मिला।", "Is search ya shift filter se koi student nahi mila."],
     "Joined": ["जुड़ने की तारीख", "Joined"], "Monthly fee": ["महीने की फीस", "Monthly fee"], "Not set": ["तय नहीं है", "Set nahi hai"],

@@ -199,7 +199,7 @@ test("empty, no-results, failed, restricted, and read-only fixture states stay d
     await expect(page.getByText("No students match this search or shift filter.").filter({ visible: true }).first()).toBeVisible();
 
     await openPilot(page, "/branch/pilot/students", { state: "error" });
-    await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Student directory unavailable" })).toBeVisible();
 
     await openPilot(page, "/branch/pilot/students", { role: "restricted" });
     await expect(page.getByText(/Fee details are hidden/)).toBeVisible();
