@@ -8,7 +8,7 @@ import { formControlClass, formErrorBannerClass, formLabelClass } from "@/compon
 import { pageMutedTextClass } from "@/components/ui/pageSurface";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
-import type { BranchReport } from "@/lib/branchReports";
+import { reportQuerySchema, type BranchReport } from "@/lib/branchReports";
 import type { BranchAccess } from "@/types";
 import { cn } from "@/lib/utils";
 import { financialCalendarDate } from "@/lib/feeReceiptDates";
@@ -28,8 +28,12 @@ export function ReportsContent({ branchId, access }: { branchId: string; access:
     useEffect(() => () => controller.current?.abort(), []);
 
     const params = new URLSearchParams({ kind, from, through, status, search });
+    let dateError = "";
+    if (!from || !through) dateError = t("Choose a start and end date.");
+    else if (through < from) dateError = t("The end date must be on or after the start date.");
+    else if (!reportQuerySchema.safeParse({ from, through }).success) dateError = t("Choose a date range of 93 days or less.");
     // Language changes refresh document headers while preserving all active filters.
-    const resource = useDashboardResource<BranchReport>(`/api/branches/${branchId}/reports?${params}&format=json`);
+    const resource = useDashboardResource<BranchReport>(dateError ? null : `/api/branches/${branchId}/reports?${params}&format=json`);
     useEffect(() => { void resource.reload(); }, [documentLanguage]); // eslint-disable-line react-hooks/exhaustive-deps
     // Fee report numeric cells are whole-rupee amounts; translated headers are display-only.
     const amountColumns = new Set(kind === "fees" ? resource.data?.columns.flatMap((_, index) => resource.data?.rows.some(row => typeof row[index] === "number") ? [index] : []) : []);
@@ -42,7 +46,7 @@ export function ReportsContent({ branchId, access }: { branchId: string; access:
     const statuses = kind === "fees" ? ["DUE", "PAID", "WAIVED"] : kind === "students" ? ["ACTIVE", "INACTIVE"] : ["PRESENT", "ABSENT"];
 
     async function download() {
-        if (busy) return;
+        if (busy || dateError) return;
         setBusy(true);
         setError(null);
         const request = new AbortController();
@@ -69,7 +73,7 @@ export function ReportsContent({ branchId, access }: { branchId: string; access:
     return <RecordListPage title={t("Exports & Reports")}
         description={t.owned("Choose a report, check the preview, then download.")}
         actions={access.permissions.analytics ? <Link className={appActionClassName("secondary")} href={`/branch/${branchId}/analytics`}>{t("Analytics")}</Link> : undefined}
-        notices={error && <div role="alert" className={cn("flex flex-wrap items-center gap-3 p-3 text-sm", formErrorBannerClass)}>
+        notices={!dateError && error && <div role="alert" className={cn("flex flex-wrap items-center gap-3 p-3 text-sm", formErrorBannerClass)}>
             <span>{t.error(error)}</span><AppButton variant="secondary" density="compact" onClick={() => void download()}>{t("Retry")}</AppButton>
         </div>}>
         <RecordListSurface label={t("Report preview")} busy={resource.loading}
@@ -77,10 +81,10 @@ export function ReportsContent({ branchId, access }: { branchId: string; access:
                 <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 xl:grid-cols-5">
                     <AppSelect label={t("Report")} value={kind} onValueChange={value => { setKind(value); setStatus("ALL"); }} options={kinds} />
                     <label className={cn("block space-y-1", formLabelClass)}>{t("From date")}
-                        <input className={`${formControlClass} min-h-11 w-full px-3`} type="date" value={from} onChange={event => setFrom(event.target.value)} />
+                        <input className={`${formControlClass} min-h-11 w-full px-3`} type="date" required aria-invalid={Boolean(dateError) || undefined} aria-describedby={dateError ? "report-date-error" : undefined} value={from} onChange={event => setFrom(event.target.value)} />
                     </label>
                     <label className={cn("block space-y-1", formLabelClass)}>{t("Through date")}
-                        <input className={`${formControlClass} min-h-11 w-full px-3`} type="date" value={through} onChange={event => setThrough(event.target.value)} />
+                        <input className={`${formControlClass} min-h-11 w-full px-3`} type="date" required aria-invalid={Boolean(dateError) || undefined} aria-describedby={dateError ? "report-date-error" : undefined} value={through} onChange={event => setThrough(event.target.value)} />
                     </label>
                     <AppSelect label={t("Status")} value={status} onValueChange={setStatus}
                         options={[{ value: "ALL", label: t("All") }, ...statuses.map(value => ({ value, label: t.owned(value) }))]} />
@@ -88,13 +92,14 @@ export function ReportsContent({ branchId, access }: { branchId: string; access:
                         <input type="search" className={`${formControlClass} min-h-11 w-full px-3`} maxLength={100} value={search} onChange={event => setSearch(event.target.value)} />
                     </label>
                 </div>
+                {dateError && <p role="alert" id="report-date-error" className="text-sm text-[color:var(--ui-tone-danger-text)]">{dateError}</p>}
                 <p className="text-xs text-[color:var(--text-secondary)]">{t("Choose a date range of 93 days or less.")} {t.owned(kind === "fees" ? "Fee dates · amounts in ₹" : kind === "students" ? "Joining dates" : "Recorded attendance dates")}</p>
             </div>}
             footer={!resource.loading && !resource.error && resource.data ? <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="text-sm">{t("{count} matching rows", { count: resource.data.count })} · {t("Preview: first {count} rows", {count:Math.min(50,resource.data.count)})}</span>
                 <AppButton variant="primary" density="compact" onClick={() => void download()} isLoading={busy}>{t("Download CSV")}</AppButton>
             </div> : undefined}>
-            {resource.loading ? <RecordListState kind="loading" title="Loading…" />
+            {dateError ? null : resource.loading ? <RecordListState kind="loading" title="Loading…" />
                 : resource.error ? <RecordListState kind="error" title="Something went wrong" description={t.error(resource.error)} onRetry={() => void resource.reload()} />
                 : !resource.data?.count ? <RecordListState kind="empty" title="No records match these filters." />
                 : <div role="region" aria-label={t("Report preview")} tabIndex={0}
