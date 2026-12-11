@@ -230,7 +230,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const feeStudents=[...new Map(feeRows.map(p=>[p.studentId,{id:p.studentId,name:p.student?.name??data?.students.find(s=>s.id===p.studentId)?.name??t("Student")}])).values()].filter(s=>s.name.toLowerCase().includes(query.toLowerCase()));
     const modalStudent=modal?.kind==="student"?data?.students.find(s=>s.id===modal.id):undefined;
     const paymentStudent=modal?.kind==="payment"?data?.students.find(s=>s.id===modal.id):undefined;
-    return <div className="bp-prototype" data-basic-workspace><RouteTitleUpdater />
+    return <div className="bp-prototype" data-basic-workspace><RouteTitleUpdater basic />
         <a href="#bp-main" className="bp-skip">{t.owned("Skip to content")}</a>
         <div className="bp-app">
         {!compactLayout && <div className="ui-basic-navigation">{sidebar}</div>}

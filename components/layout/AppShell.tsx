@@ -1,7 +1,7 @@
 "use client";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEventHandler, ReactNode, useEffect, useRef, useState } from "react";
 import { AmbientBackground } from "@/components/ui/AmbientBackground";
 import { usePathname } from "next/navigation";
 import { BranchTopSearch } from "@/components/layout/BranchTopSearch";
@@ -37,13 +37,14 @@ interface User {
 
 interface AppShellProps {
     children: ReactNode;
+    onContentInput?: FormEventHandler<HTMLElement>;
     sidebar?: ReactNode;
     user?: User;
     designPilot?: boolean;
     simpleWorkspace?: boolean;
 }
 
-export function AppShell({ children, sidebar, designPilot = false, simpleWorkspace = false }: AppShellProps) {
+export function AppShell({ children, onContentInput, sidebar, designPilot = false, simpleWorkspace = false }: AppShellProps) {
     const t = useTranslation();
     const pathname = usePathname();
     const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -72,7 +73,7 @@ export function AppShell({ children, sidebar, designPilot = false, simpleWorkspa
             data-app-design-pilot={designPilot ? "workspace" : undefined}
         >
             {designPilot && <PublicDisplayFontPreloads />}
-            <RouteTitleUpdater />
+            <RouteTitleUpdater basic={simpleWorkspace} />
             <a
                 href="#main-content"
                 className="fixed left-4 top-3 z-[120] -translate-y-20 rounded-[var(--ui-radius-control)] border border-[color:var(--ui-button-primary-border)] bg-[color:var(--ui-button-primary-bg)] px-4 py-2 text-sm font-bold text-[color:var(--ui-button-primary-text)] shadow-lg transition-transform focus:translate-y-0"
@@ -131,7 +132,7 @@ export function AppShell({ children, sidebar, designPilot = false, simpleWorkspa
                 </header>
 
                 {/* Page Content */}
-                <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 overflow-y-auto p-4 [padding-bottom:max(1rem,env(safe-area-inset-bottom))] sm:p-6 sm:[padding-bottom:max(1.5rem,env(safe-area-inset-bottom))] lg:p-8 lg:[padding-bottom:max(2rem,env(safe-area-inset-bottom))]">
+                <main id="main-content" tabIndex={-1} onInput={onContentInput} className="flex-1 min-w-0 overflow-y-auto p-4 [padding-bottom:max(1rem,env(safe-area-inset-bottom))] sm:p-6 sm:[padding-bottom:max(1.5rem,env(safe-area-inset-bottom))] lg:p-8 lg:[padding-bottom:max(2rem,env(safe-area-inset-bottom))]">
                     {billing?.experience && <ReadOnlyBanner experience={billing.experience} />}
                     {billing?.experience && <BillingBanner experience={billing.experience} />}
                     {!inAccount && <ContextualBackLink />}

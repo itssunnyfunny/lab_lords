@@ -121,14 +121,17 @@ function WorkspaceContent({children,designPilot}:{children:ReactNode;designPilot
     } else {
         const area = pathname.split("/")[3] ?? "";
         const coreRoute = ["", "students", "payments", "fees", "seats", "shifts", "allocations", "settings"].includes(area);
-        surface = <div inert={transitioning || !!workspace.error} onInputCapture={event => {
-            const form = (event.target as HTMLElement).closest("form,[role=dialog]");
-            if (form) {
-                fullDraft.current = form;
-                setFullDraftPath(pathname);
-            }
-        }}>
-            <AppShell simpleWorkspace={simple} sidebar={simple ? <BasicSidebar access={workspace.access} area={area} /> : <BranchSidebar />} designPilot={designPilot}>
+        surface = <div inert={transitioning || !!workspace.error}>
+            <AppShell simpleWorkspace={simple} sidebar={simple ? <BasicSidebar access={workspace.access} area={area} /> : <BranchSidebar />} designPilot={designPilot}
+                onContentInput={event => {
+                    // Feature dialogs bubble through main even when portalled to body.
+                    // Observe the edit after it reaches its field; header search is outside main.
+                    const form = event.target instanceof HTMLElement && event.target.closest("form,[role=dialog]");
+                    if (form) {
+                        fullDraft.current = form;
+                        setFullDraftPath(pathname);
+                    }
+                }}>
                 <BranchActivationGate>{!simple || coreRoute ? children : null}</BranchActivationGate>
             </AppShell>
         </div>;

@@ -25,6 +25,8 @@ test("grouped navigation opens the active route and preserves direct destination
     await expect(nav.getByRole("button", { name: "Students", exact: true })).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByRole("link", { name: "Back to branch dashboard", exact: true })).toHaveCount(0);
     await expect(nav.locator(".ui-navigation-footer").getByRole("link", { name: "Account", exact: true })).toBeInViewport();
+    await expect(nav.getByRole("link", { name: "Language", exact: true })).toHaveAttribute("href", "/account/preferences?returnTo=%2Fbranch%2Fpilot%2Fstudents#language");
+    await expect(page).toHaveTitle("Students | Lab Lords");
 });
 
 test("daily mobile navigation opens More and filters denied destinations", async ({ page }, info) => {
@@ -33,9 +35,11 @@ test("daily mobile navigation opens More and filters denied destinations", async
     const daily = page.getByRole("navigation", { name: "Daily navigation", exact: true });
     await expect(daily).toBeInViewport({ ratio: 1 });
     await expect(daily.getByRole("link", { name: "Students", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(daily.getByRole("link", { name: "Payments", exact: true })).toHaveAttribute("href", "/branch/pilot/payments");
     await daily.getByRole("button", { name: "More navigation", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Branch navigation", exact: true });
     await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole("link", { name: "Language", exact: true })).toBeVisible();
     await drawer.getByRole("button", { name: "Fees", exact: true }).click();
     await drawer.getByRole("link", { name: "Payments", exact: true }).click();
     await expect(page.locator("h1")).toHaveText("Payment history");
