@@ -1,18 +1,12 @@
+import { createReviewTasks } from "../visual-consistency/operations-sample-data.mjs";
 import type { Page } from "@playwright/test";
 import type { DashboardTask, DashboardNotification } from "@/lib/dashboardContracts";
 
 /** Deterministic task/activity history only in the isolated component harness. */
 export async function installTasksFixture(page: Page) {
-    let rows: DashboardTask[] = [
-        { id: "synthetic-open-1", title: "Review evening shift roster", status: "OPEN", dueAt: "2026-09-23T13:00:00.000Z", assigneeId: "synthetic-owner", assigneeName: "Aditi Sharma", createdAt: "2026-09-20T08:00:00.000Z", updatedAt: "2026-09-22T09:00:00.000Z" },
-        { id: "synthetic-open-2", title: "Follow up on a very long accessibility and seating request that should wrap without truncating any words", status: "OPEN", dueAt: null, assigneeId: null, assigneeName: null, createdAt: "2026-09-21T08:00:00.000Z", updatedAt: "2026-09-22T10:00:00.000Z" },
-        { id: "synthetic-done-1", title: "Check entry desk supplies", status: "DONE", dueAt: "2026-09-24T05:30:00.000Z", assigneeId: "synthetic-manager", assigneeName: "Rohan Patel", createdAt: "2026-09-18T08:00:00.000Z", updatedAt: "2026-09-22T11:00:00.000Z" },
-    ];
-    const sourceItems: DashboardNotification[] = [
-        { key: "overdue-synthetic", kind: "OVERDUE", count: 2, href: "/branch/pilot/overdue", read: false, snoozedUntil: null, dismissed: false },
-        { key: "task-synthetic", kind: "TASK", count: 1, href: "/branch/pilot/tasks", read: false, snoozedUntil: null, dismissed: false },
-        { key: "attendance-synthetic", kind: "ATTENDANCE", count: 1, href: "/branch/pilot/attendance", read: false, snoozedUntil: null, dismissed: false },
-    ];
+    const initial = createReviewTasks();
+    let rows = initial.rows as DashboardTask[];
+    const sourceItems = initial.sourceItems as DashboardNotification[];
     const commands: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
     let failSave = false; let failRead = false; let failSource = false;
     await page.route("**/api/branches/pilot/dashboard/tasks**", async route => {

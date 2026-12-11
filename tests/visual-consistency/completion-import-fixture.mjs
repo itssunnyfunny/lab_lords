@@ -11,7 +11,7 @@ function row(id,name,problems=[],options={}) {
   const normalizedData={student:{name,phone:'9876543210',joinedAt:'2026-08-12',monthlyFee:1400,feeSource:'MANUAL'},allocation:{seatLabel:'A2',shiftName:'Morning'},...options};
   return {id,rowNumber:Number(id.slice(-1)),rawData:{Name:name,Phone:'9876543210',Joined:'12/08/2026',Timing:'Morning',Seat:'A2',Fee:'1400'},mappedData:null,normalizedData,status:problems.length?'BLOCKED':'READY',issues:problems,warnings:[],confidence:98,skipped:false,createdEntityIds:null,paymentOutcome:{state:problems.some(p=>p.field==='student.joinedAt')?'NEEDS_REVIEW':'CREATE_NOW',businessDate,dueDate:'2026-09-12',billingStartAt:'2026-08-12',amount:1400,status:'DUE',issues:[]}};
 }
-export async function installCompletionImport(page,kind='guided') {
+export function createCompletionImport(kind='guided') {
   const rows=[row('row-1','Mira Sharma'),row('row-2','Anaya Rao',[issue('CONFIRM_JOINING_DATE','student.joinedAt','Confirm the original joining date. It will not be guessed.')]),row('row-3','Kabir Verma',[issue('UNKNOWN_SHIFT','allocation.shiftName','Choose the uploaded timings.'),issue('UNKNOWN_SEAT','allocation.seatLabel','Choose an available seat.')],{allocation:{seatLabel:'Unknown',shiftName:'FD'}}),{...row('row-4','Source heading'),skipped:true,status:'SKIPPED'}];
   rows[1].normalizedData.student.joinedAt='';
   rows[2].rawData.Timing='FD';
@@ -42,47 +42,56 @@ export async function installCompletionImport(page,kind='guided') {
     return {id:'plan-completion-'+state.revision,revision:state.revision,readinessPolicy:input.readinessPolicy||'READY_ROWS_ONLY',planVersion:'completion-fixture',canRun:true,totalRows:rows.length,readyRows:included.length,blockedRows:rows.filter(r=>r.issues.length&&!r.skipped).length,warningRows:0,skippedRows:1,alreadyImportedRows:0,checks:[],summary:{totalRows:rows.length,readyRows:included.length,blockedRows:2,warningRows:0,skippedRows:1,mutations,requiredPermissions:['students','seat_allocation','mark_paid']},mutationSummary:mutations,
       currentMonthReview:{businessDate,heldFinancialRows:1,seatingDeferredRows:0,setup:{seats:[],shifts:[],multiShifts:[]},rows:included.map(r=>({rowId:r.id,rowNumber:r.rowNumber,studentName:r.normalizedData.student.name,...r.paymentOutcome,allocation:r.normalizedData.allocation,monthlyFee:r.normalizedData.student.monthlyFee,componentShiftNames:[]}))}};
   }
-  await page.route(new RegExp('/api/branches/pilot/import-sessions/'+sessionId+'(?:[/?].*)?$'),async route=>{
-    const request=route.request(),url=new URL(request.url()),suffix=url.pathname.split(sessionId)[1];
-    const input=request.method()==='GET'?{}:request.postDataJSON()||{};
-    if(request.method()!=='GET')state.requests.push({path:suffix,method:request.method(),body:input,key:request.headers()['idempotency-key']});
-    if(!suffix) return route.fulfill(state.failRead?{status:503,json:{error:'Synthetic import read failure'}}:{json:detail(url)});
-    if(suffix==='/payments') return route.fulfill({json:{draftRevision:state.revision,businessDate,rows:[]}});
+  function respond(url, method, input = {}, idempotencyKey) {
+    const suffix = url.pathname.split(sessionId)[1];
+    if (method !== 'GET') state.requests.push({path:suffix, method, body:input, key:idempotencyKey});
+    if(!suffix) return (state.failRead?{status:503,json:{error:'Synthetic import read failure'}}:{json:detail(url)});
+    if(suffix==='/payments') return ({json:{draftRevision:state.revision,businessDate,rows:[]}});
     if(suffix==='/availability') {
       const shift=shifts.find(s=>s.id===input.shiftIds?.[0])||shifts[0];
-      return route.fulfill({json:{shifts:shifts.map(s=>({...s,shiftId:s.id,type:'PRIMARY',isReserved:false,totalSeats:8,used:1,available:7,stagedUsed:0,stagedAvailable:7,occupancyPercent:13,isFull:false,studentAlreadyAllocated:false})),seatMap:{shiftId:shift.id,shiftName:shift.name,isReserved:false,totalSeats:8,occupiedCount:1,availableCount:7,seats:branchContext.seats.map((s,i)=>({seatId:s.id,label:s.label,occupied:i===0,occupiedBy:i===0?'Existing student':null,source:i===0?'existing':'available'}))},conflicts:[]}});
+      return ({json:{shifts:shifts.map(s=>({...s,shiftId:s.id,type:'PRIMARY',isReserved:false,totalSeats:8,used:1,available:7,stagedUsed:0,stagedAvailable:7,occupancyPercent:13,isFull:false,studentAlreadyAllocated:false})),seatMap:{shiftId:shift.id,shiftName:shift.name,isReserved:false,totalSeats:8,occupiedCount:1,availableCount:7,seats:branchContext.seats.map((s,i)=>({seatId:s.id,label:s.label,occupied:i===0,occupiedBy:i===0?'Existing student':null,source:i===0?'existing':'available'}))},conflicts:[]}});
     }
-    if(suffix==='/rows/preview') return route.fulfill({json:{rowId:input.rowId,rowNumber:rows.find(r=>r.id===input.rowId)?.rowNumber||1,status:'READY',normalizedData:input.normalizedData,issues:[],warnings:[],paymentPreview:{enabled:true,amount:1400,amountSource:'UPLOADED',status:'DUE',message:'Existing recorded facts',blockers:[]},suggestedFixes:[]}});
+    if(suffix==='/rows/preview') return ({json:{rowId:input.rowId,rowNumber:rows.find(r=>r.id===input.rowId)?.rowNumber||1,status:'READY',normalizedData:input.normalizedData,issues:[],warnings:[],paymentPreview:{enabled:true,amount:1400,amountSource:'UPLOADED',status:'DUE',message:'Existing recorded facts',blockers:[]},suggestedFixes:[]}});
     if(suffix==='/rows') {
-      if(state.failSave)return route.fulfill({status:503,json:{error:'Synthetic draft save failure'}});
-      if(input.expectedRevision!==state.revision)return route.fulfill({status:409,json:{code:'IMPORT_REVISION_CONFLICT',error:'Revision changed'}});
+      if(state.failSave)return ({status:503,json:{error:'Synthetic draft save failure'}});
+      if(input.expectedRevision!==state.revision)return ({status:409,json:{code:'IMPORT_REVISION_CONFLICT',error:'Revision changed'}});
       for(const edit of input.edits||[]) {const target=rows.find(r=>r.id===edit.rowId);if(target){target.normalizedData=edit.normalizedData;target.issues=[];target.status='READY';target.paymentOutcome={...target.paymentOutcome,state:'CREATE_NOW'};}}
       for(const target of rows){if(input.skipRowIds?.includes(target.id)){target.skipped=true;target.status='SKIPPED';}if(input.unskipRowIds?.includes(target.id)){target.skipped=false;target.status=target.issues.length?'BLOCKED':'READY';}}
-      state.revision++;return route.fulfill({json:detail(url)});
+      state.revision++;return ({json:detail(url)});
     }
     if(suffix==='/setup') {
-      if(state.failSave)return route.fulfill({status:503,json:{error:'Synthetic draft save failure'}});
-      if(input.expectedRevision!==state.revision)return route.fulfill({status:409,json:{code:'IMPORT_REVISION_CONFLICT',error:'Revision changed'}});
+      if(state.failSave)return ({status:503,json:{error:'Synthetic draft save failure'}});
+      if(input.expectedRevision!==state.revision)return ({status:409,json:{code:'IMPORT_REVISION_CONFLICT',error:'Revision changed'}});
       const target=rows.find(r=>r.id===input.rowId);
       if(target){const shift=shifts.find(s=>s.id===input.targetId),seat=branchContext.seats.find(s=>s.id===input.seatId);
         target.normalizedData.allocation=input.action==='DEFER_ROW'?{deferred:true}:{shiftName:shift?.name,seatLabel:seat?.label};
         target.issues=target.issues.filter(p=>!p.field.startsWith('allocation.'));target.status=target.issues.length?'BLOCKED':'READY';
       }
-      state.revision++;return route.fulfill({json:detail(url)});
+      state.revision++;return ({json:detail(url)});
     }
-    if(suffix==='/mapping') {state.revision++;return route.fulfill({json:{draftRevision:state.revision}});}
+    if(suffix==='/mapping') {state.revision++;return ({json:{draftRevision:state.revision}});}
     if(suffix==='/plans') {
-      if(state.failPlan)return route.fulfill({status:503,json:{error:'Synthetic review request failed'}});
-      if(input.targetRevision!==state.revision)return route.fulfill({status:409,json:{code:'IMPORT_REVISION_CONFLICT',error:'Synthetic draft revision changed'}});
-      return route.fulfill({json:plan(input)});
+      if(state.failPlan)return ({status:503,json:{error:'Synthetic review request failed'}});
+      if(input.targetRevision!==state.revision)return ({status:409,json:{code:'IMPORT_REVISION_CONFLICT',error:'Synthetic draft revision changed'}});
+      return ({json:plan(input)});
     }
     if(suffix==='/commit') {
-      if(state.failCommit)return route.fulfill({status:503,json:{error:'Synthetic import start failure'}});
+      if(state.failCommit)return ({status:503,json:{error:'Synthetic import start failure'}});
       state.run={id:'run-completion',importSessionId:sessionId,importPlanId:input.planId,kind:'COMMIT',status:'COMPLETED_WITH_ISSUES',totalItems:3,completedItems:3,succeededItems:3,failedItems:0,skippedItems:0,cancelledItems:0,startedAt:stamp,finishedAt:stamp,createdAt:stamp,items:[]};
       rows[0].status='IMPORTED';rows[0].createdEntityIds={studentId:'saved-mira',allocationIds:['saved-allocation'],paymentIds:['saved-fee']};
-      return route.fulfill(state.loseCommitResponse?{status:503,json:{error:'Synthetic lost response'}}:{json:{runId:state.run.id,status:state.run.status}});
+      return (state.loseCommitResponse?{status:503,json:{error:'Synthetic lost response'}}:{json:{runId:state.run.id,status:state.run.status}});
     }
-    return route.fulfill({status:405,json:{error:'Fixture operation not configured: '+suffix}});
+    return ({status:405,json:{error:'Fixture operation not configured: '+suffix}});
+  }
+  return { sessionId, detail, state, respond };
+}
+
+export async function installCompletionImport(page, kind='guided') {
+  const { sessionId, state, respond } = createCompletionImport(kind);
+  await page.route(new RegExp('/api/branches/pilot/import-sessions/'+sessionId+'(?:[/?].*)?$'), route => {
+    const request = route.request();
+    const input = request.method() === 'GET' ? {} : request.postDataJSON() || {};
+    return route.fulfill(respond(new URL(request.url()), request.method(), input, request.headers()['idempotency-key']));
   });
   await page.route('**/api/branches/pilot/import-runs/run-completion',route=>route.fulfill({json:state.run}));
   return state;

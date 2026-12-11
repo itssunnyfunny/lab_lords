@@ -1,75 +1,11 @@
+import { createReviewSettings } from "../visual-consistency/operations-sample-data.mjs";
 import { publicBillingPlans } from "../../lib/billingPlans";
 import type { Page, Route } from "@playwright/test";
 
 /** Synthetic responses for the real Settings pages. The Vite harness blocks all unhandled APIs. */
 export async function installSettingsRouteFixture(page: Page) {
     const commands: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
-    const now = "2026-09-22T09:30:00.000Z";
-    const account = {
-        id: "pilot-owner", name: "Ananya Sharma", email: "owner@example.invalid", phone: "+91 98765 43210",
-        timezone: "Asia/Kolkata", locale: "en-IN", dateFormat: "dd MMM yyyy",
-        interfaceLanguage: "en", documentLanguage: "en", themePreference: "system",
-        densityPreference: "comfortable", defaultMessageLanguage: "en",
-        defaultLandingPage: "org", createdAt: "2025-09-01T00:00:00.000Z",
-        organizations: [{ id: "org-pilot", name: "Shanti Learning Spaces", businessType: "Library", branches: [{ id: "pilot" }] }],
-        staff: [],
-    };
-    const branch = {
-        id: "pilot", name: "Shanti Study Library", city: "Lucknow", address: "Hazratganj, Lucknow",
-        contactPhone: "+91 98765 43210", openingTime: "06:00", closingTime: "22:00",
-        defaultFee: 1400, defaultAdmissionFee: 200, defaultMessageLanguage: "en", reminderTone: "polite",
-        aiEnabled: true, createdAt: "2025-09-01T00:00:00.000Z", lastDataChange: now,
-        organization: { id: "org-pilot", name: "Shanti Learning Spaces" },
-        _count: { seats: 16, students: 3, shifts: 2, payments: 2, staff: 1 },
-        shifts: [{ id: "shift-morning", name: "Morning", startTime: "06:00", endTime: "12:00", price: 1400, isReserved: false }],
-        staff: [{ id: "staff-owner", role: "OWNER", user: { id: "pilot-owner", name: "Ananya Sharma", email: "owner@example.invalid" } }],
-    };
-    const org = {
-        id: "org-pilot", name: "Shanti Learning Spaces", businessType: "Library", legalName: "Shanti Learning Spaces",
-        contactEmail: "owner@example.invalid", contactPhone: "+91 98765 43210", address: "Hazratganj, Lucknow",
-        timezone: "Asia/Kolkata", currency: "INR", weekStartsOn: 1, paymentGraceDays: 5,
-        ownerId: "pilot-owner", owner: { id: "pilot-owner", name: "Ananya Sharma", email: "owner@example.invalid" },
-        subscription: null, createdAt: "2025-09-01T00:00:00.000Z",
-        branches: [{ id: "pilot", name: "Shanti Study Library", city: "Lucknow", billingStatus: "ACTIVE", createdAt: "2025-09-01T00:00:00.000Z" }],
-        _count: { branches: 1 },
-    };
-    const experience = {
-        organizationId: "org-pilot", accessMode: "FULL", effectivePlan: "STANDARD", selectedPostTrialPlan: "STANDARD",
-        independentBilling: true, billingAccessSource: "PAID", monthlyCommitmentSubunits: 29_900,
-        planChangeEffectiveAt: "2027-01-22T00:00:00Z", planChangeUndoCutoffAt: "2027-01-20T00:00:00Z",
-        providerStatus: "ACTIVE", customerState: "STANDARD_ACTIVE", customerMessage: "Standard workspace is active.",
-        trialEndsAt: null, trialDaysRemaining: null, paidThrough: "2026-10-22T00:00:00.000Z",
-        confirmedQuantity: 1, projectedQuantity: 1, currentUnitAmount: 299, currentMonthlyTotal: 299,
-        projectedUnitAmount: 299, projectedMonthlyTotal: 299, authorizationStatus: "AUTHORIZED",
-        planFeeDueToday: 0, nextChargeAt: "2026-10-22T00:00:00.000Z", paymentAction: "NONE",
-        entitlements: ["STAFF_MANAGEMENT", "ADVANCED_ANALYTICS"], latestOperation: null, activeOperation: null,
-        scheduledChanges: [], branch: { id: branch.id, name: branch.name, billingStatus: "ACTIVE" }, viewer: { isOwner: true, canManageBilling: true }, hasActiveOperation: false,
-    };
-    const current = {
-        id: "subscription-pilot", organizationId: "org-pilot", position: "CURRENT", replacesSubscriptionId: null,
-        plan: "STANDARD", planName: "Standard", shortName: "Standard", amount: 299, amountSubunits: 29900,
-        currency: "INR", period: "monthly", interval: 1, totalCount: 120, quantity: 1, unitAmount: 299,
-        monthlyTotal: 299, status: "ACTIVE", razorpaySubscriptionId: "synthetic-subscription",
-        currentStart: "2026-09-22T00:00:00.000Z", currentEnd: "2026-10-22T00:00:00.000Z",
-        chargeAt: "2026-10-22T00:00:00.000Z", endedAt: null, providerStartAt: null,
-        authorizationExpiresAt: null, providerPaymentMethod: "CARD", paidThrough: "2026-10-22T00:00:00.000Z",
-        cancelAtCycleEnd: false, cancellationRequestedAt: null, cancellationScheduledAt: null, cancelledAt: null,
-        createdAt: now, updatedAt: now,
-    };
-    const billingOverview = {
-        experience, razorpayTestMode: true, multiMethodSubscriptionsEnabled: false,
-        plans: publicBillingPlans(),
-        current, pendingReplacement: null, history: [],
-        entitlements: { organizationId: "org-pilot", plan: "STANDARD", effectivePlan: "STANDARD", subscriptionStatus: "ACTIVE", fallbackAccess: false, entitlements: ["STAFF_MANAGEMENT"], limits: { maxBranches: null }, usage: { branches: 1 }, accessMode: "FULL", canWrite: true, accessReason: "" },
-        billingModelVersion: "BRANCH_V3", trial: null, ownerTrialEligibility: { status: "USED", claimable: false, boundOrganizationId: "org-pilot" },
-        paymentMethod: "CARD", invoices: [], scheduledChanges: [],
-    };
-    const operation = {
-        id: "change-pilot", organizationId: "org-pilot", type: "PLAN_UPGRADE", queueStatus: "DONE",
-        operationStatus: "APPLIED", returnPath: "/org/org-pilot/settings#billing", confirmationDeadlineAt: null,
-        failureCategory: null, failureCode: null, providerPaymentId: "synthetic-payment", message: null,
-        effectiveAt: now, createdAt: now, updatedAt: now,
-    };
+    const { account, branch, org, billingOverview, operation } = createReviewSettings(publicBillingPlans());
 
     async function reply(route: Route, value: () => unknown, patch?: (body: Record<string, unknown>) => void) {
         const request = route.request();

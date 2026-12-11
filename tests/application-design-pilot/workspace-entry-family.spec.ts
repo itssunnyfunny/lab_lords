@@ -1,3 +1,4 @@
+import { organizationSnapshot as snapshot } from "../visual-consistency/operations-sample-data.mjs";
 import { reviewEvidencePath } from "../browser/helpers/review-evidence";
 import fs from "node:fs";
 import { expect, test, type Page, type Route } from "@playwright/test";
@@ -22,19 +23,6 @@ const branches = [{
     defaultFee: 1400,
     _count: { students: 3, seats: 8, shifts: 2 },
 }];
-
-const snapshot = {
-    asOf: "2026-09-28T06:00:00.000Z",
-    organization: { totalBranches: 1 },
-    seats: { totalSeats: 16, occupiedSeats: 2, utilizationRatio: 0.125, physicalSeats: 8, totalSlots: 16, usedSlots: 2 },
-    students: { active: 3, inactive: 0, total: 3 },
-    payments: { dueCount: 2, paidCount: 2, overdueCount: 2, dueAmount: 2400, paidAmount: 1900 },
-    branches: [{ branchId: "pilot", branchName: "Shanti Study Library", snapshot: {
-        seats: { overall: { totalSeats: 16, occupiedSeats: 2, utilizationRatio: 0.125 } },
-        students: { status: { active: 3, inactive: 0, total: 3 }, seating: { seated: 2, notSeated: 1, activeStudents: 3 } },
-        payments: { dueCount: 2, paidCount: 2, overdueCount: 2, dueAmount: 2400, paidAmount: 1900 },
-    } }],
-};
 
 const billing = { experience: {
     organizationId: "org-pilot", accessMode: "FULL", effectivePlan: "STANDARD", selectedPostTrialPlan: "STANDARD",
