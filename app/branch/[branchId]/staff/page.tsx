@@ -594,6 +594,8 @@ function InviteLinkPanel({
     activeInvites,
     loading,
     invitesLoading,
+    invitesListError,
+    retryInvites,
     error,
     copiedInviteId,
     revokingInviteId,
@@ -610,6 +612,8 @@ function InviteLinkPanel({
     activeInvites: StaffInviteResponse[];
     loading: boolean;
     invitesLoading: boolean;
+    invitesListError: string | null;
+    retryInvites: () => void;
     error: string | null;
     copiedInviteId: string | null;
     revokingInviteId: string | null;
@@ -617,7 +621,7 @@ function InviteLinkPanel({
     onEmailChange: (email: string) => void;
     onCreateInvite: () => void;
     onCopyInvite: (invite: StaffInviteResponse) => void;
-    onRevokeInvite: (inviteId: string) => void;
+    onRevokeInvite: (invite: StaffInviteResponse) => void;
     capability: CapabilityDecision;
 }) {
     const t = useTranslation();
@@ -707,7 +711,7 @@ function InviteLinkPanel({
                         <Button
                             variant="danger"
                             isLoading={revokingInviteId === invite.id}
-                            onClick={() => onRevokeInvite(invite.id)}
+                            onClick={() => onRevokeInvite(invite)}
                             disabled={!capability.allowed}
                             aria-describedby={!capability.allowed ? "staff-manage-blocker" : undefined}
                             className="h-11 whitespace-nowrap lg:h-10"
@@ -726,7 +730,13 @@ function InviteLinkPanel({
                     {invitesLoading && <Loader2 size={14} className={cn("animate-spin", formHelpTextClass)} />}
                 </div>
 
-                {!invitesLoading && activeInvites.length === 0 && (
+                {invitesListError && (
+                    <div className={cn("flex flex-wrap items-center gap-2 px-3 py-2 text-sm", formErrorBannerClass)} role="alert">
+                        <LocalizedError error={invitesListError} />
+                        <Button variant="outline" size="sm" onClick={retryInvites} disabled={invitesLoading}>{t("Retry")}</Button>
+                    </div>
+                )}
+                {!invitesLoading && !invitesListError && activeInvites.length === 0 && (
                     <div className={cn("rounded-[var(--ui-radius-control)] border border-dashed border-[color:var(--ui-form-surface-border)] px-4 py-3 text-sm", formHelpTextClass)}>
                         {t("No active invite links.")}</div>
                 )}
@@ -752,7 +762,7 @@ function InviteLinkPanel({
                                         variant="danger"
                                         size="sm"
                                         isLoading={revokingInviteId === item.id}
-                                        onClick={() => onRevokeInvite(item.id)}
+                                        onClick={() => onRevokeInvite(item)}
                                         disabled={!capability.allowed}
                                         aria-describedby={!capability.allowed ? "staff-manage-blocker" : undefined}
                                     >
@@ -834,7 +844,7 @@ function StaffContent({
     const canMutateStaff = staffManageDecision.allowed;
     const showMutationControls = staffManageDecision.blocker !== "permission";
     const { show } = useToast();
-    const { formatDate } = useUserPreferences();
+    const { formatDate, formatDateTime } = useUserPreferences();
     const [data, setData] = useState<StaffMember[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
@@ -852,9 +862,11 @@ function StaffContent({
     const [activeInvites, setActiveInvites] = useState<StaffInviteResponse[]>([]);
     const [inviteLoading, setInviteLoading] = useState(false);
     const [invitesLoading, setInvitesLoading] = useState(false);
+    const [invitesListError, setInvitesListError] = useState<string | null>(null);
     const [inviteError, setInviteError] = useState<string | null>(null);
     const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
     const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null);
+    const [revokeTarget, setRevokeTarget] = useState<StaffInviteResponse | null>(null);
 
     const [removeTarget, setRemoveTarget] = useState<StaffMember | null>(null);
     const [removeLoading, setRemoveLoading] = useState(false);
@@ -947,12 +959,12 @@ function StaffContent({
     const loadInvites = useCallback(async () => {
         if (!showMutationControls) return;
         setInvitesLoading(true);
+        setInvitesListError(null);
         try {
             const list = await staff.listInvites(branchId);
             setActiveInvites(list);
-            setInviteError(null);
         } catch (err: unknown) {
-            setInviteError(getErrorMessage(err, "Failed to load active invites."));
+            setInvitesListError(getErrorMessage(err, "Failed to load active invites."));
         } finally {
             setInvitesLoading(false);
         }
@@ -1007,7 +1019,9 @@ function StaffContent({
         }
     };
 
-    const handleRevokeInvite = async (inviteId: string) => {
+    const handleRevokeInvite = async () => {
+        if (!revokeTarget || revokingInviteId) return;
+        const inviteId = revokeTarget.id;
         if (!staffManageDecision.allowed) {
             setInviteError(staffManageDecision.reason);
             return;
@@ -1023,6 +1037,7 @@ function StaffContent({
             setInviteError(getErrorMessage(err, "Failed to revoke invite."));
         } finally {
             setRevokingInviteId(null);
+            setRevokeTarget(null);
         }
     };
 
@@ -1092,6 +1107,8 @@ function StaffContent({
                     activeInvites={activeInvites}
                     loading={inviteLoading}
                     invitesLoading={invitesLoading}
+                    invitesListError={invitesListError}
+                    retryInvites={() => void loadInvites()}
                     error={inviteError}
                     copiedInviteId={copiedInviteId}
                     revokingInviteId={revokingInviteId}
@@ -1107,7 +1124,7 @@ function StaffContent({
                     }}
                     onCreateInvite={handleCreateInvite}
                     onCopyInvite={handleCopyInvite}
-                    onRevokeInvite={handleRevokeInvite}
+                    onRevokeInvite={setRevokeTarget}
                     capability={staffManageDecision}
                 /></Drawer>
             )}
@@ -1194,6 +1211,22 @@ function StaffContent({
                         showToast(`Staff member added.`);
                     }}
                     capability={staffManageDecision}
+                />
+            )}
+
+            {canMutateStaff && revokeTarget && (
+                <ConfirmDialog
+                    isOpen
+                    onClose={() => setRevokeTarget(null)}
+                    onConfirm={handleRevokeInvite}
+                    title="Revoke invite link?"
+                    description={<span>{t("The {role} invite that expires {date} will stop working immediately.", {
+                        role: t.owned(ROLE_DETAILS[revokeTarget.role].label),
+                        date: formatDateTime(revokeTarget.expiresAt),
+                    })}</span>}
+                    confirmText="Revoke link"
+                    variant="danger"
+                    loading={Boolean(revokingInviteId)}
                 />
             )}
 

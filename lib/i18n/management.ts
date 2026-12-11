@@ -1,4 +1,7 @@
 export const management = {
+    "Revoke invite link?": ["आमंत्रण लिंक रद्द करें?", "Invite link revoke karein?"],
+    "Revoke link": ["लिंक रद्द करें", "Link revoke karein"],
+    "The {role} invite that expires {date} will stop working immediately.": ["{role} के लिए {date} तक मान्य आमंत्रण लिंक तुरंत बंद हो जाएगा।", "{role} ka invite jo {date} ko expire hota hai, turant band ho jayega."],
     "Allocate seat": ["सीट दें", "Seat allocate karein"],
     "Select an active student, shifts, and an available seat.": ["सक्रिय छात्र, शिफ्ट और खाली सीट चुनें।", "Active student, shifts aur khaali seat chunein."],
     "Close allocate seat dialog": ["सीट देने का डायलॉग बंद करें", "Seat allocation dialog band karein"],
