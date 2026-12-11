@@ -1,4 +1,5 @@
 export const analyticsMessages = {
+    "Last refreshed": ["आखिरी बार रीफ़्रेश किया गया", "Aakhri baar refresh hua"],
     "{count} overdue payments": ["{count} बकाया पेमेंट", "{count} payments ki date beet chuki hai"],
     "Oldest: {name}, {amount} due {date}.": ["सबसे पुराना: {name}, {amount}, फीस की तारीख {date}।", "Sabse purana: {name}, {amount}, fee ki date {date}."],
     "Oldest: {name}, {amount}.": ["सबसे पुराना: {name}, {amount}।", "Sabse purana: {name}, {amount}."],
