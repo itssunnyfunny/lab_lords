@@ -7,7 +7,6 @@ const projectRoot = resolve(process.cwd());
 const globalsPath = join(projectRoot, "app", "globals.css");
 const tokensPath = join(projectRoot, "styles", "tokens.css");
 const entrySurfacePath = join(projectRoot, "components", "ui", "entrySurface.ts");
-// Shared next/font declarations also live in lib (for example, publicMarketingFonts.ts).
 const sourceRoots = ["app", "components", "lib", "styles"].map((directory) => join(projectRoot, directory));
 const sourceExtensions = new Set([".css", ".ts", ".tsx"]);
 const runtimeRequire = createRequire(import.meta.url);
@@ -147,6 +146,21 @@ describe("UI theme contract", () => {
     expect(globals.match(/font-family: var\(--font-manrope\)/g)).toHaveLength(2);
     expect(globals.match(/font-family: var\(--font-geist-mono\)/g)).toHaveLength(1);
     expect(tokens.has("--font-ops")).toBe(false);
+  });
+
+  it("ships the font files referenced by the application and its preload hints", () => {
+    const faces = readFileSync(join(projectRoot, "styles", "application-fonts.css"), "utf8");
+    const urls = matches(faces, /url\("([^"]+)"\)/g);
+    expect(urls.length).toBeGreaterThan(0);
+    for (const url of urls) {
+      expect(url).toMatch(/^\/fonts\/application\/[\w.-]+\.woff2$/);
+      expect(readFileSync(join(projectRoot, "public", url)).toString("ascii", 0, 4)).toBe("wOF2");
+    }
+    for (const source of ["app/layout.tsx", "lib/publicMarketingFonts.ts"]) {
+      const preloads = matches(readFileSync(join(projectRoot, source), "utf8"), /"(?:\/fonts\/application\/)?([\w.-]+\.woff2)"/g);
+      expect(preloads.length).toBeGreaterThan(0);
+      for (const file of preloads) expect(urls).toContain(`/fonts/application/${file}`);
+    }
   });
 
   it("keeps normal muted text at WCAG AA contrast on core dark surfaces", () => {

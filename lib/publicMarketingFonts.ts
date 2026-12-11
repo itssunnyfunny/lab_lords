@@ -1,9 +1,11 @@
-import { Playfair_Display } from "next/font/google";
+import { preload } from "react-dom";
 
-/** Kept on the public shell so authenticated screens retain their own typography. */
-export const publicDisplayFont = Playfair_Display({
-  subsets: ["latin"],
-  display: "swap",
-  style: ["normal", "italic"],
-  variable: "--font-public-display",
-});
+export const publicDisplayFont = { variable: "public-display-font" };
+
+/** Preload the Latin faces only in shells that use the display font. */
+export function PublicDisplayFontPreloads() {
+  const options = { as: "font", type: "font/woff2", crossOrigin: "anonymous" } as const;
+  preload("/fonts/application/playfair-display-1.203-latin.woff2", options);
+  preload("/fonts/application/playfair-display-1.203-italic-latin.woff2", options);
+  return null;
+}

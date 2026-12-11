@@ -23,7 +23,7 @@ import { ToastProvider } from "@/components/ui/Toast";
 import { RouteTitleUpdater } from "@/components/layout/RouteTitleUpdater";
 import { Drawer } from "@/components/ui/Drawer";
 import { ContextualBackLink } from "@/components/layout/ContextualBackLink";
-import { publicDisplayFont } from "@/lib/publicMarketingFonts";
+import { PublicDisplayFontPreloads, publicDisplayFont } from "@/lib/publicMarketingFonts";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useWorkspaceAccess } from "./BranchAccessProvider";
 import { useWorkspaceReturnHref } from "@/hooks/useWorkspaceReturnHref";
@@ -71,6 +71,7 @@ export function AppShell({ children, sidebar, designPilot = false, simpleWorkspa
             className={cn(chromeAppRootClass, designPilot && publicDisplayFont.variable)}
             data-app-design-pilot={designPilot ? "workspace" : undefined}
         >
+            {designPilot && <PublicDisplayFontPreloads />}
             <RouteTitleUpdater />
             <a
                 href="#main-content"

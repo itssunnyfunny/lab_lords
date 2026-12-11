@@ -22,7 +22,6 @@ import { publicLocales, type PublicLocale } from "@/lib/public-i18n/routes";
 
 vi.mock("@clerk/nextjs", () => ({ useUser: () => ({ isLoaded: true, isSignedIn: false }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/faq", useSearchParams: () => new URLSearchParams() }));
-vi.mock("next/font/google", () => ({ Playfair_Display: () => ({ variable: "public-display-font" }) }));
 
 
 const language = vi.hoisted(() => ({ current: "en" as PublicLocale }));

@@ -10,8 +10,6 @@ import { siteConfig } from "@/lib/site";
 
 vi.mock("@clerk/nextjs", () => ({ useUser: () => ({ isLoaded: true, isSignedIn: false }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
-// Next compiles font imports during its build; this server-markup test needs only the CSS variable.
-vi.mock("next/font/google", () => ({ Playfair_Display: () => ({ variable: "public-display-font" }) }));
 // Supply an English request context without importing Next's server-only boundary into Vitest.
 vi.mock("@/lib/public-i18n/server", async () => {
   const { publicTranslator } = await import("@/lib/public-i18n/translate");
