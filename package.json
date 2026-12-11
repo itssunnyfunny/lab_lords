@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "cross-env NEXT_DISABLE_TURBOPACK=1 next dev",
+    "preview:operations": "node tests/visual-consistency/operations-review.mjs",
     "build": "next build && node scripts/verify-import-workflow-manifest.mjs",
     "start": "next start",
     "postinstall": "prisma generate",
