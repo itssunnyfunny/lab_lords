@@ -70,9 +70,11 @@ test("Tasks filters, pagination, source links and recorded activity retain their
     await installTasksFixture(page); await open(page, { scenario: "pagination" });
     await expect(page.locator('[data-record-list]')).not.toContainText("Follow up on a very long accessibility");
     await page.getByRole("button", { name: "Next page", exact: true }).click(); await expect(page.locator('[data-record-list]')).toContainText("Follow up on a very long accessibility");
+    await page.getByRole("button", { name: "Previous page", exact: true }).click(); await expect(page.locator('[data-record-list]')).toContainText("Review evening shift roster");
+    await page.getByRole("button", { name: "Next page", exact: true }).click();
     await page.getByRole("button", { name: "First page", exact: true }).click(); await expect(page.locator('[data-record-list]')).toContainText("Review evening shift roster");
-    await page.getByLabel("Search tasks").fill("none matches"); await expect(page.getByRole("heading", { name: "No tasks in this view." })).toBeVisible();
-    await page.getByLabel("Search tasks").fill(""); await page.getByRole("combobox", { name: "Status" }).click(); await page.getByRole("option", { name: "Completed" }).click();
+    await page.getByLabel("Search tasks").fill("none matches"); await expect(page.getByRole("heading", { name: "No tasks match these filters." })).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click(); await expect(page.getByLabel("Search tasks")).toHaveValue(""); await page.getByRole("combobox", { name: "Status" }).click(); await page.getByRole("option", { name: "Completed" }).click();
     await expect(page.locator('[data-record-list]')).toContainText("Check entry desk supplies");
     await expect(page.locator('[data-record-list]')).not.toContainText("Review evening shift roster");
     await expect(page.locator('[data-record-list] a[href="/branch/pilot/overdue"]')).toBeVisible();
@@ -94,7 +96,7 @@ test("Tasks loading failures, readonly, source-only and denied states remain dis
     await open(page, { role: "restricted" }); await expect(page.getByRole("button", { name: "Add task", exact: true })).toHaveCount(0); await expect(page.locator('[data-task-record-card]')).toHaveCount(0);
     await expect(page.locator('[data-record-list] a[href="/branch/pilot/attendance"]')).toBeVisible();
     if (info.project.name === "mobile-390") await shot(page, info, "source-only-en");
-    await page.goto("/branch/pilot/tasks?mode=after&lang=en&state=empty"); await expect(page.getByRole("heading", { name: "No tasks in this view." })).toBeVisible();
+    await page.goto("/branch/pilot/tasks?mode=after&lang=en&state=empty"); await expect(page.getByRole("heading", { name: "No open tasks." })).toBeVisible();
 });
 
 test("Task edit cancels with keyboard focus restored and keeps the same record", async ({ page }, info) => {

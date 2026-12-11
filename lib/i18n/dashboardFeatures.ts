@@ -1,4 +1,7 @@
 export const dashboardFeatureMessages = {
+"Previous page": ["पिछला पृष्ठ", "Pichhla page"],
+"No tasks match these filters.": ["इन फ़िल्टर से कोई काम नहीं मिला।", "In filters se koi task nahi mila."],
+"No open tasks.": ["कोई लंबित काम नहीं है।", "Koi open task nahi hai."],
 "Alerts changed or could not be updated. Review the refreshed list and try again.": ["सूचनाएँ बदल गई हैं या अपडेट नहीं हो सकीं। नई सूची देखकर फिर कोशिश करें।", "Alerts badal gaye ya update nahi hue. Nayi list dekhkar phir try karein."],
 "Organization overview": ["संगठन का सारांश", "Organization overview"],
 "Created": ["जोड़ा गया", "Created"], "Updated": ["अपडेट हुआ", "Updated"], "Reopened": ["फिर खोला गया", "Reopened"],

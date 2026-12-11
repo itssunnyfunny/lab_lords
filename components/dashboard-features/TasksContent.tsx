@@ -50,9 +50,34 @@ export function SourceTasksContent({ branchId }: { branchId: string }) {
 export function TasksContent({ branchId, access }: { branchId: string; access: BranchAccess }) {
     const t = useTranslation(); const { formatDateTime } = useUserPreferences();
     const taskId = useSearchParams().get("taskId");
-    const [status, setStatus] = useState("OPEN"); const [search, setSearch] = useState(""); const [cursor, setCursor] = useState(""); const [editing, setEditing] = useState<DashboardTask | "new" | null>(null);
+    const [status, setStatus] = useState("OPEN");
+    const [search, setSearch] = useState("");
+    const [appliedSearch, setAppliedSearch] = useState("");
+    const [pageCursors, setPageCursors] = useState<string[]>([]);
+    const cursor = pageCursors.at(-1) ?? "";
+    const [editing, setEditing] = useState<DashboardTask | "new" | null>(null);
     const [restoreFocus, setRestoreFocus] = useState(false);
-    const resource = useDashboardResource<TaskPage>(`/api/branches/${branchId}/dashboard/tasks?${new URLSearchParams({ status, search, ...(cursor ? { cursor } : {}), ...(taskId ? { taskId } : {}) })}`);
+    const searchPending = search !== appliedSearch;
+    useEffect(() => {
+        if (!searchPending) return;
+        const timer = window.setTimeout(() => {
+            setAppliedSearch(search);
+            setPageCursors([]);
+        }, 250);
+        return () => window.clearTimeout(timer);
+    }, [search, searchPending]);
+    const params = new URLSearchParams({ status, search: appliedSearch, ...(cursor ? { cursor } : {}), ...(taskId ? { taskId } : {}) });
+    const resource = useDashboardResource<TaskPage>(searchPending ? null : `/api/branches/${branchId}/dashboard/tasks?${params}`);
+    const loadingTasks = searchPending || resource.loading;
+    const hasTaskFilters = !taskId && (Boolean(appliedSearch) || status !== "ALL");
+    let emptyTitle = "No tasks in this view.";
+    if (hasTaskFilters) emptyTitle = !appliedSearch && status === "OPEN" ? "No open tasks." : "No tasks match these filters.";
+    function clearTaskFilters() {
+        setSearch("");
+        setAppliedSearch("");
+        setStatus("ALL");
+        setPageCursors([]);
+    }
     const sources = useDashboardResource<{ items: DashboardNotification[] }>(`/api/branches/${branchId}/dashboard/notifications`);
     const write = getBranchCapabilityDecision(access, "settingsManage");
     useEffect(() => {
@@ -64,15 +89,23 @@ export function TasksContent({ branchId, access }: { branchId: string; access: B
         actions={<>{taskId && <Link className={appActionClassName("secondary")} href={`/branch/${branchId}/tasks`}>{t.owned("Show all tasks")}</Link>}<ActivityAction branchId={branchId} /><AppButton density="compact" variant="primary" icon={Plus} disabled={!write.allowed} onClick={() => setEditing("new")}>{t("Add task")}</AppButton></>}
         notices={!write.allowed && <p className="text-sm text-[color:var(--text-muted)]">{t.error(write.reason)}</p>}
         overlays={editing && <TaskEditor key={editing === "new" ? "new" : editing.id} branchId={branchId} task={editing === "new" ? null : editing} assignees={resource.data?.assignees ?? []} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setRestoreFocus(true); void resource.reload(); void sources.reload(); }} />}>
-        <RecordListSurface label={t("Manual tasks")} busy={resource.loading} toolbar={<>
-            <FormField label={t("Search tasks")} id="task-search" className="min-w-0 flex-1"><input className={inputClass} type="search" disabled={Boolean(taskId)} maxLength={100} value={search} onChange={event => { setSearch(event.target.value); setCursor(""); }} /></FormField>
-            <div className="min-w-36"><AppSelect label={t("Status")} disabled={Boolean(taskId)} value={status} onValueChange={value => { setStatus(value); setCursor(""); }} options={[{ value: "OPEN", label: t("Open") }, { value: "DONE", label: t("Completed") }, { value: "ALL", label: t("All") }]} /></div>
-            <AppButton density="compact" variant="secondary" icon={RefreshCw} disabled={resource.loading} onClick={() => void resource.reload()}>{t("Refresh")}</AppButton>
+        <RecordListSurface label={t("Manual tasks")} busy={loadingTasks} toolbar={<>
+            <FormField label={t("Search tasks")} id="task-search" className="min-w-0 flex-1"><input className={inputClass} type="search" disabled={Boolean(taskId)} maxLength={100} value={search} onChange={event => setSearch(event.target.value)} /></FormField>
+            <div className="min-w-36"><AppSelect label={t("Status")} disabled={Boolean(taskId)} value={status} onValueChange={value => { setStatus(value); setPageCursors([]); }} options={[{ value: "OPEN", label: t("Open") }, { value: "DONE", label: t("Completed") }, { value: "ALL", label: t("All") }]} /></div>
+            <AppButton density="compact" variant="secondary" icon={RefreshCw} disabled={loadingTasks} onClick={() => void resource.reload()}>{t("Refresh")}</AppButton>
         </>} footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">
-            <div className="flex flex-wrap gap-2"><AppButton density="compact" variant="secondary" disabled={!cursor || resource.loading} onClick={() => setCursor("")}>{t("First page")}</AppButton><AppButton density="compact" variant="secondary" disabled={!resource.data?.nextCursor || resource.loading || !!resource.error} onClick={() => setCursor(resource.data?.nextCursor ?? "")}>{t("Next page")}</AppButton></div>
+            <AppButton density="compact" variant="secondary" disabled={!cursor || loadingTasks} onClick={() => setPageCursors([])}>{t("First page")}</AppButton>
+            <AppButton density="compact" variant="secondary" disabled={!cursor || loadingTasks} onClick={() => setPageCursors(previous => previous.slice(0, -1))}>{t("Previous page")}</AppButton>
+            <AppButton density="compact" variant="secondary" disabled={!resource.data?.nextCursor || loadingTasks || !!resource.error} onClick={() => {
+                const next = resource.data?.nextCursor;
+                if (next) setPageCursors(previous => [...previous, next]);
+            }}>{t("Next page")}</AppButton>
         </div>}>
-            {resource.loading ? <RecordListState kind="loading" title="Loading…" /> : resource.error ? <RecordListState kind="error" title="Something went wrong" description={t.error(resource.error)} onRetry={() => void resource.reload()} /> : !resource.data?.items.length ?
-                <RecordListState kind="empty" title="No tasks in this view." /> : <DataTable density="compact" caption="Manual tasks" data={resource.data.items}
+            {loadingTasks ? <RecordListState kind="loading" title="Loading…" /> : resource.error ? <RecordListState kind="error" title="Something went wrong" description={t.error(resource.error)} onRetry={() => void resource.reload()} /> : !resource.data?.items.length ?
+                <RecordListState kind="empty"
+                    title={emptyTitle}
+                    action={hasTaskFilters && <AppButton variant="secondary" density="compact" onClick={clearTaskFilters}>{t("Clear filters")}</AppButton>}
+                /> : <DataTable density="compact" caption="Manual tasks" data={resource.data.items}
                     columns={[
                         { header: "Task", accessor: task => <span className="break-words font-semibold">{task.title}</span>, rowHeader: true, className: "max-w-80" },
                         { header: "Due date", accessor: task => task.dueAt ? formatDateTime(task.dueAt) : t("Not scheduled") },
