@@ -1,4 +1,6 @@
 export const importMessages = {
+    "Showing {shown} of {total} recent imports": ["हाल के {total} इम्पोर्ट में से {shown} दिख रहे हैं", "{total} recent imports mein se {shown} dikh rahe hain"],
+    "Show more imports": ["और इम्पोर्ट दिखाएँ", "Aur imports dikhayein"],
     "Copy the column names and student rows from your spreadsheet.": ["अपनी स्प्रेडशीट से कॉलम के नाम और छात्रों की पंक्तियाँ कॉपी करें।", "Apni spreadsheet se column names aur student rows copy karein."],
     "Check the suggested fields. For each column, choose what to import or leave it out.": ["सुझाए गए फ़ील्ड जाँचें। हर कॉलम के लिए फ़ील्ड चुनें या उसे छोड़ दें।", "Suggested fields check karein. Har column ke liye field chunein ya use chhod dein."],
     "Reviewed manually": ["खुद जाँचा गया", "Khud review kiya"],
