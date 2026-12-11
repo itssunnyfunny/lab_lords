@@ -97,6 +97,10 @@ function toForm(profile: UserProfile): AccountForm {
 
 export function PersonalSettings({ section }: { section: "profile" | "preferences" }) {
     const { ownerKey } = useUserPreferences();
+    return <AccountSettingsForm key={`${ownerKey}:${section}`} section={section} ownerKey={ownerKey} />;
+}
+
+function AccountSettingsForm({ section, ownerKey }: { section: "profile" | "preferences"; ownerKey: string }) {
     const t = useTranslation();
     const router = useRouter();
     const pathname = usePathname();
@@ -105,7 +109,9 @@ export function PersonalSettings({ section }: { section: "profile" | "preference
     const [profile, setProfile] = useState<UserProfile | null>(null);
     const [form, setForm] = useState<AccountForm | null>(null);
     const [loading, setLoading] = useState(true);
-    const [fetchError, setFetchError] = useState<string | null>(null);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [loadAttempt, setLoadAttempt] = useState(0);
+    const languageTarget = useRef<HTMLDivElement>(null);
     const [isEditing, setIsEditing] = useState(false);
     const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -114,22 +120,37 @@ export function PersonalSettings({ section }: { section: "profile" | "preference
     const { markTouched, markSubmitted, resetFieldErrors, visibleError } = useInlineFieldErrors<"name" | "phone">();
 
     useEffect(() => {
+        const controller = new AbortController();
         async function load() {
             try {
-                const res = await fetch("/api/users/me");
+                const res = await fetch("/api/users/me", { signal: controller.signal });
                 if (!res.ok) throw new Error("Failed to load account settings");
-                const data = await res.json();
+                const data: UserProfile = await res.json();
+                if (controller.signal.aborted) return;
                 setProfile(data);
                 setForm(toForm(data));
                 resetFieldErrors();
-            } catch (err) {
-                setFetchError(err instanceof Error ? err.message : "Something went wrong.");
+            } catch {
+                if (!controller.signal.aborted) setLoadFailed(true);
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             }
         }
-        load();
-    }, [resetFieldErrors]);
+        void load();
+        return () => controller.abort();
+    }, [loadAttempt, resetFieldErrors]);
+
+    function retryLoad() {
+        setLoadFailed(false);
+        setLoading(true);
+        setLoadAttempt(attempt => attempt + 1);
+    }
+
+    useEffect(() => {
+        if (!loading && window.location.hash === "#language" && document.activeElement === document.body) {
+            languageTarget.current?.querySelector("select")?.focus();
+        }
+    }, [loading]);
 
     const hasChanges = useMemo(() => {
         if (!profile || !form) return false;
@@ -265,11 +286,12 @@ export function PersonalSettings({ section }: { section: "profile" | "preference
         return <PageLoadingSkeleton label={t("Loading account settings")} variant="settings" maxWidth="content" />;
     }
 
-    if (fetchError || !profile || !form) {
+    if (loadFailed || !profile || !form) {
         return (
             <div className={pageErrorStateClass}>
                 <AlertCircle className={pageErrorIconClass} />
-                <p className={pageMutedTextClass}>{t.error(fetchError || "Account not found.")}</p>
+                <p role="alert" className={pageMutedTextClass}>{t("Unable to load account settings.")}</p>
+                <AppButton variant="primary" onClick={retryLoad}>{t("Retry")}</AppButton>
                 <AppButton variant="secondary" onClick={() => router.back()}>{t("Go back")}</AppButton>
             </div>
         );
@@ -333,8 +355,8 @@ export function PersonalSettings({ section }: { section: "profile" | "preference
                     <ReadOnlyRow label={t("Email")} value={<span className="inline-flex items-center gap-2"><Mail size={14} />{profile.email}</span>} />
                 </SettingsPanel>}
 
-                {section === "preferences" && <><SettingsPanel id="preferences" title={t("Preferences")} description={t("Persisted personal defaults for this account.")} icon={SlidersHorizontal}>
-                    <LanguageControls />
+                {section === "preferences" && <><SettingsPanel id="preferences" title={t("Preferences")} description={t("Interface and document languages save as soon as you choose them. For other preferences, select {edit}, then {save}.", { edit: t("Edit settings"), save: t("Save changes") })} icon={SlidersHorizontal}>
+                    <div ref={languageTarget} id="language" className="scroll-mt-4"><LanguageControls /></div>
                     {isEditing ? (
                         <>
                             <SettingsField label={t("Timezone")}>

@@ -112,6 +112,18 @@ test("Preferences own language controls and keep the last field reachable above 
     await page.getByRole("button", { name: "Save changes", exact: true }).click();
 });
 
+test("retry opens preferences at the same workspace return address after a failed load", async ({ page }) => {
+    let failReads = true;
+    await page.route("**/api/users/me", route => failReads && route.request().method() === "GET"
+        ? route.fulfill({ status: 503, json: {} }) : route.fallback());
+    await page.goto("/account/preferences" + query);
+    await expect(page.getByText("Unable to load account settings.", { exact: true })).toBeVisible();
+    failReads = false;
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(page.getByLabel("Interface language", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Back to workspace", exact: true })).toHaveAttribute("href", "/branch/pilot/students");
+});
+
 test("Account leave confirmation preserves drafts and resumes links Back and Forward once", async ({ page }, info) => {
     await page.goto("/account/profile" + query);
     await navigation(page, "Preferences");

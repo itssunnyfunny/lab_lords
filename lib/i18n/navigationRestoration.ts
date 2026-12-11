@@ -1,5 +1,7 @@
 /** Interface copy only; saved names, notes and AI text keep their original language. */
 export const navigationRestorationMessages = {
+    "Unable to load account settings.": ["खाते की सेटिंग लोड नहीं हो सकीं।", "Account settings load nahi ho paayi."],
+    "Interface and document languages save as soon as you choose them. For other preferences, select {edit}, then {save}.": ["स्क्रीन या दस्तावेज़ की भाषा चुनते ही वह सहेज ली जाती है। बाकी सेटिंग बदलने के लिए पहले ‘{edit}’ और फिर ‘{save}’ चुनें।", "Screen ya document ki language chunte hi save ho jaati hai. Baaki preferences ke liye pehle ‘{edit}’ aur phir ‘{save}’ chunein."],
     "Current organization": ["वर्तमान संस्था", "Current organization"],
     "This does not change screen or document language.": ["इससे स्क्रीन या दस्तावेज़ की भाषा नहीं बदलती।", "Isse screen ya document language nahi badalti."],
     "Continue to the workspace you already created.": ["पहले से बनाए हुए वर्कस्पेस पर जाएँ।", "Pehle se banaye workspace par jaayein."],

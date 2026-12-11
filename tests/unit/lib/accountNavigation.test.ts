@@ -7,6 +7,7 @@ describe("Account navigation", () => {
     expect(url.pathname).toBe("/account/billing");
     expect(Object.fromEntries(url.searchParams)).toEqual({organizationId:"org_1",branchId:"branch_1",returnTo:"/branch/branch_1/settings"});
     expect(accountHref("/branch/branch_1")).toBe("/account?returnTo=%2Fbranch%2Fbranch_1");
+    expect(accountHref("/branch/branch_1/students", "/account/preferences")).toBe("/account/preferences?returnTo=%2Fbranch%2Fbranch_1%2Fstudents");
   });
   it("returns to the organization instead of looping through a legacy billing redirect", () => {
     expect(accountHref("/org/one/billing")).toBe("/account?returnTo=%2Forg%2Fone");
@@ -14,6 +15,7 @@ describe("Account navigation", () => {
   });
   it.each(["https://other.invalid", "//other.invalid", "/account", "/branch/one/../../admin", "/org/one?redirect=elsewhere"])("drops unsafe return hint %s", hint => {
     expect(accountHref(hint)).toBe("/account");
+    expect(accountHref(hint, "/account/preferences")).toBe("/account/preferences");
     expect(accountBillingHref("org_1", null, hint)).not.toContain("returnTo");
   });
   it("preserves old provider URLs, plan requests and anchors", () => {

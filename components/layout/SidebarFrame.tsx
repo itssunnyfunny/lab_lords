@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { PanelLeftClose, PanelLeftOpen, UserRound } from "lucide-react";
+import { Languages, PanelLeftClose, PanelLeftOpen, UserRound } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/brand/AppLogo";
 import { SidebarItem } from "./SidebarItem";
@@ -47,7 +47,10 @@ export function SidebarFrame({ children, homeHref, label, account = false, foote
             <nav className="ui-navigation-scroll" aria-label={t.owned(label)}>{children}</nav>
             <div className="ui-navigation-footer">
                 <div className="ui-navigation-footer-action">
-                    {account ? footer : <SidebarItem icon={UserRound} label="Account" isActive={false} href={accountHref(pathname)} density="compact" />}
+                    {account ? footer : <>
+                        <SidebarItem icon={Languages} label="Language" isActive={false} href={accountHref(pathname, "/account/preferences") + "#language"} density="compact" />
+                        <SidebarItem icon={UserRound} label="Account" isActive={false} href={accountHref(pathname)} density="compact" />
+                    </>}
                 </div>
                 <button type="button" onClick={toggle} aria-label={t.owned(collapsed ? "Expand sidebar" : "Collapse sidebar")} title={t.owned(collapsed ? "Expand sidebar" : "Collapse sidebar")} aria-expanded={!collapsed} className="ui-navigation-toggle">
                     {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
