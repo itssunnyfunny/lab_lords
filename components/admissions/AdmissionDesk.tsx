@@ -77,10 +77,12 @@ function AdmissionDesk({ access, onClose, onChanged, disabled }: Props & { onClo
     return <Dialog open title={t("QR applications")} density="compact" className="max-w-2xl" closeDisabled={busy} onClose={() => { if (!busy) onClose(); }}>
         <div className="space-y-4">
             {error && <p role="alert">{t.owned(error)}</p>}{message && <p role="status">{t.owned(message)}</p>}
-            {!active && <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="max-w-sm text-sm text-textSecondary">{t("Set up the form, share the poster and review each application before admission.")}</p>
-                <AppButton density="compact" variant="secondary" disabled={busy} onClick={() => { setError(""); reload(v => v + 1); }}>{t("Refresh")}</AppButton>
-            </div>}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                {active ? <AppButton variant="secondary" onClick={() => select("")}>{t("All applications")}</AppButton>
+                    : <p className="max-w-sm text-sm text-textSecondary">{t("Set up the form, share the poster and review each application before admission.")}</p>}
+                {(!active || active.status === "NEEDS_SEAT") && <AppButton density="compact" variant="secondary" disabled={busy}
+                    onClick={() => { setError(""); reload(v => v + 1); }}>{t("Refresh")}</AppButton>}
+            </div>
             {!active && desk?.link && access.isOwner && <details className="rounded-lg border border-borderSubtle bg-app p-4 text-sm">
                 <summary className="cursor-pointer font-semibold">{t("QR form settings")}</summary>
                 <IntakeFormSettings key={desk.link.revision} saved={desk.link.fields} branchName={access.branchName} locked={locked}
@@ -105,9 +107,8 @@ function AdmissionDesk({ access, onClose, onChanged, disabled }: Props & { onClo
                 {pages.length > 0 && <AppButton onClick={() => { setDesk(null); setPages(p => p.slice(0, -1)); }}>{t("Previous")}</AppButton>}
                 {desk.nextCursor && <AppButton onClick={() => { setDesk(null); setPages(p => [...p, desk.nextCursor!]); }}>{t("Next")}</AppButton>}
             </div>}
-            {desk && active && <><AppButton variant="secondary" onClick={() => select("")}>{t("All applications")}</AppButton>
-                <ApplicationReview key={active.status === "NEEDS_SEAT" ? `${active.id}:seat:${revision}` : active.id}
-                    row={active} desk={desk} access={access} locked={locked} run={run}/></>}
+            {desk && active && <ApplicationReview key={active.status === "NEEDS_SEAT" ? `${active.id}:seat:${revision}` : active.id}
+                row={active} desk={desk} access={access} locked={locked} run={run}/>}
         </div>
     </Dialog>;
 }
