@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, ClipboardList, History, Pencil, Plus, RefreshCw } from "lucide-react";
 import { AppButton, AppPanel, AppSelect, Dialog, FormField } from "@/components/ui";
 import { appActionClassName } from "@/components/ui/AppButton";
@@ -123,7 +123,29 @@ export function TasksContent({ branchId, access }: { branchId: string; access: B
 
 function TaskEditor({ branchId, task, assignees, onClose, onSaved }: { branchId: string; task: DashboardTask | null; assignees: TaskPage["assignees"]; onClose: () => void; onSaved: () => void }) {
     const t = useTranslation(); const [title, setTitle] = useState(task?.title ?? ""); const [date, setDate] = useState(() => task?.dueAt ? new Date(Date.parse(task.dueAt) - new Date(task.dueAt).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : ""); const [assigneeId, setAssignee] = useState(task?.assigneeId ?? ""); const [status, setStatus] = useState(task?.status ?? "OPEN"); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
-    async function save() { if (busy) return; setBusy(true); setError(null); try { await dashboardRequest(`/api/branches/${branchId}/dashboard/tasks${task ? `/${task.id}` : ""}`, task ? "PATCH" : "POST", { title, dueAt: date ? new Date(date).toISOString() : null, assigneeId: assigneeId || null, ...(task ? { status } : {}) }); onSaved(); } catch (error) { setError(error instanceof Error ? error.message : "Something went wrong. Try again."); } finally { setBusy(false); } }
+    // The search debounce can activate a new list query while the save is in flight.
+    const latestOnSaved = useRef<(() => void) | null>(null);
+    useLayoutEffect(() => {
+        latestOnSaved.current = onSaved;
+        return () => { latestOnSaved.current = null; };
+    }, [onSaved]);
+
+    async function save() {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+            await dashboardRequest(`/api/branches/${branchId}/dashboard/tasks${task ? `/${task.id}` : ""}`, task ? "PATCH" : "POST", {
+                title, dueAt: date ? new Date(date).toISOString() : null,
+                assigneeId: assigneeId || null, ...(task ? { status } : {}),
+            });
+            latestOnSaved.current?.();
+        } catch (error) {
+            setError(error instanceof Error ? error.message : "Something went wrong. Try again.");
+        } finally {
+            setBusy(false);
+        }
+    }
     return <Dialog density="compact" languagePlacement="header" overlayClassName="ui-record-edit-overlay" open title={t.owned(task ? "Edit task" : "Add task")} icon={<ClipboardList size={20} aria-hidden="true" />} onClose={onClose} closeDisabled={busy}
         footer={<><AppButton density="compact" variant="secondary" onClick={onClose} disabled={busy}>{t("Cancel")}</AppButton><AppButton density="compact" variant="primary" disabled={!title.trim()} onClick={() => void save()} isLoading={busy}>{t("Save task")}</AppButton></>}>
         <div className="space-y-4">
