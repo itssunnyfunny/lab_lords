@@ -28,7 +28,7 @@ import {
 import { buildImportPaymentPlan } from "@/importing/utils/import-payment-plan";
 import { guidedRecoveryDates, reviewedDate } from "./import-recovery-context";
 import { guidedSourceHolds } from "../utils/guided-source-reconciliation";
-import { addSetupToValidationContext, allocationDecisionIssues } from "../utils/guided-setup";
+import { addSetupToValidationContext, allocationDecisionIssues, setupKey } from "../utils/guided-setup";
 import { setupAvailability } from "../utils/setup-availability";
 
 import { assertCurrentImportExperience } from "../utils/import-experience";
@@ -70,7 +70,7 @@ async function getValidationContext(branchId: string) {
         select: {
             defaultFee: true,
             defaultAdmissionFee: true,
-            seats: { select: { id: true, label: true }, orderBy: { label: "asc" } },
+            seats: { select: { id: true, label: true, repairReason: true }, orderBy: { label: "asc" } },
             shifts: {
                 where: { status: "ACTIVE" },
                 select: { id: true, name: true, startTime: true, endTime: true, price: true },
@@ -104,7 +104,7 @@ async function getValidationContext(branchId: string) {
     });
 
     if (!branch) throw new Error("Branch not found");
-    const sortedSeats = sortSeatsByLabel(branch.seats);
+    const sortedSeats = sortSeatsByLabel(branch.seats.filter(seat => !seat.repairReason));
 
     const activeAllocations = await prisma.seatAllocation.findMany({
         where: { endDate: null, seat: { branchId } },
@@ -117,7 +117,8 @@ async function getValidationContext(branchId: string) {
     return {
         branchDefaultFee: branch.defaultFee ?? 0,
         defaultAdmissionFee: branch.defaultAdmissionFee ?? 0,
-        seatsByLabel: new Map(sortedSeats.map(seat => [key(seat.label), seat])),
+        repairLabels: new Set(branch.seats.filter(seat => seat.repairReason).map(seat => setupKey(seat.label))),
+        seatsByLabel: new Map(sortedSeats.map(({ id, label }) => [key(label), { id, label }])),
         shiftsByName,
         shiftsById,
         multiShiftsByName: new Map(branch.multiShifts.map(multiShift => [

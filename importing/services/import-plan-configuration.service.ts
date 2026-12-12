@@ -210,7 +210,7 @@ export async function assertImportPlanConfigurationCurrent(
     const [seats, shifts, multiShifts] = await Promise.all([
         tx.seat.findMany({
             where: { branchId },
-            select: { label: true },
+            select: { label: true, repairReason: true },
         }),
         tx.shift.findMany({
             where: { branchId, status: "ACTIVE" },
@@ -255,7 +255,9 @@ export async function assertImportPlanConfigurationCurrent(
     const configurationMayBeCreated = snapshot.configurationApproval.approved
         || options.allowUnapprovedConfiguration === true;
     const requireSeat = (label: string) => {
-        if (seatsByLabel.has(key(label))) return;
+        const existing = seatsByLabel.get(key(label));
+        if (existing?.repairReason) throw new Error("Import seat is under repair.");
+        if (existing) return;
         if (configurationMayBeCreated && plannedSeats.has(key(label))) return;
         throw new Error(`Import plan is stale because seat "${label}" is unavailable`);
     };

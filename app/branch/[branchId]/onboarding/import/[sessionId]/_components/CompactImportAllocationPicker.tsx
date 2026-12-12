@@ -264,15 +264,15 @@ export function CompactImportAllocationPicker({
                                 {availability.seatMap.seats.filter(seat => key(seat.label).includes(key(seatSearch))).map(seat => {
                                     const selected = key(seat.label) === key(currentSeatLabel);
                                     const occupied = seat.occupied;
-                                    const reason = seat.source === "staged" ? t("Draft conflict") : seat.source === "existing" ? t("Occupied in Lab Lords") : t("Available");
+                                    const reason = seat.repairReason ? t("Under repair") : seat.source === "staged" ? t("Draft conflict") : seat.source === "existing" ? t("Occupied in Lab Lords") : t("Available");
                                     return (
                                         <div key={seat.seatId} className="group relative">
                                             <button
                                                 type="button"
-                                                disabled={occupied && !selected}
+                                                disabled={Boolean(seat.repairReason) || (occupied && !selected)}
                                                 aria-pressed={selected}
                                                 aria-label={`${seat.label}, ${reason}${selected ? ", selected" : ""}`}
-                                                title={`${reason}${seat.stagedRowNumber ? ` (${t("Row")} ${seat.stagedRowNumber})` : ""}`}
+                                                title={`${reason}${seat.repairReason ? " · " + seat.repairReason : ""}${seat.stagedRowNumber ? ` (${t("Row")} ${seat.stagedRowNumber})` : ""}`}
                                                 onMouseEnter={() => setHoveredSeatId(seat.seatId)}
                                                 onMouseLeave={() => setHoveredSeatId(null)}
                                                 onFocus={() => setHoveredSeatId(seat.seatId)}
@@ -280,16 +280,17 @@ export function CompactImportAllocationPicker({
                                                 onClick={() => onDraftChange("seat", selected ? "" : seat.label)}
                                                 className={cn(
                                                     pickerSeatButtonBaseClass,
-                                                    selected ? pickerSeatSelectedClass : occupied ? pickerSeatOccupiedClass : pickerSeatAvailableClass
+                                                    seat.repairReason ? pickerSeatOccupiedClass : selected ? pickerSeatSelectedClass : occupied ? pickerSeatOccupiedClass : pickerSeatAvailableClass
                                                 )}
                                             >
                                                 {occupied ? <Lock className="h-3 w-3" /> : selected ? <Check className="h-3 w-3" /> : null}
                                                 <span>{seat.label}</span>
+                                                {seat.repairReason && <span className="text-[9px]">{t("Under repair")}</span>}
                                                 {occupied && <span className="text-[9px]">{seat.source === "staged" ? t("Draft") : t("Taken")}</span>}
                                             </button>
                                             {hoveredSeatId === seat.seatId && (seat.occupiedBy || seat.source !== "available") && (
                                                 <div className={pickerTooltipClass}>
-                                                    {seat.occupiedBy ?? seat.source}
+                                                    {seat.repairReason ?? seat.occupiedBy ?? seat.source}
                                                 </div>
                                             )}
                                         </div>
