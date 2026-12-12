@@ -26,6 +26,8 @@ or imply owner approval.
 | [0007](./0007-explicit-owner-trials-and-core-imports.md) | Proposed | Explicit owner trial tiers and core spreadsheet import |
 | [0008](./0008-independent-branch-agreements.md) | Proposed | Independent branch agreements and structural initialization |
 | [0009](./0009-openai-import-mapping.md) | Proposed | OpenAI for reviewed import mapping |
+| [0012](./0012-reviewed-qr-admissions.md) | Proposed | Reviewed QR admission applications |
+| [0013](./0013-student-self-attendance.md) | Proposed | Desk-linked member identities and reception attendance |
 
 ## Naming and status
 
