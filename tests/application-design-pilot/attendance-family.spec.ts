@@ -37,6 +37,18 @@ test("real attendance route retains roster, confirmation, and compact history", 
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: `${evidence}/attendance-${info.project.name}.png`, animations: "disabled" });
     await page.locator(".ui-record-card:visible").first().screenshot({ path: `${evidence}/attendance-card-${info.project.name}.png`, animations: "disabled" });
+    await expect(page.getByRole("button", { name: "Scan student card" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "First visit only" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Every visit" })).toBeVisible();
+    const reception = page.getByRole("link", { name: /Show reception QR/ });
+    await expect(reception).toHaveAttribute("href", "/student-attendance/reception/pilot");
+    await expect(reception).toHaveAttribute("target", "_blank");
+    await page.getByRole("button", { name: "Link a student" }).click();
+    const picker = page.getByRole("dialog", { name: "Link a student" });
+    await expect(picker.getByRole("searchbox")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeHidden();
+    expect(commands).toHaveLength(0);
     await page.locator('.ui-record-card:visible').first().getByRole("button", { name: "Mark Present" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();

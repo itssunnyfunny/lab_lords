@@ -55,36 +55,37 @@ export function AttendanceContent({ branchId, access }: { branchId: string; acce
     const needsCorrection = command?.kind === "MARK" && (!today || command.status === "NOT_MARKED" || command.students.some(s => (page?.items.find(r => r.id === s.studentId)?.mark) || page?.items.find(r => r.id === s.studentId)?.status !== "ACTIVE"));
     const canSelect = (r: AttendanceRow) => record.allowed && (correct.allowed || (today && !r.mark && r.status === "ACTIVE"));
     const selectables = page?.items.filter(canSelect) ?? [];
-    return <PageShell className="ui-record-page"><div className="space-y-5">
+    return <PageShell className="ui-record-page"><div className="space-y-2 md:space-y-5">
         <header className="ui-record-header"><div className="min-w-0"><h1>{t("Attendance")}</h1></div>
             <div className="ui-record-actions">
                 {record.allowed && <AppButton density="compact" variant="secondary" icon={ScanLine} onClick={() => setScanner(true)}>{t.owned("Scan student card")}</AppButton>}
                 <AppButton density="compact" variant="secondary" icon={RefreshCw} disabled={loading} onClick={() => void load(pageCursors)}>{t("Refresh")}</AppButton>
             </div></header>
         {!record.allowed && <p className="text-sm text-[color:var(--text-muted)]">{t.error(record.reason)}</p>}
-        {record.allowed && <AppPanel density="compact" padding="none" title={t.owned("Student self check-in")}>
-            <div className={correct.allowed ? "grid divide-y divide-[color:var(--ui-panel-compact-border)] md:grid-cols-2 md:divide-x md:divide-y-0" : ""}>
-                {correct.allowed && <div className="flex min-w-0 flex-col items-start gap-2 p-4">
-                    <h3 className="flex items-center gap-2 text-sm font-semibold"><UserRoundPlus size={18} aria-hidden />{t.owned("First visit only")}</h3>
-                    <p className="text-sm leading-5 text-[color:var(--text-secondary)]">{t.owned("Give the student a private invitation. They scan it on their phone to link their account.")}</p>
-                    <AppButton className="mt-auto w-full sm:w-auto" density="compact" variant="secondary" onClick={() => setLinking(true)}>{t.owned("Link a student")}</AppButton>
+        {record.allowed && <AppPanel density="compact" padding="none">
+            <h2 className="sr-only md:not-sr-only md:border-b md:border-[color:var(--ui-panel-header-border)] md:px-4 md:py-3 md:text-sm md:font-semibold md:text-[color:var(--ui-panel-title)]">{t.owned("Student self check-in")}</h2>
+            <div className={correct.allowed ? "grid grid-cols-2 divide-x divide-[color:var(--ui-panel-compact-border)]" : ""}>
+                {correct.allowed && <div className="flex min-w-0 flex-col items-start gap-1 p-2 md:gap-2 md:p-4">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold"><UserRoundPlus className="hidden md:block" size={18} aria-hidden />{t.owned("First visit only")}</h3>
+                    <p className="sr-only md:not-sr-only md:text-sm md:leading-5 md:text-[color:var(--text-secondary)]">{t.owned("Give the student a private invitation. They scan it on their phone to link their account.")}</p>
+                    <AppButton className="mt-auto w-full max-md:!px-1 md:w-auto" density="compact" variant="secondary" onClick={() => setLinking(true)}>{t.owned("Link a student")}</AppButton>
                 </div>}
-                <div className="flex min-w-0 flex-col items-start gap-2 p-4">
-                    <h3 className="flex items-center gap-2 text-sm font-semibold"><QrCode size={18} aria-hidden />{t.owned("Every visit")}</h3>
-                    <p className="text-sm leading-5 text-[color:var(--text-secondary)]">{t.owned("Keep one QR on display. Students scan it when they arrive and again when they leave.")}</p>
-                    <a className={appActionClassName("primary") + " mt-auto w-full sm:w-auto"} href={`/student-attendance/reception/${encodeURIComponent(branchId)}`} target="_blank" rel="noopener noreferrer">
-                        {t.owned("Show reception QR")}<ExternalLink size={15} aria-hidden /><span className="sr-only">{t.owned("Opens in a new tab")}</span>
+                <div className="flex min-w-0 flex-col items-start gap-1 p-2 md:gap-2 md:p-4">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold"><QrCode className="hidden md:block" size={18} aria-hidden />{t.owned("Every visit")}</h3>
+                    <p className="sr-only md:not-sr-only md:text-sm md:leading-5 md:text-[color:var(--text-secondary)]">{t.owned("Keep one QR on display. Students scan it when they arrive and again when they leave.")}</p>
+                    <a className={appActionClassName("primary") + " mt-auto w-full max-md:!px-1 md:w-auto"} href={`/student-attendance/reception/${encodeURIComponent(branchId)}`} target="_blank" rel="noopener noreferrer">
+                        {t.owned("Show reception QR")}<ExternalLink className="hidden md:block" size={15} aria-hidden /><span className="sr-only">{t.owned("Opens in a new tab")}</span>
                     </a>
                 </div>
             </div>
         </AppPanel>}
         <AppPanel density="compact" padding="none" aria-label={t(open ? "Open visits" : "Daily attendance")}>
-            <div className="space-y-2 border-b border-[color:var(--ui-panel-compact-border)] p-4">
-                <h2 className="font-semibold">{t.owned("Attendance register")}</h2>
-                <p className="text-sm text-[color:var(--text-secondary)]">{t.owned("Open visits shows who is here now. Daily attendance shows arrival and departure times.")}</p>
+            <div className="border-b border-[color:var(--ui-panel-compact-border)] p-2 md:space-y-2 md:p-4">
+                <h2 className="sr-only md:not-sr-only md:font-semibold">{t.owned("Attendance register")}</h2>
+                <p className="sr-only md:not-sr-only md:text-sm md:text-[color:var(--text-secondary)]">{t.owned("Open visits shows who is here now. Daily attendance shows arrival and departure times.")}</p>
                 <div className="flex flex-wrap gap-2"><AppButton density="compact" variant={!open ? "primary" : "secondary"} aria-pressed={!open} onClick={() => setOpen(false)}>{t("Daily attendance")}</AppButton><AppButton density="compact" variant={open ? "primary" : "secondary"} aria-pressed={open} onClick={() => { setOpen(true); setStatus("ALL"); }}>{t("Open visits")}</AppButton></div>
             </div>
-            <div className="ui-attendance-filters grid grid-cols-2 gap-x-3 gap-y-1 p-3 lg:grid-cols-4">
+            <div className="ui-attendance-filters grid grid-cols-2 gap-x-3 gap-y-1 px-3 py-1 md:py-3 lg:grid-cols-4">
                 <label className={formLabelClass}>{t("Date")}<input aria-label={t("Attendance date")} className={`${formControlClass} mt-1 min-h-11 p-2`} type="date" value={date || page?.date || ""} max={page?.today} onChange={e => { setDate(e.target.value); setShift(""); }} /></label>
                 <label className={formLabelClass}>{t("Search name or phone")}<input className={`${formControlClass} mt-1 min-h-11 p-2`} type="search" maxLength={100} value={search} onChange={e => setSearch(e.target.value)} /></label>
                 <details className="col-span-1 open:col-span-2 ui-context-help"><summary className="!min-h-11">{t.owned("More filters")}{status !== "ALL" || shift ? ` · ${t.owned("Active")}` : ""}</summary><div className="grid grid-cols-2 gap-3 pt-2">
