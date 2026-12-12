@@ -12,14 +12,15 @@ import type { BranchReport } from "@/lib/branchReports";
 import type { BranchAccess } from "@/types";
 import { cn } from "@/lib/utils";
 import { financialCalendarDate } from "@/lib/feeReceiptDates";
+import { dashboardToday } from "@/lib/dashboardMath";
 import { useDashboardResource } from "./shared";
 
 export function ReportsContent({ branchId, access }: { branchId: string; access: BranchAccess }) {
     const t = useTranslation();
     const { documentLanguage, formatNumber } = useUserPreferences();
     const [kind, setKind] = useState(access.permissions.view_payments ? "fees" : "students");
-    const [from, setFrom] = useState(() => `${new Date().toISOString().slice(0, 7)}-01`);
-    const [through, setThrough] = useState(() => new Date().toISOString().slice(0, 10));
+    const [through, setThrough] = useState(() => dashboardToday(new Date(), access.timezone ?? "Asia/Kolkata"));
+    const [from, setFrom] = useState(() => `${through.slice(0, 7)}-01`);
     const [status, setStatus] = useState("ALL");
     const [search, setSearch] = useState("");
     const [busy, setBusy] = useState(false);

@@ -6,6 +6,7 @@ import { SettingsField, SettingsSelect } from "@/components/settings/SettingsWor
 import { OrganizationBillingContent } from "@/components/billing/OrganizationBillingContent";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import type { WorkspaceDirectoryOrganization } from "@/types";
+import { isCheckoutBillingPlanId } from "@/lib/billingPlans";
 import { accountBillingContext, accountBillingHref, accountWorkspaceReturn } from "@/lib/accountNavigation";
 
 export function AccountBilling({ organizations, organizationId, branchId }: {
@@ -13,6 +14,9 @@ export function AccountBilling({ organizations, organizationId, branchId }: {
 }) {
     const router = useRouter(), search = useSearchParams(), t = useTranslation();
     const { organization, branch } = accountBillingContext(organizations, { organizationId, branchId, returnTo: search.get("returnTo") })!;
+    // The pricing choice is a navigation hint until the owner picks a branch for review.
+    const planHint = search.get("billingPlan");
+    const pendingPlan = !branch && isCheckoutBillingPlanId(planHint) ? planHint : undefined;
     const returnPath = accountBillingHref(organization.id, branch?.id, accountWorkspaceReturn(organization, branch?.id, search.get("returnTo")));
     useEffect(() => {
         const refresh = () => router.refresh();
@@ -28,11 +32,11 @@ export function AccountBilling({ organizations, organizationId, branchId }: {
     function select(org: string, selectedBranch?: string) {
         const selected = organizations.find(item => item.id === org);
         if (!selected) return;
-        router.push(accountBillingHref(org, selectedBranch, accountWorkspaceReturn(selected, selectedBranch)));
+        router.push(accountBillingHref(org, selectedBranch, accountWorkspaceReturn(selected, selectedBranch), pendingPlan));
     }
     return <div className="mx-auto max-w-6xl space-y-4">
         {organizations.length > 1 && <SettingsField label={t("Organization")}><SettingsSelect value={organizationId} onValueChange={value => select(value)} options={organizations.map(org => ({ value: org.id, label: org.name }))} /></SettingsField>}
-        <BranchBillingSummary organization={organization} selectedBranchId={branch?.id} returnTo={search.get("returnTo")} />
+        <BranchBillingSummary organization={organization} selectedBranchId={branch?.id} returnTo={search.get("returnTo")} pendingPlan={pendingPlan} />
         {branch && <OrganizationBillingContent key={organization.id + ":" + branch.id} orgId={organization.id} branchId={branch.id} branchName={branch.name} returnPath={returnPath} />}
     </div>;
 }

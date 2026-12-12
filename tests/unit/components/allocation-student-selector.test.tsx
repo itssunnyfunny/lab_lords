@@ -20,6 +20,11 @@ vi.mock("react", async original => ({
             if (!Object.is(next, hooks.values[index])) { hooks.values[index] = next; hooks.dirty = true; }
         }];
     },
+    useRef: (initial: unknown) => {
+        const index = hooks.cursor++;
+        if (!(index in hooks.values)) hooks.values[index] = { current: initial };
+        return hooks.values[index];
+    },
     useEffect: (effect: () => void | (() => void), deps: unknown[]) => {
         const index = hooks.cursor++;
         const previous = hooks.values[index] as unknown[] | undefined;
@@ -34,6 +39,9 @@ vi.mock("react", async original => ({
 }));
 vi.mock("@/components/settings/LocalizedText", () => ({
     useTranslation: () => (text: string) => text, LocalizedError: "localized-error",
+}));
+vi.mock("@/components/settings/UserPreferencesApplier", () => ({
+    useUserPreferences: () => ({ ownerKey: "signed-in-user" }),
 }));
 vi.mock("@/components/ui/InlineFieldError", () => ({
     useInlineFieldErrors: () => mocks.fields, FieldError: "field-error",
@@ -73,7 +81,13 @@ function mount(preselectedStudentId?: string) {
         render,
         choose: () => { render().find(node => node.props["aria-pressed"] !== undefined)!.props.onClick!(); },
         checkbox: () => render().find(node => node.props.type === "checkbox"),
+        click: async (label: string) => {
+            const button = render().find(node => node.props.children === label);
+            if (!button?.props.onClick) throw new Error(`Missing button: ${label}`);
+            await button.props.onClick();
+        },
         confirm: async () => { await render().find(node => node.props.children === "Confirm")!.props.onClick!(); },
+        setOpen: (isOpen: boolean) => { props.isOpen = isOpen; render(); },
     };
 }
 async function flush() { for (let i = 0; i < 10; i++) await Promise.resolve(); }
@@ -116,6 +130,76 @@ describe("allocation student selector", () => {
             method: "PATCH", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ id: "student", feeLinkedShiftId: "shift", feeLinkedMultiShiftId: null }),
         }]);
+    });
+
+    it("retries only the fee update after the seat assignment succeeds", async () => {
+        options(true);
+        const dialog = mount("student"); await flush();
+        dialog.checkbox()!.props.onChange!({ target: { checked: true } });
+        mocks.fetch.mockResolvedValueOnce({ ok: true });
+        mocks.fetch.mockRejectedValueOnce(new Error("Connection interrupted"));
+        await dialog.confirm();
+        expect(mocks.close).not.toHaveBeenCalled();
+        expect(dialog.checkbox()).toBeUndefined();
+
+        mocks.fetch.mockResolvedValueOnce({ ok: true });
+        await dialog.click("Retry fee update");
+
+        const writes = mocks.fetch.mock.calls.slice(1);
+        expect(writes.map(([, options]) => options.method)).toEqual(["POST", "PATCH", "PATCH"]);
+        expect(writes[2]).toEqual(writes[1]);
+        expect(mocks.success).toHaveBeenCalledOnce();
+        expect(mocks.close).toHaveBeenCalledOnce();
+    });
+
+    it("refreshes the saved seat when closing a partial save and starts fresh on reopen", async () => {
+        options(true);
+        const dialog = mount("student"); await flush();
+        dialog.checkbox()!.props.onChange!({ target: { checked: true } });
+        mocks.fetch.mockResolvedValueOnce({ ok: true });
+        mocks.fetch.mockResolvedValueOnce({ ok: false, json: async () => ({ error: "Fee update failed" }) });
+        await dialog.confirm();
+        await dialog.click("Close");
+        expect(mocks.success).toHaveBeenCalledOnce();
+        expect(mocks.close).toHaveBeenCalledOnce();
+        dialog.setOpen(false);
+        options(true);
+        dialog.setOpen(true); await flush();
+        expect(dialog.checkbox()?.props).toMatchObject({ checked: false });
+
+        mocks.fetch.mockResolvedValueOnce({ ok: true });
+        await dialog.confirm();
+        expect(mocks.fetch.mock.calls.at(-1)?.[1].method).toBe("POST");
+    });
+
+    it("reports a failed student lookup when no student was preselected", async () => {
+        mocks.fetch.mockRejectedValueOnce(new Error("Unable to load students"));
+        const dialog = mount(); await flush();
+        expect(dialog.render().some(node => node.type === "localized-error"
+            && "error" in node.props && node.props.error === "Unable to load students")).toBe(true);
+        options(true);
+        await dialog.click("Retry"); dialog.render(); await flush();
+        dialog.choose();
+        expect(dialog.checkbox()).toBeDefined();
+    });
+
+    it("ignores duplicate confirmations and skips the fee write if the dialog closed during assignment", async () => {
+        options(true);
+        const dialog = mount("student"); await flush();
+        dialog.checkbox()!.props.onChange!({ target: { checked: true } });
+        let finishAssignment!: () => void;
+        mocks.fetch.mockImplementationOnce(() => new Promise(resolve => {
+            finishAssignment = () => resolve({ ok: true });
+        }));
+        const confirm = dialog.render().find(node => node.props.children === "Confirm")!.props.onClick!;
+        const first = confirm();
+        await confirm();
+        expect(mocks.fetch).toHaveBeenCalledTimes(2);
+        dialog.setOpen(false);
+        finishAssignment(); await first;
+        expect(mocks.fetch).toHaveBeenCalledTimes(2);
+        expect(mocks.success).not.toHaveBeenCalled();
+        expect(mocks.close).not.toHaveBeenCalled();
     });
 
     it("does not expose fee linking before the selector has resolved", () => {

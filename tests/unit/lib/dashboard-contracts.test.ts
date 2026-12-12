@@ -13,6 +13,13 @@ describe("dashboard calendar and financial definitions", () => {
         expect(dashboardDayStart("2026-03-08", "America/New_York").toISOString()).toBe("2026-03-08T05:00:00.000Z");
         expect(dashboardDayStart("2026-03-09", "America/New_York").toISOString()).toBe("2026-03-09T04:00:00.000Z");
     });
+    it("starts a day at its first valid instant when midnight is skipped", () => {
+        // Cairo jumped directly from July 31 at 23:59:59 to August 1 at 01:00.
+        const start = dashboardDayStart("2014-08-01", "Africa/Cairo");
+        expect(start.toISOString()).toBe("2014-07-31T22:00:00.000Z");
+        expect(dashboardToday(new Date(start.getTime() - 1), "Africa/Cairo")).toBe("2014-07-31");
+        expect(dashboardToday(start, "Africa/Cairo")).toBe("2014-08-01");
+    });
     it("builds complete leap-month dates and handles year boundaries", () => {
         expect(dashboardMonth("2028-02", "Asia/Kolkata").days).toHaveLength(29);
         expect(dashboardDateOffset("2026-12-31", 1)).toBe("2027-01-01");

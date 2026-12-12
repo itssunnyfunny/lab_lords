@@ -29,7 +29,8 @@ import { BranchAccessGuard } from "@/components/auth/BranchAccessGuard";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, History, Ban, MoreHorizontal } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, use } from "react";
 import { payments, type PaymentListItem } from "@/lib/api/payments";
-import { format, addMonths, subMonths } from "date-fns";
+import { dashboardToday } from "@/lib/dashboardMath";
+import { attendanceTimezone } from "@/lib/attendance";
 import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { BRANCH_PAGE_ACCESS } from "@/lib/branchPageAccess";
@@ -58,6 +59,7 @@ export default function PaymentsPage({ params }: { params: Promise<{ branchId: s
                         key={branchId}
                         branchId={branchId}
                         owner={access.isOwner}
+                        timezone={attendanceTimezone(access.timezone)}
                         recordDecision={recordDecision}
                         waiveDecision={waiveDecision}
                         generateDecision={generateDecision}
@@ -72,18 +74,20 @@ function PaymentsContent({
     branchId,
     recordDecision,
     owner,
+    timezone,
     waiveDecision,
     generateDecision,
 }: {
     branchId: string;
     owner: boolean;
+    timezone: string;
     recordDecision: CapabilityDecision;
     waiveDecision: CapabilityDecision;
     generateDecision: CapabilityDecision;
 }) {
     const t = useTranslation();
     const toast = useToast();
-    const { formatDate, formatNumber, interfaceLanguage, timezone } = useUserPreferences();
+    const { formatDate, formatNumber, interfaceLanguage } = useUserPreferences();
     const searchParams = useSearchParams();
     const targetPaymentId = searchParams.get("paymentId");
     const targetStatus = searchParams.get("status");
@@ -101,11 +105,10 @@ function PaymentsContent({
     const showWaiveAction = waiveDecision.allowed || waiveDecision.blocker !== "permission";
     const showGenerateAction = generateDecision.allowed || generateDecision.blocker !== "permission";
 
-    const [currentDate, setCurrentDate] = useState(() => (
-        targetMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(targetMonth)
-            ? new Date(`${targetMonth}-01T12:00:00`)
-            : new Date()
-    ));
+    const requestedMonth = targetMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(targetMonth) ? targetMonth : null;
+    const [selectedMonth, setSelectedMonth] = useState(requestedMonth);
+    const currentMonth = dashboardToday(new Date(), timezone).slice(0, 7);
+    const monthStr = selectedMonth ?? currentMonth;
     const [activeTab, setActiveTab] = useState<PaymentTab>(() => (
         targetStatus === "PAID" || targetStatus === "WAIVED" ? targetStatus : "DUE"
     ));
@@ -134,7 +137,6 @@ function PaymentsContent({
     const requestVersion = useRef(0);
     const activeQuery = useRef<string | null>(null);
     const pagination = useRef<{ cursor: string | null; pending: boolean }>({ cursor: null, pending: false });
-    const monthStr = format(currentDate, "yyyy-MM");
     const queryKey = JSON.stringify([branchId, monthStr, activeTab, targetPaymentId, targetStatus]);
 
     const loadPayments = useCallback(async (cursor?: string, append = false) => {
@@ -224,13 +226,11 @@ function PaymentsContent({
     }, [loadPayments, queryKey]);
 
     useEffect(() => {
-        if (targetMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(targetMonth)) {
-            setCurrentDate(new Date(`${targetMonth}-01T12:00:00`));
-        }
+        if (requestedMonth) setSelectedMonth(requestedMonth);
         if (targetStatus === "DUE" || targetStatus === "PAID" || targetStatus === "WAIVED") {
             setActiveTab(targetStatus);
         }
-    }, [targetMonth, targetStatus]);
+    }, [requestedMonth, targetStatus]);
 
     useEffect(() => {
         if (loading || !targetPaymentId) return;
@@ -287,7 +287,11 @@ function PaymentsContent({
     };
 
     const handleMonthChange = (direction: "prev" | "next") => {
-        setCurrentDate(prev => direction === "prev" ? subMonths(prev, 1) : addMonths(prev, 1));
+        setSelectedMonth(previous => {
+            const month = new Date(`${previous ?? currentMonth}-01T00:00:00Z`);
+            month.setUTCMonth(month.getUTCMonth() + (direction === "prev" ? -1 : 1));
+            return month.toISOString().slice(0, 7);
+        });
     };
 
     const handleMarkPaid = (id: string) => {
@@ -320,9 +324,6 @@ function PaymentsContent({
     const dueCount = paymentTotals.DUE;
     const paidCount = paymentTotals.PAID;
     const waivedCount = paymentTotals.WAIVED;
-
-    const isCurrentMonth = (date: Date) => formatDate(date, { year: "numeric", month: "2-digit" })
-        === formatDate(new Date(), { year: "numeric", month: "2-digit" });
 
     const formatPaymentAmount = (amount: number) =>
         formatNumber(amount, {
@@ -433,8 +434,8 @@ function PaymentsContent({
                         <ChevronLeft className="h-4 w-4" />
                     </AppButton>
                     <div className="min-w-[132px] text-center">
-                        <div className="font-semibold text-[color:var(--text-primary)]">{formatDate(currentDate, { month: "long", year: "numeric" })}</div>
-                        {isCurrentMonth(currentDate) && (
+                        <div className="font-semibold text-[color:var(--text-primary)]">{formatDate(`${monthStr}-01T00:00:00Z`, { month: "long", year: "numeric", timeZone: "UTC" })}</div>
+                        {monthStr === currentMonth && (
                             <div className="text-xs font-medium text-[color:var(--ui-form-accent)]">{t("Current month")}</div>
                         )}
                     </div>

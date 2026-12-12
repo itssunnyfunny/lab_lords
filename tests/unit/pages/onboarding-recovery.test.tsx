@@ -52,6 +52,7 @@ vi.mock("@/components/ui", () => ({ AppButton: "app-button", AppSelect: "app-sel
 vi.mock("@/components/basic/useBasicNavigationGuard", () => ({ useBasicNavigationGuard: mocks.navigationGuard }));
 
 import OnboardingPage from "@/components/onboarding/OnboardingWizard";
+import { SeatNumberingBuilder, createRangeSeatNumbering } from "@/components/seats/SeatNumberingBuilder";
 import { onboardingStorageKey, readOnboardingCommand } from "@/lib/onboardingPendingCommand";
 
 type Node = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
@@ -148,6 +149,27 @@ describe("onboarding page recovery", () => {
         expect(mocks.push).toHaveBeenCalledWith("/branch/branch-1");
         expect(page.has("Your workspace is ready")).toBe(true);
         expect(mocks.navigationGuard.mock.lastCall?.[0]()).toBe(true);
+    });
+
+    it("reveals a collapsed custom seat range when the seat count no longer matches", () => {
+        const page = mount();
+        page.input("branchName", "Test library");
+        page.input("ownerPhone", "9999999999");
+        page.click("Continue");
+        page.input("seatCount", "10");
+        page.input("daily-price", "500");
+        page.click("Use custom seat labels, such as A1 or B1");
+        const editor = page.render().find(node => node.type === SeatNumberingBuilder)!;
+        (editor.props.onChange as (value: ReturnType<typeof createRangeSeatNumbering>) => void)(createRangeSeatNumbering(10));
+        page.click("Hide seat label settings");
+        page.input("seatCount", "12");
+        page.click("Continue");
+        expect(page.render().some(node => node.type === SeatNumberingBuilder)).toBe(true);
+        expect(page.has("Try the plan that fits your work")).toBe(false);
+        page.input("seatCount", "10");
+        page.click("Continue");
+        expect(page.has("Try the plan that fits your work")).toBe(true);
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it("waits for account identity and never exposes a form while signed out", () => {

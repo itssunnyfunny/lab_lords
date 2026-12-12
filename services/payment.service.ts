@@ -16,7 +16,8 @@ import {
 import type { StaffAction } from "@/types";
 import { Prisma } from "@/app/generated/prisma/client";
 import { runSerializableTransaction } from "@/lib/serializableTransaction";
-import { startOfDay, startOfMonth, endOfMonth } from "date-fns";
+import { startOfDay } from "date-fns";
+import { paymentMonthBounds } from "@/lib/dashboardMath";
 import { missingMonthlyFees, PAYMENT_INSERT_BATCH_SIZE, STUDENT_GENERATION_BATCH_SIZE } from "@/services/studentFeePeriod";
 import { matchesStudentFeeCycle, studentFeeDay } from "@/utils/studentBillingCycles";
 import { EntitlementService } from "@/services/entitlement.service";
@@ -436,7 +437,8 @@ export class PaymentService {
         pagination?: PaymentListPagination
     ): Promise<PagedResult<PaymentListRecord> | PaymentListRecord[]> {
         await this.assertBranchAccess(userId, branchId, "view_payments");
-        const overdueBefore = overdueCutoff(await readBranchPaymentOverduePolicy(branchId));
+        const policy = await readBranchPaymentOverduePolicy(branchId);
+        const overdueBefore = overdueCutoff(policy);
         const listRecord = (payment: StoredPaymentListRecord): PaymentListRecord => ({
             ...payment,
             isOverdue: payment.status === "DUE" && remainingFee(payment) > 0 && payment.dueDate < overdueBefore,
@@ -449,49 +451,19 @@ export class PaymentService {
         };
 
         if (month) {
-            const start = startOfMonth(month);
-            const end = endOfMonth(month);
+            const { start, end } = paymentMonthBounds(month, policy.timezone);
+            const throughMonth = { lt: end };
+            const inMonth = { gte: start, lt: end };
 
-            if (status === PaymentStatus.DUE) {
-                // If asking strictly for DUE, show everything due before or during this month
-                whereClause = {
-                    ...whereClause,
-                    status: PaymentStatus.DUE,
-                    dueDate: { lte: end }
-                };
-            } else if (status === PaymentStatus.PAID || status === PaymentStatus.WAIVED) {
-                // If asking strictly for resolved payments, show only this month
-                whereClause = {
-                    ...whereClause,
-                    status,
-                    dueDate: { gte: start, lte: end }
-                };
-            } else {
-                // Mixed view (default):
-                // Show DUE if (dueDate <= end)    <-- Includes past due
-                // Show PAID/WAIVED if (start <= dueDate <= end) <-- Strict window for resolved payments
-                whereClause = {
+            whereClause = status
+                ? { branchId, status, dueDate: status === PaymentStatus.DUE ? throughMonth : inMonth }
+                : {
                     branchId,
-                    AND: [
-                        {
-                            OR: [
-                                {
-                                    status: PaymentStatus.DUE,
-                                    dueDate: { lte: end }
-                                },
-                                {
-                                    status: PaymentStatus.PAID,
-                                    dueDate: { gte: start, lte: end }
-                                },
-                                {
-                                    status: PaymentStatus.WAIVED,
-                                    dueDate: { gte: start, lte: end }
-                                }
-                            ]
-                        }
-                    ]
+                    OR: [
+                        { status: PaymentStatus.DUE, dueDate: throughMonth },
+                        { status: { in: [PaymentStatus.PAID, PaymentStatus.WAIVED] }, dueDate: inMonth },
+                    ],
                 };
-            }
         }
 
         // Pre-existing zero-price dues retain their cycle identity for imports

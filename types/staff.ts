@@ -47,6 +47,7 @@ export type BranchAccess = {
     branchId: string;
     branchName: string;
     organizationId: string;
+    timezone?: string;
     isOwner: boolean;
     role: BranchAccessRole;
     staffId?: string;
