@@ -1,4 +1,6 @@
 "use client";
+import { AdmissionDeskButton } from "@/components/admissions/AdmissionDesk";
+import { studentFeeLabel } from "@/lib/studentFeeLabel";
 import { appActionClassName } from "@/components/ui/AppButton";
 import { RecordListPage, RecordListSurface, RecordListState } from "@/components/ui/RecordList";
 import { useTranslation } from "@/components/settings/LocalizedText";
@@ -16,7 +18,7 @@ import { AppButton, AppSelect, Dialog, Drawer, useToast } from "@/components/ui"
 import { Button } from "@/components/ui/Button";
 import { BranchAccessGuard } from "@/components/auth/BranchAccessGuard";
 import {
-    Eye, Pencil, PowerOff, Power,
+    KeyRound, PhoneCall, Eye, Pencil, PowerOff, Power,
     AlertTriangle, CheckCircle2, MinusCircle, Clock, ArrowRightLeft, Armchair, Download, Search, UserPlus, MessageCircle,
     Users,
 } from "lucide-react";
@@ -291,7 +293,7 @@ function InactivateDialog({ student, duePayments, canRecordFees, canWaiveFees, o
                         <p className="text-[color:var(--ui-tone-warning-text)] text-sm font-medium mb-1">{t("{count} unpaid billing cycle(s) - {formatCurrency} total", { count: duePayments.length, formatCurrency: formatCurrency(totalDue) })}</p>
                         <ul className="my-2 max-h-32 space-y-1 overflow-y-auto text-sm">
                             {duePayments.map(payment => <li key={payment.id} className="flex justify-between gap-3">
-                                <span>{t(payment.type === "ADMISSION" ? "Admission Fee" : "Monthly Fee")} · {t("Due: {formatDate}", { formatDate: formatDate(payment.dueDate) })}</span>
+                                <span>{t.owned(studentFeeLabel(payment.type))} · {t("Due: {formatDate}", { formatDate: formatDate(payment.dueDate) })}</span>
                                 <span>{formatCurrency(remainingFee(payment))}</span>
                             </li>)}
                         </ul>
@@ -766,9 +768,25 @@ function StudentsContent({
         );
     };
 
-    const renderStudentActions = (item: Student) => (
+    const renderStudentActions = (item: StudentListItem) => (
         <RowActions
             actions={[
+                ...(canViewAllocations ? [{
+                    label: "Allocate Seat", icon: Armchair,
+                    disabled: item.status !== "ACTIVE" || !allocationDecision.allowed,
+                    description: item.status !== "ACTIVE" ? "Reactivate this student before assigning a seat." : allocationDecision.reason ?? undefined,
+                    onClick: () => router.push(getStudentAllocationHref(branchId, item.id, "allocate")),
+                }] : []),
+                ...(getBranchCapabilityDecision(access, "lockersView").allowed ? [{
+                    label: "Lockers", icon: KeyRound,
+                    onClick: () => router.push(`/branch/${branchId}/lockers?studentId=${encodeURIComponent(item.id)}`),
+                }] : []),
+                ...(item.status === "ACTIVE" && canViewAllocations && item.seatAllocations?.some(a => !a.endDate) ? [{
+                    label: "Change Seat", icon: ArrowRightLeft,
+                    disabled: !allocationDecision.allowed,
+                    description: allocationDecision.allowed ? undefined : allocationDecision.reason,
+                    onClick: () => router.push(getStudentAllocationHref(branchId, item.id, "change")),
+                }] : []),
                 { label: "Attendance & QR", icon: Clock, onClick: () => setAttendanceStudent(item) },
                 { label: "Enrollment history", icon: Clock, onClick: () => setHistoryStudent(item) },
                 ...(canViewPayments ? [{
@@ -808,23 +826,6 @@ function StudentsContent({
                     icon: MessageCircle,
                     onClick: () => setWhatsAppTarget(item),
                 }] : []),
-                ...(item.status === "ACTIVE" && canViewAllocations
-                    ? [{
-                        label: "Allocate Seat",
-                        icon: CheckCircle2,
-                        disabled: !allocationDecision.allowed,
-                        description: allocationDecision.allowed ? undefined : allocationDecision.reason,
-                        onClick: () => router.push(getStudentAllocationHref(branchId, item.id, "allocate")),
-                    },
-                    {
-                        label: "Change Seat",
-                        icon: ArrowRightLeft,
-                        disabled: !allocationDecision.allowed,
-                        description: allocationDecision.allowed ? undefined : allocationDecision.reason,
-                        onClick: () => router.push(getStudentAllocationHref(branchId, item.id, "change")),
-                    }]
-                    : []
-                ),
             ]}
         />
     );
@@ -919,8 +920,10 @@ function StudentsContent({
             description={!rosterBusy && !readError ? t("{count} students", { count: studentTotals[activeTab] }) : undefined}
             actions={<>
                 <AppButton density="compact" variant="primary" icon={UserPlus} onClick={() => setIsAddModalOpen(true)} disabled={!manageDecision.allowed} title={manageDecision.allowed ? undefined : manageDecision.reason}>{t("Add student")}</AppButton>
+                <AdmissionDeskButton access={access} onChanged={() => { void loadStudentPage(); void loadAuxiliaryData(); }} />
                 <Link className={appActionClassName("secondary")} href={`/branch/${branchId}/onboarding/import`}>{t("Import")}</Link>
                 <RowActionsMenu buttonLabel="Tools" showButtonLabel actions={[
+                    { label: "Enquiry callbacks", icon: PhoneCall, onClick: () => router.push(`/branch/${branchId}/desk/enquiries`) },
                     { label: exporting ? "Exporting…" : "Export", icon: Download, onClick: () => void handleExportStudents(), disabled: exporting || rosterBusy || Boolean(readError) },
                     ...(canViewWhatsApp ? [{ label: "Bulk WhatsApp consent", icon: Users, onClick: () => setWhatsAppBulkOpen(true), disabled: !canManageWhatsApp, description: canManageWhatsApp ? undefined : t("You need WhatsApp management permission to record bulk consent.") }] : []),
                 ]} />
@@ -1265,7 +1268,7 @@ function FeeDetailsDrawer({ isOpen, onClose, student, financials, branchId, canR
                                     )}>
                                         <div>
                                             <div className="text-sm font-medium text-[color:var(--text-primary)]">
-                                                {p.type === "ADMISSION" ? t("Admission Fee") : t("Monthly Fee")}
+                                                {t.owned(studentFeeLabel(p.type))}
                                             </div>
                                             <div className="text-xs text-textSecondary">{t("Due: {formatDate}", { formatDate: formatDate(p.dueDate) })}</div>
                                         </div>
