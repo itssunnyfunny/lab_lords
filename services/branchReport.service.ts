@@ -51,7 +51,7 @@ export class BranchReportService {
                     select: { student: { select: { name: true } }, type: true, periodStart: true, periodEnd: true, dueDate: true,
                         amount: true, collectedAmount: true, waivedAmount: true, ledgerBacked: true, status: true }, orderBy: [{ dueDate: "asc" }, { id: "asc" }], take });
                 assertReportLimit(records);
-                rows = records.map(row => [row.student.name, label(row.type), day(row.periodStart), day(row.periodEnd),
+                rows = records.map(row => [row.student.name, label(row.type === "LOCKER_RENT" ? "Locker rent" : row.type), day(row.periodStart), day(row.periodEnd),
                     day(row.dueDate), row.amount,
                     !row.ledgerBacked && row.status === "PAID" ? row.amount : row.collectedAmount,
                     !row.ledgerBacked && row.status === "WAIVED" ? row.amount : row.waivedAmount,

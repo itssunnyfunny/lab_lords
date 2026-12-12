@@ -23,6 +23,17 @@ const map: MultiShiftSeatMap = {
 };
 
 describe("multi-shift paginated seat view state", () => {
+    it("keeps repair blocks distinct from occupied seats throughout paginated filters", () => {
+        const repaired: MultiShiftSeatMap = { ...map, totalSeats: 5, blockedCount: 2, seats: [
+            ...map.seats, { seatId: "repair", label: "5", status: "BLOCKED", occupied: false, occupiedBy: null, repairReason: "Broken socket" },
+        ] };
+        expect(getMultiShiftBranchStatusCount(repaired, "REPAIR")).toBe(1);
+        expect(getMultiShiftBranchStatusCount(repaired, "BLOCKED")).toBe(1);
+        expect(getUnloadedMultiShiftMatchCount(repaired, ["seat_1"], "BLOCKED")).toBe(0);
+        expect(getUnloadedMultiShiftMatchCount(repaired, ["seat_1"], "REPAIR")).toBe(1);
+        expect(getUnloadedMultiShiftMatchCount(repaired, ["repair"], "REPAIR")).toBe(0);
+        expect(getMultiShiftBranchStatusCount(repaired, "AVAILABLE")).toBe(2);
+    });
     it("uses one component ID for an atomic grouped bundle release", () => {
         expect(getAtomicReleaseAllocationId(["bundle_a", "bundle_b", "bundle_c"])).toBe("bundle_a");
         expect(getAtomicReleaseAllocationId("single")).toBe("single");

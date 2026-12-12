@@ -118,6 +118,7 @@ export class SeatAllocationService {
         if (!seat || (expectedBranchId && seat.branchId !== expectedBranchId)) throw new Error("Seat not found");
         const branchId = seat.branchId;
         await AccessPolicy.authorizeRecord(userId, branchId, "seat_allocation", "Seat", tx, true);
+        if (seat.repairReason) throw new Error("Seat is under repair.");
 
             // 3. Fetch student
             const student = await tx.student.findUnique({ where: { id: studentId } });
@@ -378,9 +379,10 @@ export class SeatAllocationService {
 
         const targetSeat = await tx.seat.findUnique({
             where: { id: newSeatId, branchId },
-            select: { branchId: true },
+            select: { branchId: true, repairReason: true },
         });
         if (!targetSeat) throw new AllocationMoveError("Seat not found.", 404);
+        if (targetSeat.repairReason) throw new AllocationMoveError("Seat is under repair.", 409);
         if (targetSeat.branchId !== branchId) {
             throw new AllocationMoveError("Seat does not belong to this branch.", 400);
         }

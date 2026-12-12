@@ -71,7 +71,7 @@ export class ImportTemplateService {
       where: { id: branchId },
       select: {
         name: true,
-        seats: { select: { label: true }, orderBy: { label: "asc" } },
+        seats: { where: { repairReason: null }, select: { label: true }, orderBy: { label: "asc" } },
         shifts: {
           where: { status: "ACTIVE" },
           select: { name: true },

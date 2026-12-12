@@ -1,3 +1,12 @@
+import { seatWorkflowMessages } from "./seatWorkflow";
+import { enquiryFlowMessages } from "./enquiryFlow";
+import { expenseFlowMessages } from "./expenseFlow";
+import { lockerFlowMessages } from "./lockerFlow";
+import { attendanceWorkflowMessages } from "./attendanceWorkflow";
+import { enquiryMessages } from "./enquiries";
+import { admissionIntakeMessages } from "./admissionIntake";
+import { shiftWaitlistMessages } from "./shiftWaitlist";
+import { seatRepairDeskMessages } from "./seatRepairDesk";
 import { basicProductMessages } from "./basicProduct";
 import { basicWorkspaceMessages } from "./basicWorkspace";
 import { common } from "./common";
@@ -27,7 +36,7 @@ import { importGuidanceMessages } from "./importGuidance";
 import { guidedImportExperienceMessages } from "./guidedImportExperience";
 import { ownerSetupMessages } from "./ownerSetup";
 
-export const messages = { ...basicProductMessages, ...basicWorkspaceMessages, ...auditCloseoutMessages, ...referenceDashboardMessages, ...dashboardFeatureMessages, ...dashboardMessages, ...common, ...operations, ...attendanceMessages, ...documentMessages, ...management, ...whatsappMessages, ...errorMessages, ...settingsMessages, ...importMessages, ...analyticsMessages, ...billingMessages, ...workspaceMessages, ...whatsappDetails, ...detailMessages, ...operationalLabels, ...billingOutcomes, ...navigationRestorationMessages, ...onboardingMessages, ...importGuidanceMessages, ...guidedImportExperienceMessages, ...ownerSetupMessages } as const;
+export const messages = { ...seatWorkflowMessages, ...enquiryFlowMessages, ...expenseFlowMessages, ...lockerFlowMessages, ...attendanceWorkflowMessages, ...seatRepairDeskMessages, ...shiftWaitlistMessages, ...admissionIntakeMessages, ...enquiryMessages, ...basicProductMessages, ...basicWorkspaceMessages, ...auditCloseoutMessages, ...referenceDashboardMessages, ...dashboardFeatureMessages, ...dashboardMessages, ...common, ...operations, ...attendanceMessages, ...documentMessages, ...management, ...whatsappMessages, ...errorMessages, ...settingsMessages, ...importMessages, ...analyticsMessages, ...billingMessages, ...workspaceMessages, ...whatsappDetails, ...detailMessages, ...operationalLabels, ...billingOutcomes, ...navigationRestorationMessages, ...onboardingMessages, ...importGuidanceMessages, ...guidedImportExperienceMessages, ...ownerSetupMessages } as const;
 export type MessageKey = keyof typeof messages;
 const lookup: Readonly<Record<string, readonly [string, string]>> = messages;
 const localizedMessages = new Set<string>(Object.values(lookup).flat());

@@ -9,6 +9,19 @@ datasource db {
 }
 
 model User {
+  enquiryCallbacks BranchEnquiryCallback[]
+  assignedEnquiries BranchEnquiry[] @relation("EnquiryAssignee")
+  recordedEnquiries BranchEnquiry[] @relation("EnquiryCreator")
+  waitlistChanges ShiftWaitlistEntry[]
+  seatRepairEvents SeatRepairEvent[]
+  lockersCreated Locker[]
+  lockersIssued LockerRental[] @relation("LockerIssuedBy")
+  lockersReturned LockerRental[] @relation("LockerReturnedBy")
+  attendanceMembership StudentAttendanceLink? @relation("AttendanceMember")
+  attendanceLinksManaged StudentAttendanceLink[] @relation("AttendanceLinkManager")
+  receptionCodesManaged AttendanceReceptionCode[]
+  expensesRecorded BranchExpense[] @relation("ExpenseRecorder")
+  expensesReversed BranchExpense[] @relation("ExpenseReversal")
   allocationMoveCommands AllocationMoveCommand[]
   membershipTermRevisions MembershipTermRevision[]
   dashboardTasksCreated DashboardTask[] @relation("DashboardTaskCreator")
@@ -135,6 +148,13 @@ model BranchBillingAgreement {
 }
 
 model Branch {
+  enquiries BranchEnquiry[]
+  admissionIntakeLink AdmissionIntakeLink?
+  admissionApplications AdmissionApplication[]
+  waitlistEntries ShiftWaitlistEntry[]
+  lockers Locker[]
+  attendanceReceptionCode AttendanceReceptionCode?
+  operatingExpenses BranchExpense[]
   billingAgreement BranchBillingAgreement?
   allocationMoveCommands AllocationMoveCommand[]
   membershipTermRevisions MembershipTermRevision[]
@@ -203,6 +223,110 @@ model Branch {
   @@unique([id, organizationId], map: "TI_U_Branch_id_organizationId")
 }
 
+model BranchExpense {
+  id          String @id @default(uuid())
+  requestId   String
+  branchId    String
+  category    String
+  amount      Int
+  paidOn      DateTime @db.Date
+  note        String
+  actorId     String
+  recordedAt  DateTime @default(now())
+  reversedAt  DateTime?
+  reversedBy  String?
+  reason      String?
+  fingerprint String
+  branch      Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  actor       User @relation("ExpenseRecorder", fields: [actorId], references: [id], onDelete: Restrict)
+  reversal    User? @relation("ExpenseReversal", fields: [reversedBy], references: [id], onDelete: Restrict)
+
+  @@index([branchId, paidOn, id])
+  @@unique([branchId, actorId, requestId])
+}
+
+model BranchEnquiry {
+  id          String
+  branchId    String
+  name        String
+  phone       String
+  preference  String
+  source      String
+  nextContact String
+  outcome     String @default("")
+  status      String @default("OPEN")
+  version     Int @default(1)
+  assigneeId  String
+  createdBy   String
+  studentId   String?
+  fingerprint String
+  admissionDecision String?
+  convertedAt DateTime?
+  callbacks BranchEnquiryCallback[]
+  createdAt   DateTime @default(now())
+  branch      Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  assignee    User @relation("EnquiryAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+  creator     User @relation("EnquiryCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  student     Student? @relation(fields: [studentId, branchId], references: [id, branchId], onDelete: Restrict)
+
+  @@id([branchId, id])
+  @@unique([branchId, studentId])
+  @@index([branchId, status, nextContact])
+}
+
+model BranchEnquiryCallback {
+  branchId String
+  enquiryId String
+  version Int
+  actorId String
+  outcome String
+  action String
+  fingerprint String
+  createdAt DateTime @default(now())
+  enquiry BranchEnquiry @relation(fields: [branchId, enquiryId], references: [branchId, id], onDelete: Cascade)
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@id([branchId, enquiryId, version])
+}
+
+model ShiftWaitlistEntry {
+  id           String @id
+  branchId     String
+  shiftId      String
+  studentId    String?
+  name         String
+  phone        String
+  alternatives String @default("")
+  status       String @default("WAITING")
+  offerUntil   String?
+  outcome      String @default("")
+  version      Int @default(1)
+  fingerprint  String
+  actorId      String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  branch       Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  shift        Shift @relation(fields: [shiftId, branchId], references: [id, branchId], onDelete: Restrict)
+  student      Student? @relation(fields: [studentId, branchId], references: [id, branchId], onDelete: Restrict)
+  actor        User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([branchId, shiftId, status, createdAt])
+}
+
+model SeatRepairEvent {
+  id          String @id @default(cuid())
+  branchId    String
+  seatId      String
+  actorId     String
+  revision    Int
+  reason      String?
+  recordedAt  DateTime @default(now())
+  seat        Seat @relation(fields: [seatId, branchId], references: [id, branchId], onDelete: Restrict)
+  actor       User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([seatId, revision])
+  @@index([branchId, recordedAt])
+}
+
 model OnboardingRequest {
   ownerId        String
   idempotencyKey String
@@ -220,6 +344,11 @@ model OnboardingRequest {
 }
 
 model Student {
+  convertedEnquiries BranchEnquiry[]
+  admissionApplications AdmissionApplication[]
+  waitlistEntries ShiftWaitlistEntry[]
+  lockerRentals LockerRental[]
+  attendanceLink StudentAttendanceLink?
   enrollmentHistory     StudentEnrollmentHistory[]
   allocationMoveCommands AllocationMoveCommand[]
   attendanceExpectation AttendanceExpectation?
@@ -261,6 +390,35 @@ model Student {
   importTargets ImportTargetReference[]
 }
 
+model AdmissionIntakeLink {
+  branchId String @id
+  code String? @unique
+  revision Int @default(1)
+  formFields Json @default("{\"name\":\"required\",\"phone\":\"required\",\"preference\":\"optional\"}")
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+}
+
+model AdmissionApplication {
+  id String @id @default(cuid())
+  branchId String
+  requestKey String
+  approvalDecision String?
+  seatDecision String?
+  name String?
+  phone String?
+  preference String?
+  status String @default("PENDING")
+  studentId String?
+  reviewedBy String?
+  createdAt DateTime @default(now())
+  reviewedAt DateTime?
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  student Student? @relation(fields: [studentId, branchId], references: [id, branchId], onDelete: Restrict)
+  @@unique([branchId, requestKey])
+  @@index([branchId, status, createdAt])
+  @@index([createdAt])
+}
+
 model StudentEnrollmentHistory {
   id             String    @id @default(cuid())
   studentId      String
@@ -273,7 +431,45 @@ model StudentEnrollmentHistory {
   @@index([studentId, branchId, endedAt])
 }
 
+model Locker {
+  id String @id @default(cuid())
+  branchId String
+  label String
+  createdAt DateTime @default(now())
+  createdById String
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  rentals LockerRental[]
+  @@unique([id, branchId])
+  @@unique([branchId, label])
+}
+
+model LockerRental {
+  id String @id @default(cuid())
+  branchId String
+  lockerId String
+  studentId String
+  issuedAt DateTime
+  issuedById String
+  returnedAt DateTime?
+  returnedById String?
+  issueKey String
+  requestHash String
+  paymentId String?
+  locker Locker @relation(fields: [lockerId, branchId], references: [id, branchId], onDelete: Restrict)
+  student Student @relation(fields: [studentId, branchId], references: [id, branchId], onDelete: Restrict)
+  issuedBy User @relation("LockerIssuedBy", fields: [issuedById], references: [id], onDelete: Restrict)
+  returnedBy User? @relation("LockerReturnedBy", fields: [returnedById], references: [id], onDelete: Restrict)
+  payment Payment? @relation(fields: [paymentId, studentId, branchId], references: [id, studentId, branchId], onDelete: Restrict)
+  @@unique([paymentId, studentId, branchId])
+  @@unique([branchId, issuedById, issueKey])
+  @@index([lockerId, issuedAt, id])
+}
+
 model Seat {
+  repairReason String?
+  repairRevision Int @default(0)
+  repairEvents SeatRepairEvent[]
   id              String           @id @default(cuid())
   branchId        String
   label           String
@@ -288,6 +484,7 @@ model Seat {
 }
 
 model Shift {
+  waitlistEntries ShiftWaitlistEntry[]
   id                   String                @id @default(cuid())
   branchId             String
   name                 String
@@ -527,6 +724,7 @@ enum RenewalFollowUpOutcome {
 }
 
 model Payment {
+  lockerRental LockerRental?
   ledgerBacked Boolean @default(false)
   collectedAmount Int @default(0)
   waivedAmount Int @default(0)
@@ -2053,6 +2251,7 @@ enum WhatsAppAuditAction {
 }
 
 enum PaymentType {
+  LOCKER_RENT
   ADMISSION
   MONTHLY
 }
@@ -2735,6 +2934,7 @@ model AttendanceMark {
 }
 
 model AttendanceVisit {
+  selfCheckedIn Boolean @default(false)
   id String @id @default(cuid())
   branchId String
   studentId String
@@ -2779,6 +2979,30 @@ model AttendanceCommand {
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
   actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
   @@unique([branchId, key])
+}
+
+model StudentAttendanceLink {
+  studentId String @id
+  branchId String
+  memberUserId String? @unique
+  inviteHash String? @unique
+  inviteExpiresAt DateTime?
+  managedById String
+  updatedAt DateTime @updatedAt
+  student Student @relation(fields: [studentId, branchId], references: [id, branchId], onDelete: Restrict)
+  member User? @relation("AttendanceMember", fields: [memberUserId], references: [id], onDelete: Restrict)
+  managedBy User @relation("AttendanceLinkManager", fields: [managedById], references: [id], onDelete: Restrict)
+  @@unique([studentId, branchId])
+  @@index([branchId])
+}
+
+model AttendanceReceptionCode {
+  branchId String @id
+  codeHash String
+  expiresAt DateTime
+  issuedById String
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  issuedBy User @relation(fields: [issuedById], references: [id], onDelete: Restrict)
 }
 
 enum AuditAction {

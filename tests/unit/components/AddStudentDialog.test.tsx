@@ -72,11 +72,12 @@ let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
     vi.mocked(students.create).mockReset();
     fetchMock = vi.fn(async (url: string) => ({ ok: true, json: async () => url.endsWith("/capacity") ? [] : {
-        shiftId: "full_day", shiftName: "Full day", isReserved: false, totalSeats: 2,
+        shiftId: "full_day", shiftName: "Full day", isReserved: false, totalSeats: 3,
         occupiedCount: 1, availableCount: 1,
         seats: [
             { seatId: "blocked", label: "A1", occupied: true, occupiedBy: "Existing student" },
             { seatId: "free", label: "A2", occupied: false, occupiedBy: null },
+            { seatId: "repair", label: "A3", occupied: false, occupiedBy: null, repairReason: "Broken socket" },
         ],
     } }));
     vi.stubGlobal("fetch", fetchMock);
@@ -114,7 +115,7 @@ describe("admission bundle seat availability", () => {
         expect(students.create).toHaveBeenCalledWith("branch_1", expect.objectContaining({ feeLinkedMultiShiftId: "full_day", feeLinkedShiftId: null }));
         expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ studentId: "saved_student", seatId: "second-seat", multiShiftId: "full_day", shiftIds: ["morning", "evening"] });
     });
-    it("passes the selected bundle to the actual picker request and disables occupied seats", async () => {
+    it("passes the selected bundle and disables both occupied and unoccupied seats under repair", async () => {
         const selected = admission();
         selected().onToggleShift(bundle);
         const props = selected();
@@ -136,8 +137,8 @@ describe("admission bundle seat availability", () => {
 
         await vi.waitFor(() => {
             const seats = renderPicker().filter(element => element.type === "button");
-            expect(seats).toHaveLength(2);
-            expect(seats.map(seat => seat.props.disabled)).toEqual([true, false]);
+            expect(seats).toHaveLength(3);
+            expect(seats.map(seat => seat.props.disabled)).toEqual([true, false, true]);
         });
     });
 

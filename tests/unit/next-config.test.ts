@@ -16,12 +16,13 @@ describe("Next.js response headers", () => {
       entry => entry.headers.some(header => header.key === "X-Robots-Tag"),
     );
 
-    expect(privateRouteHeaders).toHaveLength(9);
+    expect(privateRouteHeaders).toHaveLength(10);
     expect(privateRouteHeaders).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ source: "/app/:path*" }),
         expect.objectContaining({ source: "/api/:path*" }),
         expect.objectContaining({ source: "/sign-in/:path*" }),
+        expect.objectContaining({ source: "/student-attendance/:path*" }),
       ]),
     );
 

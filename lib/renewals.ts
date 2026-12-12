@@ -27,7 +27,7 @@ export type RenewalRow = {
     phone: string | null;
     studentStatus: string;
     paymentId: string | null;
-    type: "MONTHLY" | "ADMISSION";
+    type: "MONTHLY" | "ADMISSION" | "LOCKER_RENT";
     periodStart: string;
     periodEnd: string;
     dueDate: string;
@@ -54,7 +54,7 @@ export const renewalQuerySchema = z.object({
 export type RenewalQuery = z.infer<typeof renewalQuerySchema>;
 export const followUpSchema = z.object({
     studentId: z.string().min(1).max(128),
-    type: z.enum(["MONTHLY", "ADMISSION"]),
+    type: z.enum(["MONTHLY", "ADMISSION", "LOCKER_RENT"]),
     periodStart: z.iso.datetime(),
     note: z.string().trim().max(2000),
     outcome: z.enum(Object.keys(followUpOutcomes) as [FollowUpOutcome, ...FollowUpOutcome[]]),

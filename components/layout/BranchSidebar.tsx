@@ -3,6 +3,9 @@ import { useTranslation } from "@/components/settings/LocalizedText";
 
 import {
     ArrowLeft,
+    PhoneCall,
+    ListOrdered,
+    ReceiptText,
     BarChart2,
     CalendarCheck,
     CalendarClock,
@@ -10,6 +13,7 @@ import {
     CreditCard,
     FileText,
     Grid,
+    KeyRound,
     LayoutDashboard,
     LucideIcon,
     MessageSquare,
@@ -58,6 +62,8 @@ export function BranchSidebar() {
 
     const featureAvailable = (feature?: BillingFeatureKey) => !feature || hasFeatureEntitlement(access?.entitlements ?? [], feature);
     const canManageBranchSettings = canSee("manage_branch");
+    const lockerItems: BranchNavItem[] = getBranchCapabilityDecision(access, "lockersView").allowed
+        ? [{ icon: KeyRound, label: "Lockers", href: `${basePath}/lockers`, active: current => current === `${basePath}/lockers` }] : [];
     const canViewWhatsApp = getBranchCapabilityDecision(
         access,
         "whatsappView"
@@ -73,7 +79,7 @@ export function BranchSidebar() {
         { icon: Users, label: "Students", href: `${basePath}/students`, permission: "students", active: current => current === `${basePath}/students` || !!current?.startsWith(`${basePath}/students/`) },
         { icon: CalendarCheck, label: "Attendance", href: `${basePath}/attendance`, permission: "students", active: current => current === `${basePath}/attendance` },
         { icon: UploadCloud, label: "Import Assistant", href: `${basePath}/onboarding/import`, permission: "students", active: current => current?.startsWith(`${basePath}/onboarding/import`) ?? false },
-        { icon: Grid, label: "Seats & Maps", href: `${basePath}/seats`, permission: "seat_allocation", active: current => current === `${basePath}/seats` },
+        { icon: Grid, label: "Seats & Maps", href: `${basePath}/seats`, permission: "seat_allocation", active: current => current === `${basePath}/seats` || current === `${basePath}/desk/seat-repairs` },
         { icon: CalendarClock, label: "Shifts", href: `${basePath}/shifts`, permission: "seat_allocation", active: current => current === `${basePath}/shifts` },
         { icon: CalendarCheck, label: "Allocations", href: `${basePath}/allocations`, permission: "seat_allocation", active: current => current?.startsWith(`${basePath}/allocations`) ?? false },
         { icon: CreditCard, label: "Payments", href: `${basePath}/payments`, permission: "view_payments", active: current => current === `${basePath}/payments` },
@@ -93,11 +99,15 @@ export function BranchSidebar() {
     const setupItem: BranchNavItem = { icon: Settings, label: "Dashboard setup", href: `${basePath}/dashboard-settings`, active: current => current === `${basePath}/dashboard-settings` };
     const canOpenSetup = canSee("manage_branch") || canSee("students") || canSee("seat_allocation");
 
+    const enquiries: BranchNavItem = { icon: PhoneCall, label: "Enquiry callbacks", permission: "students", href: basePath + "/desk/enquiries", active: current => current === basePath + "/desk/enquiries" };
+    const waiting: BranchNavItem = { icon: ListOrdered, label: "Shift waiting list", permission: "students", href: basePath + "/desk/waiting-list", active: current => current === basePath + "/desk/waiting-list" };
+    const expenses: BranchNavItem = { icon: ReceiptText, label: "Branch expenses", permission: "view_payments", href: basePath + "/desk/expenses", active: current => current === basePath + "/desk/expenses" };
+
     const pilotSections = [
         { label: "Overview", items: [overviewItems[0]] },
-        { label: "Students", items: [operationItems[0], operationItems[2]] },
-        { label: "Fees", items: [operationItems[6], operationItems[7], operationItems[8]] },
-        { label: "Seats & shifts", items: [operationItems[3], operationItems[4], operationItems[5]] },
+        { label: "Students", items: [operationItems[0], enquiries, operationItems[2]] },
+        { label: "Fees", items: [operationItems[6], operationItems[7], operationItems[8], expenses] },
+        { label: "Seats & shifts", items: [operationItems[3], operationItems[4], operationItems[5], waiting, ...lockerItems] },
         { label: "Attendance", items: [operationItems[1]] },
         { label: "Follow-ups & tasks", items: [followUpsItem, tasksItem] },
         { label: "Reports", items: [overviewItems[1], ...intelligenceItems, ...(canSee("view_payments") || canSee("students") ? [reportsItem] : [])] },
@@ -136,7 +146,7 @@ export function BranchSidebar() {
                         : (
                             <>
                                 {renderSection("Overview", overviewItems)}
-                                {renderSection("Operations", [...operationItems, followUpsItem, tasksItem])}
+                                {renderSection("Operations", [...operationItems, enquiries, waiting, expenses, ...lockerItems, followUpsItem, tasksItem])}
                                 {renderSection("Intelligence", [...intelligenceItems, ...(canSee("view_payments") || canSee("students") ? [reportsItem] : [])])}
                             </>
                         )}

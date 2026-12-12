@@ -4,6 +4,7 @@ import { Prisma } from "@/app/generated/prisma/client";
 import { AccessPolicy } from "@/services/accessPolicy.service";
 import { collectionInputSchema, type CollectionInput, type FeeReceiptSnapshot } from "@/lib/feeCollections";
 import { allocateCollection, remainingFee } from "@/lib/feeBalance";
+import { dashboardToday } from "@/lib/dashboardMath";
 import { recordPaymentResolutionEvent } from "@/services/paymentResolutionEvent.service";
 import { WhatsAppPaymentReconciliationService } from "@/services/whatsappPaymentReconciliation.service";
 import { isWhatsAppDeliverySchemaReady } from "@/lib/whatsappSchema";
@@ -49,7 +50,8 @@ export class FeeCollectionService {
         if (!student) throw new Error("Payment not found");
         await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Payment" WHERE "studentId" = ${student.id} AND "branchId" = ${branchId}
             AND "id" IN (${Prisma.join(data.paymentIds)}) ORDER BY "id" FOR UPDATE`);
-        const payments = await tx.payment.findMany({ where: { id: { in: data.paymentIds }, studentId: student.id, branchId } });
+        const payments = await tx.payment.findMany({ where: { id: { in: data.paymentIds }, studentId: student.id, branchId },
+            include: { lockerRental: { select: { locker: { select: { label: true } } } } } });
         if (payments.length !== data.paymentIds.length) throw new Error("Payment not found");
         if (payments.some(p => p.status !== "DUE" || remainingFee(p) <= 0)) throw new CollectionInputError("A selected fee no longer has a collectible balance. Refresh the dues.");
         let allocations;
@@ -65,7 +67,9 @@ export class FeeCollectionService {
             collectedAt: now.toISOString(), amount: data.amount, method: data.method, reference: data.reference, note: data.note,
             remainingBalance: outstanding.reduce((sum, p) => sum + remainingFee(p), 0) - data.amount,
             allocations: allocations.map(({ payment, amount, remaining }) => ({ paymentId: payment.id, type: payment.type,
-                periodStart: payment.periodStart.toISOString(), periodEnd: payment.periodEnd.toISOString(), amount, remaining })),
+                ...(payment.lockerRental ? { lockerLabel: payment.lockerRental.locker.label } : {}),
+                periodStart: payment.type === "LOCKER_RENT" ? dashboardToday(payment.periodStart, student.branch.organization.timezone) : payment.periodStart.toISOString(),
+                periodEnd: payment.type === "LOCKER_RENT" ? dashboardToday(payment.periodEnd, student.branch.organization.timezone) : payment.periodEnd.toISOString(), amount, remaining })),
         };
         const collection = await tx.feeCollection.create({ data: {
             branchId, studentId: student.id, actorId, amount: data.amount, method: data.method,
@@ -106,7 +110,8 @@ export class FeeCollectionService {
         await AccessPolicy.authorizeAction(actorId, branchId, "view_payments");
         const student = await prisma.student.findFirst({ where: { id: studentId, branchId }, select: { id: true, name: true } });
         if (!student) throw new Error("Payment not found");
-        const payments = await prisma.payment.findMany({ where: { branchId, studentId, status: "DUE" }, orderBy: [{ dueDate: "asc" }, { id: "asc" }] });
+        const payments = await prisma.payment.findMany({ where: { branchId, studentId, status: "DUE" }, orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+            include: { lockerRental: { select: { locker: { select: { label: true } } } } } });
         return { student, payments: payments.filter(p => remainingFee(p) > 0) };
     }
 

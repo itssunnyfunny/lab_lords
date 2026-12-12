@@ -42,5 +42,6 @@ export interface MultiShiftSeatMap {
         status: MultiShiftSeatStatus;
         occupied: boolean;
         occupiedBy: string | null;
+        repairReason?: string | null;
     }[];
 }

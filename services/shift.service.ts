@@ -294,7 +294,7 @@ export class ShiftService {
             select: { seatId: true, studentId: true, shiftId: true },
         });
 
-        const totalBranchSeats = await prisma.seat.count({ where: { branchId } });
+        const totalBranchSeats = await prisma.seat.count({ where: { branchId, repairReason: null } });
         const allocations = rawAllocations.map(a => ({
             allocationId: a.id, studentId: a.student.id, studentName: a.student.name, seatLabel: a.seat.label,
             eligibleTargetShiftIds: [] as string[],
@@ -401,7 +401,7 @@ export class ShiftService {
                 where: sourceReleaseWhere(source),
                 data: { endDate: now },
             });
-            const seats = sortSeatsByLabel(await tx.seat.findMany({ where: { branchId } }));
+            const seats = sortSeatsByLabel(await tx.seat.findMany({ where: { branchId, repairReason: null } }));
             const allShifts = await tx.shift.findMany({ where: { branchId } });
             const shiftMap = new Map(allShifts.map(s => [s.id, s]));
             const active = await tx.seatAllocation.findMany({

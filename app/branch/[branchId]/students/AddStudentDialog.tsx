@@ -308,7 +308,9 @@ export function AddStudentDialog({
                                     maxLength={FORM_LIMITS.nameMax}
                                     {...fieldErrorProps("add-student-name-error", nameError)}
                                 />
-                                <FieldError id="add-student-name-error" error={nameError} />
+                                <div className="min-h-4">
+                                    <FieldError id="add-student-name-error" error={nameError} className="mt-0" />
+                                </div>
                             </div>
 
                             <div className="space-y-2">
@@ -328,7 +330,9 @@ export function AddStudentDialog({
                                     maxLength={24}
                                     {...fieldErrorProps("add-student-phone-error", phoneError)}
                                 />
-                                <FieldError id="add-student-phone-error" error={phoneError} />
+                                <div className="min-h-4">
+                                    <FieldError id="add-student-phone-error" error={phoneError} className="mt-0" />
+                                </div>
                             </div>
 
                             <div className="space-y-2">

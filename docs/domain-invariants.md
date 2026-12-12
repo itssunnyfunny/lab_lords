@@ -1,5 +1,17 @@
 # Domain invariants
 
+## Locker inventory and rent
+
+- **Must preserve—enforced:** A locker label is unique within its branch. Each locker has at most one open rental across all shifts. Its rental, student and optional fee share the branch, and the fee belongs to that student. Returns target a specific rental and retain the original operator and timestamp.
+- **Service-layer contract—not DB-enforced:** Issue requires a currently active student. An exact actor-bound retry returns the original rental, including after return. Changed requests conflict. An optional fee creates one due atomically with the rental. Existing seat allocation, anniversary billing and membership remain independent.
+
+## Recorded operating expenses
+
+- **Service-layer contract—not DB-enforced:** A manager can reuse a non-reversed paid expense from the same branch in the immediately following calendar month. The source determines the category. Recording requires a separate confirmation and a payment date no later than today. A serializable transaction limits each source to one reuse across staff. Reversing the new record preserves its history and consumes the original reuse. A manual correction requires a fresh entry.
+
+- **Must preserve—enforced:** A branch, recording actor and request ID identify one expense. Amounts are positive whole rupees. Reversals retain the original payment date, category and amount, and require a reason, actor and timestamp.
+- **Service-layer contract—not DB-enforced:** A paid expense uses a calendar date in the organization’s timezone. A month’s surplus is recorded dated fee collections plus eligible legacy cash received, less expenses paid that month. Voids and reversed expenses are excluded. Income excludes inferred dates, imported resolutions, waived sums and open debt. A reversal corrects the original month's register. No money moves when recording or reversing an expense.
+
 ## Independent branch agreements — local implementation, 25 November 2026
 
 - **Must preserve—enforced:** Every new workspace uses BRANCH_V3 and assigns each branch one agreement in its tenant. Current and pending provider positions are unique to that agreement. Its catalogue subscription has quantity one. The original aggregate ledger retains its historical ownership.
@@ -445,6 +457,9 @@ unit/API/integration coverage.
 
 ## Attendance
 
+- **Must preserve—enforced:** Student self check-in requires a current, explicit account-to-student link and a fresh code issued for the same branch. The member can only check themselves in or confirm checkout of their exact versioned visit. Audit and operation receipts identify the signed-in user. Revocation removes member access and unclaimed invitations. Replaying a completed identical request under a still-authorized account returns its saved result, including after the reception code changes.
+- **Service-layer contract—not DB-enforced:** The supervised student-card QR retains its original staff-only meaning. The separate member path requires a writable Standard or Pro workspace. Desk membership management needs both students and manage_branch permissions. The member role itself grants no staff capabilities. [Self check-in workflow](ai/basic-attendance.md#student-self-check-in)
+
 - **Must preserve—enforced:** Attendance marks and visits have same-branch
   student foreign keys, unique student/day marks and a partial unique index for
   one nonvoid open visit per branch/student. Timestamps are UTC instants;
@@ -460,7 +475,7 @@ unit/API/integration coverage.
   durable receipts and atomic AuditLog before/after evidence. Attendance audit
   and command evidence cannot be updated/deleted. Version checks reject stale
   marks/corrections; checkout names the specific visit, including on retry.
-- **Service-layer contract—not DB-enforced:** Normal attendance requires students
+- **Service-layer contract—not DB-enforced:** Staff attendance requires students
   permission and writable branch access; historical marks, edits and voids also
   require manage_branch and a reason. Inactive students cannot check in but
   retain history and can check out. Visits cannot overlap or precede joining;
@@ -1443,3 +1458,25 @@ Before changing any rule above:
   use the recorded India calendar on screen and in PDF content, independently of
   account timezone. Receipt-history labels and void evidence retain this calendar;
   stored timestamps, financial snapshots and document language are unchanged.
+
+## Branch enquiries and callbacks
+
+- **Must preserve—enforced:** Each private enquiry belongs to one branch. Its owner or eligible staff member, next local calendar date and open status determine the callback lists. Recording an outcome and updating, reassigning or closing its callback commit together. The callback history is append-only through the service. Closed and admitted entries leave the due queue.
+- **Must preserve—enforced:** An enquiry can convert from OPEN once. The normal admission transaction creates the student and optional admission fee, then saves the same-branch student link, reviewed-decision fingerprint and conversion time. Matching command replays have no additional effect. A competing edit or changed review requires reading the current record. Conversion does not allocate a seat.
+- **Service-layer contract—not DB-enforced:** The assignee must be the organization owner or a current staff member of this branch with students permission. All write paths recheck this. A saved historical user link is evidence of responsibility at the time, not authorization.
+- **Must preserve—enforced:** If a prospect already completed admission, staff can explicitly link the open enquiry to an active student in the same branch after reviewing a match on both normalized name and phone. Confirmation rechecks the exact student and enquiry revision. Linking moves only the enquiry and creates no student, payment or allocation.
+
+## Reviewed QR admission applications
+
+- **Must preserve—enforced:** The branch owner sets each public field to required, optional or desk-only. The public form must require a name or mobile number. Staff must complete both for a normal admission. Editing a form preserves its active QR code. Saving requires the current revision and the server validates new submissions against the active settings.
+- **Must preserve—enforced:** A published branch intake code stages applications only. Applications require a staff decision and cannot grant membership, pricing or seating. A phone can belong to more than one applicant. Staff can review same-phone matches. Normal duplicate name-and-phone checks still apply.
+- **Must preserve—enforced:** Normal desk admission and QR review use the same transactional student and admission-fee creation. QR approval links the saved student to its application in that transaction. Matching approvals replay the recorded outcome. A changed decision conflicts. Staff must explicitly choose to defer seating or choose a seat for the saved student. A failed allocation leaves the saved admission in the seating queue. A successful assignment and its receipt share the existing serializable allocation transaction and a branch-scoped student foreign key.
+- **Must preserve—enforced:** Expired pending requests cannot become admissions. Decline removes submitted contact details. Retention does not delete linked admissions, their fees, or their historical approval receipts.
+
+## Shift waiting lists — local implementation, 30 November 2026
+
+Waiting entries are branch- and shift-scoped. A live queue permits one normalized name and phone per shift, so different family members can share a telephone. Skipping an earlier waiting applicant requires a recorded reason. Confirmation resolves a unique active member by branch, name and phone and uses the existing allocator in the same serializable transaction as the queue transition. Expiry uses the branch organization’s calendar.
+
+## Seat repairs — local implementation, 30 November 2026
+
+Blocking requires a seat with no active allocations. The repair revision prevents stale reopening, and a repair cannot evict or move a current student. Assignment availability excludes blocked seats. Historical occupancy snapshots and the physical utilization denominator still count physical seats.

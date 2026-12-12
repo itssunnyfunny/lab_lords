@@ -1,3 +1,4 @@
+import { recordedCollections } from "./recordedCollections";
 import { remainingFee } from "@/lib/feeBalance";
 // analytics/payment.analytics.ts
 
@@ -121,22 +122,13 @@ export async function getPaymentPeriodStats(
   const month = selectedPeriod === "month" ? dashboardMonth(today.slice(0, 7), timezone) : null
   const range = { gte: month?.start, lt: month && !options.throughAsOfDay ? month.end : nextDay }
 
-  const [fees, collectedAgg, actual, openRows] = await Promise.all([
+  const [fees, paidAmount, openRows] = await Promise.all([
     prisma.payment.groupBy({
       by: ["ledgerBacked", "status"],
       where: { branchId, dueDate: range },
       _sum: { amount: true, waivedAmount: true, collectedAmount: true },
     }),
-    prisma.payment.aggregate({
-      where: {
-        branchId,
-        status: "PAID", ledgerBacked: false,
-        resolutionEvents: { none: { source: "IMPORT_EXECUTION" } },
-        paidAt: range,
-      },
-      _sum: { amount: true },
-    }),
-    prisma.feeCollection.aggregate({ where: { branchId, voidedAt: null, collectedAt: range }, _sum: { amount: true } }),
+    recordedCollections(prisma, branchId, range),
     readOpenPaymentRows(branchId, new Date(nextDay.getTime() - 1)),
   ])
 
@@ -147,7 +139,6 @@ export async function getPaymentPeriodStats(
     waived += fee.ledgerBacked ? fee._sum.waivedAmount ?? 0 : fee.status === "WAIVED" ? amount : 0
     settled += fee.ledgerBacked ? fee._sum.collectedAmount ?? 0 : fee.status === "PAID" ? amount : 0
   }
-  const paidAmount = (collectedAgg._sum.amount ?? 0) + (actual._sum.amount ?? 0)
   const dueAmount = openRows.reduce((total, payment) => total + remainingFee(payment), 0)
 
   return {

@@ -3,7 +3,7 @@ import { LocalizedError } from "@/components/settings/LocalizedText";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Lock, Check, Layers } from "lucide-react";
+import { CheckCircle2, Lock, Check, Layers, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SkeletonBlock } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
@@ -54,6 +54,7 @@ export interface SeatCell {
     label: string;
     occupied: boolean;
     occupiedBy: string | null;
+    repairReason?: string | null;
 }
 
 export interface SeatMapData {
@@ -138,6 +139,8 @@ interface SeatPickerProps {
     currentSeatId?: string;
     /** A saved admission keeps its persisted fee/shift choice; seats may still change. */
     shiftsLocked?: boolean;
+    /** An offered shift is fixed by the queue entry and identified in the parent dialog. */
+    seatOnly?: boolean;
 }
 
 export function SeatPicker({
@@ -151,6 +154,7 @@ export function SeatPicker({
     excludeAllocationIds,
     currentSeatId,
     shiftsLocked = false,
+    seatOnly = false,
 }: SeatPickerProps) {
     const t = useTranslation();
     const [shifts, setShifts] = useState<ShiftCapacity[]>([]);
@@ -169,6 +173,7 @@ export function SeatPicker({
 
     // 1. Fetch capacity cards (includes multi-shifts)
     useEffect(() => {
+        if (seatOnly) return;
         queueMicrotask(() => {
             setShiftsLoading(true);
             setShiftsError(null);
@@ -188,7 +193,7 @@ export function SeatPicker({
             .then(setShifts)
             .catch(e => setShiftsError(e.message))
             .finally(() => setShiftsLoading(false));
-    }, [branchId, studentId, excludeAllocationIdsKey]);
+    }, [branchId, studentId, excludeAllocationIdsKey, seatOnly]);
 
     // 2. Fetch seat grid when shift selection changes.
     //
@@ -228,12 +233,13 @@ export function SeatPicker({
     useEffect(() => {
         if (!seatMap || !selectedSeatId) return;
         const selectedSeat = seatMap.seats.find(seat => seat.seatId === selectedSeatId);
-        if (!selectedSeat || selectedSeat.occupied) {
+        if (!selectedSeat || selectedSeat.occupied || selectedSeat.repairReason) {
             onSelectSeat(null);
         }
     }, [onSelectSeat, seatMap, selectedSeatId]);
 
     const selectedCount = selectedShiftIds.length;
+    const repairCount = seatMap?.seats.filter(seat => seat.repairReason).length ?? 0;
 
     // Separate primary and multi-shift items
     const primaryShifts = shifts.filter(s => s.type === "PRIMARY");
@@ -242,7 +248,7 @@ export function SeatPicker({
     return (
         <div className="space-y-6">
             {/* Step 1: Shifts */}
-            <div className="space-y-3">
+            {!seatOnly && <div className="space-y-3">
                 <div className="flex items-center justify-between">
                     <p className={pickerSectionLabelClass}>
                         {t("Select shift(s)")}</p>
@@ -321,7 +327,7 @@ export function SeatPicker({
                         {t("Showing seats free across all component shifts. A seat is available only if it is unoccupied in every shift of this multi-shift.")}
                     </p>
                 )}
-            </div>
+            </div>}
 
             {/* Step 2: Seats (only if at least one shift is selected) */}
             {primaryShiftId && (
@@ -330,8 +336,13 @@ export function SeatPicker({
                         <p className={pickerSectionLabelClass}>
                             {t("Select a seat")}</p>
                         {seatMap && (
-                            <div className="text-[10px] text-[color:var(--text-muted)]">
-                                <span className="font-medium text-[color:var(--ui-tone-success-text)]">{seatMap.availableCount}</span>  {t("free")}<span className="mx-1">/</span><span className="text-[color:var(--ui-tone-danger-text)]">{seatMap.occupiedCount}</span>  {t("taken")}</div>
+                            <div className="flex flex-wrap justify-end gap-x-3 text-xs text-[color:var(--text-secondary)]">
+                                <span>{seatMap.availableCount} {t("free")}</span>
+                                <span>{seatMap.occupiedCount} {t("taken")}</span>
+                                {repairCount > 0 && <span className="inline-flex items-center gap-1">
+                                    <Wrench size={13} aria-hidden="true" />{repairCount} {t("Under repair")}
+                                </span>}
+                            </div>
                         )}
                     </div>
 
@@ -356,13 +367,16 @@ export function SeatPicker({
                                     <div key={seat.seatId} className="relative group">
                                         <button
                                             type="button"
-                                            disabled={seat.occupied}
+                                            disabled={seat.occupied || Boolean(seat.repairReason)}
+                                            title={seat.repairReason ? `${t("Under repair")} · ${seat.repairReason}` : undefined}
+                                            aria-pressed={isSelected}
+                                            aria-label={seat.repairReason ? `${seat.label}, ${t("Under repair")}` : seat.label}
                                             onClick={() => onSelectSeat(isSelected ? null : seat.seatId)}
                                             onMouseEnter={() => setHoveredSeat(seat.seatId)}
                                             onMouseLeave={() => setHoveredSeat(null)}
                                             className={cn(
                                                 pickerSeatButtonBaseClass,
-                                                seat.occupied
+                                                (seat.occupied || seat.repairReason)
                                                     ? pickerSeatOccupiedClass
                                                     : isSelected
                                                         ? pickerSeatSelectedClass
@@ -371,10 +385,9 @@ export function SeatPicker({
                                                             : pickerSeatAvailableClass
                                             )}
                                         >
-                                            {isSelected
-                                                ? <CheckCircle2 size={14} />
-                                                : <span className="truncate px-1 leading-none">{seat.label}</span>
-                                            }
+                                            {isSelected && <CheckCircle2 size={14} aria-hidden="true" />}
+                                            {(!isSelected || seatOnly) && <span className="truncate px-1 leading-none">{seat.label}</span>}
+                                            {seat.repairReason && <Wrench size={12} aria-hidden="true" />}
                                             {isCurrent && !isSelected && (
                                                 <span className="text-[8px] font-bold uppercase leading-none tracking-wide">
                                                     {t("current")}</span>

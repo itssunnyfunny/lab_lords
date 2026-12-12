@@ -29,6 +29,26 @@ synthetic worksheets it matched 94 of 100 decisions over two input orders and
 two trials. The other six decisions remained open for review. See the [evaluation](../evidence/import-ai-comparison.md)
 and [operator instructions](../production-runbook.md#openai-import-assistance).
 
+## Branch lockers
+
+In Students, authorized staff see **Allocate Seat** first in the Actions menu on both table rows and cards. **Lockers** opens the same student's key records. **Change Seat** is available for students with a current allocation. Inactive students must be reactivated to receive a seat.
+
+In the full workspace, authorized staff can open Lockers from the sidebar, Seats or a student's actions. They can search by locker, current holder or current seat and filter available and issued keys. The student shortcut shows that student's keys and available lockers in the same branch. Staff review the handover and any optional one-time rent before confirming. Returns preserve the rental history and recorded fees. The desk collects rent through the [student fee ledger](fee-collections.md#locker-rent).
+
+## Member-operated reception attendance · local implementation
+
+**Scan student card** opens the staff camera. **First visit only** carries the roster search into account linking, checks the pending invitation automatically and keeps cancellation or removal under a separate control. **Every visit** opens the reception display. The phone shows the student's name, branch, current action and next step.
+
+Attendance offers staff-assisted card scanning and student self check-in. Authorized managers can select **Link a student** or use the student drawer to issue a private invitation. The desk checks its status while the invitation is visible. The roster-free reception screen identifies the branch and rotates its QR. A linked member sees their own current visit start time and explicitly confirms arrival or departure. Staff can review the recording method in the existing register. The attendance service records the actor and preserves checkout retry identity. Deployment and a real-device pilot remain pending. [Workflow](basic-attendance.md#student-self-check-in)
+
+## Branch expense register
+
+**Monthly bills** shows the previous month's non-reversed payments to authorized managers. They can update the amount, note and date before confirming payment. Only the new entry changes the selected month's total. A similar manual entry prompts a warning. Reusing a previous bill twice through this action is blocked, including when two staff members try at the same time. No payment is scheduled or sent.
+
+The **Branch expenses** action on Payments opens the same register as the Fees sidebar entry. Recording a paid bill opens its payment month. The month summary links to the fee receipts and dated historical payments behind the collection total. Owners can reverse an entry with a reason.
+
+The branch desk records expenses already paid and shows monthly fee cash received, paid expenses and their difference. The expense report and period analytics use the shared [recorded collections calculation](../../analytics/recordedCollections.ts). The authorized CSV includes the expense rows, reversal evidence and the monthly figures.
+
 ## Independent branch billing — local, 25 November 2026
 
 Each branch owns a quantity-one agreement and its own future selection. Onboarding creates the first agreement atomically and a forward migration initializes retained branches without copying settlement. Account Billing presents each branch's current mandate, effective access, operations and invoices. Organization-wide reporting filters eligible branches. The eight protected schedules retain their individual cadences. See [branch billing operations](../billing/independent-branch-rollout.md). Earlier dated entries describe the implementation at the time.
@@ -2093,3 +2113,27 @@ India-calendar helpers also used by PDF content. The full workspace's collection
 history label uses that same timestamp owner. General account date preferences and
 document-language selection remain unchanged. No schema or provider change.
 See [review-fix evidence](../redesign/basic-pr-287-review-fixes.md).
+
+## Enquiry callbacks — local implementation
+
+Full-workspace operators can open the queue from **Students → Tools → Enquiry callbacks**. **Add enquiry** saves the prospect to All open. **Record callback** lets the operator schedule a follow-up or close the enquiry with an outcome. The review dialog confirms fees before admission. The phone link uses the device’s normal dialler.
+
+The **Enquiry callbacks** screen in both branch workspaces covers staff-recorded walk-ins, calls, referrals and other enquiries. Staff can assign a branch colleague, record a call, change the callback date, close the enquiry or admit the applicant after reviewing fees. Due and personal lists come from open enquiries and the branch's current local calendar day. Each record shows its recent callback history; fees and the student link are saved atomically on conversion. Existing renewal follow-ups and dashboard tasks keep their own purpose. [Enquiry service](../../services/enquiry.service.ts)
+
+## Reviewed QR admissions — local implementation
+
+The desk compares submitted mobile numbers with valid Indian mobile numbers already stored in the same branch, including historical local and trunk-prefix formats.
+
+The Students screen in both workspace layouts includes **QR applications**. Under **QR form settings**, the owner chooses which name, mobile and preferred shift fields a student must fill, may skip or leaves for the desk. Name or mobile must be required. The owner can try a draft before saving, including before the branch publishes a link. Managers with student access can enable, replace or revoke the branch link and download its QR.
+
+The form at `/join` reads its code from the fragment, shows the branch name and configured fields, and submits a pending application. An open form prompts a reload if the owner changes its settings. Staff confirm the full name and mobile, fees and seating decision. Completing a partial application uses the normal student and fee transaction. See [the proposed boundary](../decisions/0012-reviewed-qr-admissions.md) and [the intake service](../../services/admissionIntake.service.ts).
+
+## Shift waiting lists — local implementation, 30 November 2026
+
+Each active queue entry has its own **Confirm a seat** action for staff with write and allocation access. It prompts for a dated offer if needed. An unmatched applicant can be registered in a separate Students tab and checked again without losing the queue position. Only a successful assignment moves that person to History. If the seat was just taken, the offer stays open for another choice.
+
+The waiting list opens from Seats or Shifts, with the selected primary shift carried into the queue. Staff can add a prospect or look up a registered student, contact applicants in order and renew or close a dated offer. **Confirm a seat** checks for a matching active student and opens the offered shift’s seat map. A new prospect must complete admission first. The seat becomes occupied when staff choose **Assign seat** and the assignment succeeds.
+
+## Seat repairs — local implementation, 30 November 2026
+
+On Seats, authorized managers can mark an unallocated seat under repair, record the reason and later reopen it. The seat’s status is visible in the map and list. A repair blocks assignment across shifts. Repair records retain the reason, actor, time and revision. Assignment, moves, shift reassignment and imports use the same block.

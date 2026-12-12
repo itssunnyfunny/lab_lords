@@ -1,9 +1,17 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import type { MessageKey } from "@/lib/i18n";
+
+const BRANCH_TOOL_TITLES = new Map([
+    ["desk/enquiries", "Enquiry callbacks"],
+    ["desk/waiting-list", "Shift waiting list"],
+    ["desk/seat-repairs", "Seat repairs"],
+    ["desk/expenses", "Branch expenses"],
+    ["lockers", "Lockers"],
+]);
 
 const BRANCH_TITLES: Record<string, MessageKey> = {
     "": "Branch dashboard",
@@ -27,9 +35,11 @@ const BRANCH_TITLES: Record<string, MessageKey> = {
     onboarding: "Import students",
 };
 
-function titleForPath(pathname: string, basic: boolean): MessageKey {
+export function titleForPath(pathname: string, basic = false) {
     const parts = pathname.split("/").filter(Boolean);
     if (parts[0] === "branch") {
+        const tool = BRANCH_TOOL_TITLES.get(parts.slice(2).join("/"));
+        if (tool) return tool;
         if (parts[2] === "ai") return parts[3] === "messages" ? "Follow-ups" : "AI reports";
         if (parts[2] === "students" && parts[3]) return "Student details";
         if (parts[2] === "onboarding" && parts[3] === "import" && parts[4]) return "Import review";
@@ -55,8 +65,9 @@ export function RouteTitleUpdater({ basic = false }: { basic?: boolean }) {
     const pathname = usePathname() ?? "/app";
     const t = useTranslation();
 
-    useEffect(() => {
-        document.title = `${t(titleForPath(pathname, basic))} | Lab Lords`;
+    // Set the title before Next's navigation announcement.
+    useLayoutEffect(() => {
+        document.title = `${t.owned(titleForPath(pathname, basic))} | Lab Lords`;
     }, [pathname, basic, t]);
 
     return null;

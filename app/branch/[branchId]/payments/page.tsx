@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import { appActionClassName } from "@/components/ui/AppButton";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
 import { DataTable } from "@/components/tables/DataTable";
@@ -340,6 +342,7 @@ function PaymentsContent({
         });
 
     const renderDueDate = (item: PaymentRow) => <div className="space-y-1 text-sm">
+        {item.type === "LOCKER_RENT" && <p>{t("Locker rent")} · {item.lockerRental?.locker.label}</p>}
         <p>{financialCalendarDate(item.dueDate, interfaceLanguage, timezone)}</p>
         {item.periodStart && item.periodEnd && <p className={cn("text-xs", pageMutedTextClass)}>{t("Fee period")}: {financialCalendarDate(item.periodStart, interfaceLanguage, timezone)} – {financialCalendarDate(item.periodEnd, interfaceLanguage, timezone)}</p>}
     </div>;
@@ -424,6 +427,7 @@ function PaymentsContent({
             description={t("Recorded fees by due month. Collections and receipts stay in payment history.")}
             actions={<>
                 {showRecordAction && <AppButton density="compact" variant="primary" disabled={!recordDecision.allowed} title={recordDecision.reason ?? undefined} onClick={() => { setPickerClosed(false); setPickerRequested(true); }}>{t("Record payment")}</AppButton>}
+                <Link className={appActionClassName()} href={`/branch/${branchId}/desk/expenses`}>{t.owned("Branch expenses")}</Link>
                 {showGenerateAction && (
                     <details className="ui-secondary-tools" open={generationRequested || undefined}><summary>{t.owned("Fee tools")}</summary><div><AppButton
                         variant="secondary"

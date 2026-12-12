@@ -359,6 +359,11 @@ test("OPS-01/02/07 allocation-only staff sees scoped identities and complete bun
         await ownerPage.getByRole("button", { name: "Add student", exact: true }).click();
         const admission = ownerPage.getByRole("dialog", { name: "Add new student" });
         const allocateNow = admission.getByLabel("Allocate seat now (Optional)");
+        await expect(admission.locator("#add-student-name")).toBeFocused();
+        await allocateNow.click();
+        await expect(admission.locator("#add-student-name-error")).toBeVisible();
+        await expect(allocateNow).toBeChecked();
+        await allocateNow.uncheck();
         await allocateNow.focus();
         await allocateNow.press("Space");
         await expect(allocateNow).toBeChecked();

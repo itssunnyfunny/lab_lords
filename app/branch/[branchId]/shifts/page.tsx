@@ -4,6 +4,8 @@ import { useTranslation } from "@/components/settings/LocalizedText";
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { appActionClassName } from "@/components/ui/AppButton";
 import type { ShiftImpactAnalysis } from "@/services/shift.service";
 import { Badge } from "@/components/ui/Badge";
 import { AppButton, AppPanel, AppSelect, Dialog, PageLoadingSkeleton, PageShell, useToast } from "@/components/ui";
@@ -1235,6 +1237,7 @@ export default function ShiftsPage() {
                 <ShiftsContent
                     branchId={branchId}
                     manageDecision={getBranchCapabilityDecision(access, "shiftsManage")}
+                    showWaitingList={access.permissions.students}
                 />
             )}
         </BranchAccessGuard>
@@ -1244,13 +1247,21 @@ export default function ShiftsPage() {
 function ShiftsContent({
     branchId,
     manageDecision,
+    showWaitingList,
 }: {
     branchId: string;
     manageDecision: CapabilityDecision;
+    showWaitingList: boolean;
 }) {
     const t = useTranslation();
     const searchParams = useSearchParams();
     const targetShiftId = searchParams.get("shiftId");
+    const waitingListPath = `/branch/${branchId}/desk/waiting-list`;
+    const shiftQueue = (shift: Shift) => showWaitingList && (
+        <Link href={waitingListPath + "?shift=" + encodeURIComponent(shift.id)} className="inline-flex min-h-9 items-center text-sm font-medium underline underline-offset-4">
+            {t.owned("Shift waiting list")}
+        </Link>
+    );
     const { formatNumber } = useUserPreferences();
     const formatPrice = (value: number) => formatNumber(value, {
         style: "currency",
@@ -1443,6 +1454,7 @@ function ShiftsContent({
                     <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                             <p className="break-words font-semibold text-[color:var(--text-primary)]">{shift.name}</p>
+                            {shiftQueue(shift)}
                             <div className="mt-2">
                                 <Badge variant="cyan">
                                     {t("PRIMARY")}</Badge>
@@ -1537,6 +1549,7 @@ function ShiftsContent({
                 </div>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                     <span className={pageMetaPillClass}>{t("{count} primary / {count2} bundle(s)", { count: shifts.length, count2: multiShifts.length })}</span>
+                    {showWaitingList && <Link className={appActionClassName()} href={waitingListPath}>{t.owned("Shift waiting list")}</Link>}
                     {showManageActions && (
                         <AppButton
                             density="compact"
@@ -1617,7 +1630,7 @@ function ShiftsContent({
                                         targetShiftId === shift.id && "bg-[color:var(--ui-tone-info-bg)] outline outline-2 outline-[color:var(--ui-focus-ring)]"
                                     )}
                                 >
-                                    <th scope="row" className="px-6 py-4 text-left font-medium text-[color:var(--ui-table-text)]">{shift.name}</th>
+                                    <th scope="row" className="px-6 py-4 text-left font-medium text-[color:var(--ui-table-text)]"><div>{shift.name}</div>{shiftQueue(shift)}</th>
                                     <th scope="row" className="px-6 py-4 text-left font-normal">
                                         <Badge variant="cyan">
                                             {t("PRIMARY")}</Badge>

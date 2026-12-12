@@ -120,6 +120,22 @@ using synthetic requests and captured local fonts.
 
 Owner visual acceptance and production release remain pending.
 
+## Branch tool navigation, local checks
+
+The four branch desks and Lockers use their localized sidebar labels for browser titles and Next.js route announcements. In Basic and Full, switching branches from a desk asks before discarding an edited form. Month and search filters, reverted values and saved entries allow immediate switching. Database-free tests cover the route labels and form state. Visual owner review and release are pending.
+
+## Locker desk
+
+The locker list and handover form use the existing branch navigation, panel, input, button and collection-dialog owners. Local implementation covers inventory, returns, rental history and collection. Visual owner review and production rollout are pending.
+
+## Student QR attendance
+
+The Attendance header offers **Scan student card**. The self check-in panel separates one-time linking from the shared reception display. The linking dialog inherits the register search, keeps the student’s name and phone visible, and separates account removal from the regular steps. On a phone, the student sees a single confirmation followed by their status and the next step. Unit tests cover the confirmation states. A physical camera scan, owner review and release are pending.
+
+## Branch expenses desk
+
+The expense register uses the shared panel, dialog, fields and buttons for month navigation and reviewing previous payments. Staff can adjust and record a bill once, see the recorded amount and date, and compare the month’s fees with recorded expenses. The register warns about similar manual entries. Export and owner reversal stay in the register. Unit and integration checks cover a shorter month, branch isolation and concurrent staff. Owner review and release are pending.
+
 ## Independent branch navigation and Billing — local, 25 November 2026
 
 Account Billing uses the branch directory and existing plan confirmation and operation panels. Switching to Basic uses the existing simple shell. Standard and Pro retain the full shell and refresh individual capabilities. The local desktop and phone navigation fixture covers delayed access responses, incompatible routes, mixed branch totals and revoked membership. Owner design review, real mandate approval and release are separate milestones.
@@ -835,3 +851,23 @@ The pending-save scenario recorded one branch update across both plan changes.
 Home, Features, Pricing and FAQ need no wording changes because the plan
 entitlements and availability claims still apply. Owner review and release
 remain pending.
+
+## Enquiry callbacks
+
+The Basic and full sidebars open the same branch enquiry screen. The due list leads with the prospect and the next call. Recording an enquiry, logging a callback and reviewing admission use labelled forms with localized feedback. Source-level coverage is separate from owner approval and release evidence. Check a narrow screen, the three interface languages and an actor with read-only branch access before public rollout.
+
+## Students — QR application review
+
+Both Students surfaces expose the same application desk. Staff can see pending applications, explicitly choose fees and seating, and finish seating after a conflict. The public form allows English, Hindi and Hinglish. Local implementation is separate from browser, owner and rollout evidence. A pilot should cover a shared family phone, a narrow mobile viewport and an occupied seat during final assignment.
+
+## Shift waiting lists — local implementation, 30 November 2026
+
+Added a branch desk page using the shared workspace shell, form controls and button styles. Local checks are separate from owner visual acceptance and production release.
+
+## Combined desk review, 12 December 2026
+
+The queue retains a seat action on each active row after another applicant is seated. Waiting and expired rows show the offer step before the map opens. The Students table and mobile cards share one Actions menu with Allocate Seat first, followed by Lockers for eligible staff. The isolated visual pilot substitutes an unavailable response for the Next seat repair action so the browser never imports server authentication or database code.
+
+Students groups callbacks and the configurable QR application desk. The shared record list, button, dialog and toast components handle callbacks and expenses. The shift waiting list opens the allocation picker from an offer. Repair and reopen actions live on the seat itself. The earlier repair desk remains reachable by direct link. The locker picker shows student, seat and shift before the handover. Attendance separates staff card scans, personal account invitations and the rotating reception display.
+
+The combined and standalone implementations are staged for local review. Owner review, a physical scan with a second device and production release remain pending.
