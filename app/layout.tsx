@@ -6,7 +6,6 @@ import { AnalyticsProvider } from "@/components/analytics/AnalyticsProvider";
 import { AttendanceCameraBoundary } from "@/components/attendance/AttendanceCameraBoundary";
 import { absoluteUrl, siteConfig } from "@/lib/site";
 import { clerkRouting } from "@/lib/clerkRouting";
-import { Geist_Mono, Inter, Manrope, Noto_Sans_Devanagari } from "next/font/google";
 import { Suspense } from "react";
 import { clerkAppAppearance } from "@/components/ui/entrySurface";
 import "./globals.css";
@@ -14,29 +13,12 @@ import { publicStrings } from "@/lib/public-i18n/server";
 import { publicLanguageTags } from "@/lib/public-i18n/routes";
 import { PublicDraftProvider } from "@/components/landing/PublicDraftProvider";
 
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  display: "swap",
-});
-
-const manrope = Manrope({
-  variable: "--font-manrope",
-  subsets: ["latin"],
-  display: "swap",
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-  display: "swap",
-});
-
-const devanagari = Noto_Sans_Devanagari({
-  variable: "--font-devanagari",
-  subsets: ["devanagari"],
-  display: "swap",
-});
+const primaryFontSubsets = [
+  "inter-4.001-latin.woff2",
+  "manrope-4.505-latin.woff2",
+  "geist-mono-1.701-latin.woff2",
+  "noto-sans-devanagari-2.007-devanagari.woff2",
+];
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
@@ -93,9 +75,12 @@ export default async function RootLayout({
   const { locale } = await publicStrings();
   return (
     <html lang={publicLanguageTags[locale]} className="dark">
-      <body
-        className={`${inter.variable} ${manrope.variable} ${geistMono.variable} ${devanagari.variable} antialiased`}
-      >
+      <head>
+        {primaryFontSubsets.map(file => (
+          <link key={file} rel="preload" as="font" type="font/woff2" crossOrigin="anonymous" href={`/fonts/application/${file}`} />
+        ))}
+      </head>
+      <body className="antialiased">
         <ClerkProvider
           appearance={clerkAppAppearance}
           signInUrl={clerkRouting.signInUrl}

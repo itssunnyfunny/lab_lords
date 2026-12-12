@@ -1,13 +1,10 @@
+import { createReviewStaff } from "../visual-consistency/operations-sample-data.mjs";
 import type { Page } from "@playwright/test";
 import type { StaffWithUser } from "@/lib/api/staff";
 
 /** Only isolated presentation tests; these records never enter an application DB. */
 export async function installStaffFixture(page: Page) {
-    let rows: StaffWithUser[] = [
-        { id: "synthetic-manager", branchId: "pilot", userId: "synthetic-user-1", role: "MANAGER", createdAt: new Date("2026-08-01T00:00:00Z"), user: { id: "synthetic-user-1", name: "Aditi Sharma", email: "aditi@example.test" }, permissionOverrides: [] },
-        { id: "synthetic-desk", branchId: "pilot", userId: "synthetic-user-2", role: "STAFF", createdAt: new Date("2026-09-01T00:00:00Z"), user: { id: "synthetic-user-2", name: "Rohan Patel", email: "rohan@example.test" }, permissionOverrides: [{ id: "synthetic-override", staffId: "synthetic-desk", action: "VIEW_PAYMENTS", allowed: false, createdAt: new Date(), updatedAt: new Date() }] },
-        { id: "synthetic-long", branchId: "pilot", userId: "synthetic-user-3", role: "STAFF", createdAt: new Date("2026-09-12T00:00:00Z"), user: { id: "synthetic-user-3", name: "सिंथेटिक सदस्य आराध्या शर्मा लंबा नाम", email: "very.long.synthetic.address.for.wrapping@example.test" }, permissionOverrides: [] },
-    ];
+    let rows = createReviewStaff() as StaffWithUser[];
     let invites: Array<{ id: string; role: string; token: string; inviteUrl: string; createdAt: string; expiresAt: string }> = [];
     const commands: Array<{ method: string; path: string; body: unknown }> = [];
     await page.route("**/api/branches/pilot/staff**", async route => {

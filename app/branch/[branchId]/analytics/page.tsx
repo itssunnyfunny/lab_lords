@@ -152,7 +152,7 @@ function AnalyticsContent({ branchId, access }: { branchId: string; access: Bran
 
                 </div>
                 <div className="ui-record-actions items-center">
-                    <span className={cn("text-xs", pageMutedTextClass)}>{t("Updated")} {updatedAt ? formatDateTime(updatedAt) : t("recently")}</span>
+                    {updatedAt && <span className={cn("text-xs", pageMutedTextClass)}>{t("Last refreshed")} <time dateTime={updatedAt}>{formatDateTime(updatedAt)}</time></span>}
                 <AppButton
                     variant="quiet"
                     density="compact"

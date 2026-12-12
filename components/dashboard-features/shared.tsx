@@ -13,11 +13,15 @@ export async function dashboardRequest<T>(url: string, method = "GET", body?: un
     if (!response.ok) throw new Error(payload.error || "Something went wrong. Try again.");
     return payload;
 }
-export function useDashboardResource<T>(url: string) {
-    const [state, setState] = useState<{ url: string; data: T | null; error: string | null; loading: boolean }>({ url, data: null, error: null, loading: true });
+export function useDashboardResource<T>(url: string | null) {
+    const [state, setState] = useState<{ url: string | null; data: T | null; error: string | null; loading: boolean }>({ url, data: null, error: null, loading: true });
     const active = useRef<AbortController | null>(null);
     const load = useCallback(async () => {
         active.current?.abort();
+        if (url === null) {
+            setState({ url: null, data: null, error: null, loading: false });
+            return;
+        }
         const controller = new AbortController(); active.current = controller;
         setState(current => ({ url, data: current.url === url ? current.data : null, error: null, loading: true }));
         try {
@@ -28,7 +32,7 @@ export function useDashboardResource<T>(url: string) {
         }
     }, [url]);
     useEffect(() => { void load(); return () => active.current?.abort(); }, [load]);
-    return { data: state.url === url ? state.data : null, error: state.url === url ? state.error : null, loading: state.url !== url || state.loading, reload: load };
+    return { data: state.url === url ? state.data : null, error: state.url === url ? state.error : null, loading: url !== null && (state.url !== url || state.loading), reload: load };
 }
 export function FeaturePage({ title, description, action, children }: { title: string; description: string; action?: ReactNode; children: ReactNode }) {
     const t = useTranslation();

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { AuthPageShell } from "@/components/auth/AuthPageShell";
 import { getSafeRedirectPath } from "@/lib/safeRedirect";
 import { publicAuthAppearance } from "@/components/auth/publicAuthAppearance";
-import { publicDisplayFont } from "@/lib/publicMarketingFonts";
+import { PublicDisplayFontPreloads, publicDisplayFont } from "@/lib/publicMarketingFonts";
 
 export const metadata: Metadata = {
   title: "Sign in",
@@ -22,7 +22,7 @@ export default async function SignInPage({
   const fallbackRedirectUrl = getSafeRedirectPath(params?.redirect_url, "/app");
 
   return (
-    <div className={publicDisplayFont.variable}><AuthPageShell mode="sign-in">
+    <div className={publicDisplayFont.variable}><PublicDisplayFontPreloads /><AuthPageShell mode="sign-in">
       <SignIn
         fallbackRedirectUrl={fallbackRedirectUrl}
         signUpUrl={`/sign-up?redirect_url=${encodeURIComponent(fallbackRedirectUrl)}`}

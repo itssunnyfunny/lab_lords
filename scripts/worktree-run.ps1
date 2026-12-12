@@ -6,6 +6,7 @@ $worktree = '.'
 $explicitCheckout = $false
 $expectedBranch = $null
 $expectedCommit = $null
+[uint64]$maxJobBytes = 0
 $i = 0
 while ($i -lt $args.Count -and $args[$i] -like '-*') {
     $option = $args[$i++]
@@ -14,6 +15,11 @@ while ($i -lt $args.Count -and $args[$i] -like '-*') {
         '-Worktree'       { $worktree = $args[$i++]; $explicitCheckout = $true }
         '-ExpectedBranch' { $expectedBranch = $args[$i++] }
         '-ExpectedCommit' { $expectedCommit = $args[$i++] }
+        '-MaxMemoryMiB' {
+            [int]$mib = $args[$i++]
+            if ($mib -le 0) { throw '-MaxMemoryMiB must be positive.' }
+            $maxJobBytes = [uint64]$mib * 1MB
+        }
         default           { throw "Unknown launcher option $option." }
     }
 }
@@ -66,7 +72,7 @@ $slotFile = Join-Path $slotDir 'worktree-run.lock'
 
 # A Windows job with kill-on-close owns the entire process tree. Associate the
 # child at creation, so even a launcher that dies at startup cannot orphan it.
-if (-not ('LabLords.WorktreeJob' -as [type])) {
+if (-not ('LabLords.WorktreeProcessJob' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
@@ -75,7 +81,7 @@ using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace LabLords {
-    public sealed class WorktreeJob : IDisposable {
+    public sealed class WorktreeProcessJob : IDisposable {
         [StructLayout(LayoutKind.Sequential)]
         struct BasicLimits {
             public long ProcessTime, JobTime;
@@ -132,12 +138,16 @@ namespace LabLords {
             }
             return text.Append('\\', 2 * slashes).Append('"').ToString();
         }
-        public WorktreeJob(string exe, string[] args, string cwd) {
+        public WorktreeProcessJob(string exe, string[] args, string cwd, ulong maxJobBytes) {
             job = CreateJobObject(IntPtr.Zero, null);
             try {
                 Check(!job.IsInvalid);
                 var limits = new ExtendedLimits();
                 limits.Basic.Flags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                if (maxJobBytes > 0) {
+                    limits.Basic.Flags |= 0x200; // JOB_OBJECT_LIMIT_JOB_MEMORY (all descendants)
+                    limits.JobMemory = new UIntPtr(maxJobBytes);
+                }
                 Check(SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(limits)));
                 var start = new StartupInfoEx();
                 start.Size = Marshal.SizeOf(start);
@@ -241,7 +251,7 @@ try {
     $priorRun = [Environment]::GetEnvironmentVariable('LAB_LORDS_WORKTREE_RUN')
     try {
         $env:LAB_LORDS_WORKTREE_RUN = '1'
-        $job = [LabLords.WorktreeJob]::new($exe, [string[]]$childArgs, $root)
+        $job = [LabLords.WorktreeProcessJob]::new($exe, [string[]]$childArgs, $root, $maxJobBytes)
     } finally {
         [Environment]::SetEnvironmentVariable('LAB_LORDS_WORKTREE_RUN', $priorRun)
     }

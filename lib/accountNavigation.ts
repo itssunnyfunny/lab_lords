@@ -44,9 +44,9 @@ export function accountWorkspaceDestination(pathname: string, query: URLSearchPa
 }
 
 /** Navigation hints never confer access. Account pages and APIs authorize their own scope. */
-export function accountHref(returnTo?: string | null) {
+export function accountHref(returnTo?: string | null, page: "/account" | "/account/preferences" = "/account") {
     const path = workspaceReturnPath(returnTo ?? null);
-    return "/account" + (path ? `?returnTo=${encodeURIComponent(path)}` : "");
+    return page + (path ? `?returnTo=${encodeURIComponent(path)}` : "");
 }
 
 export function accountBillingHref(organizationId: string, branchId?: string | null, returnTo?: string | null, billingPlan?: CheckoutBillingPlanId) {

@@ -486,6 +486,12 @@ Run more targeted tests while developing, then the broader affected suite. CI
 also runs coverage. Browser tests are available through `pnpm test:browser` when
 the change affects an end-to-end flow.
 
+For a local production compile, run `node scripts/verify-offline-build.mjs`
+through the [worktree launcher](worktrees.md). It runs the production build and
+import workflow manifest check with synthetic Clerk settings and an unreachable
+database. Use the resulting artifact only for local verification. Deployment
+builds need the target environment's public Clerk key.
+
 > **Integration tests can truncate all application tables.** Verify that the
 > database belongs to the disposable local test instance before running them.
 > The test guard requires a loopback PostgreSQL target with `test` in its name.

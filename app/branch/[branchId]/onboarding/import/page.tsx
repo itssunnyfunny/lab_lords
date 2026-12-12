@@ -133,6 +133,7 @@ function ImportAssistantContent({
     const [pdfReview, setPdfReview] = useState<CreateImportSessionResponse | null>(null);
     const [pdfAccepted, setPdfAccepted] = useState(false);
     const [sessions, setSessions] = useState<ImportSessionListItem[]>([]);
+    const [visibleSessions, setVisibleSessions] = useState(8);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [loadingSessions, setLoadingSessions] = useState(true);
@@ -537,7 +538,7 @@ function ImportAssistantContent({
                                 <p className={cn("p-4 text-sm", pageMutedTextClass)}>{t("No import sessions yet.")}</p>
                             ) : (
                                 <div className={pageTableBodyDividerClass}>
-                                    {sessions.slice(0, 8).map(session => {
+                                    {sessions.slice(0, visibleSessions).map(session => {
                                         const sessionGoal = session.goal ?? "STUDENTS";
                                         const readiness = session.summary?.readinessScore ?? 0;
                                         const saved = session.summary?.importedRows ?? 0;
@@ -575,6 +576,14 @@ function ImportAssistantContent({
                                             </button>
                                         );
                                     })}
+                                    {sessions.length > 8 && (
+                                        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+                                            <p role="status" className={cn("text-sm", pageMutedTextClass)}>
+                                                {t("Showing {shown} of {total} recent imports", { shown: formatNumber(Math.min(visibleSessions, sessions.length)), total: formatNumber(sessions.length) })}
+                                            </p>
+                                            {visibleSessions < sessions.length && <AppButton density="compact" variant="secondary" onClick={() => setVisibleSessions(current => current + 8)}>{t("Show more imports")}</AppButton>}
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </AppPanel>

@@ -1,10 +1,22 @@
 @import "tailwindcss";
+@import "../styles/application-fonts.css";
 @import "../styles/tokens.css";
 @import "../styles/application-pilot.css";
 @import "../styles/shared-ui.css";
 @import "../styles/reference-dashboard.css";
 @import "../styles/account-navigation.css";
 @plugin "tailwind-scrollbar";
+
+body {
+  --font-inter: "Inter", "Inter Fallback";
+  --font-manrope: "Manrope", "Manrope Fallback";
+  --font-geist-mono: "Geist Mono", "Geist Mono Fallback";
+  --font-devanagari: "Noto Sans Devanagari", "Noto Sans Devanagari Fallback";
+}
+
+.public-display-font {
+  --font-public-display: "Playfair Display", "Playfair Display Fallback";
+}
 
 /* Preserve Devanagari shaping and vowel marks at the existing type scale. */
 :lang(hi-IN) { font-family: var(--font-devanagari, "Nirmala UI"), "Noto Sans Devanagari", var(--font-inter, sans-serif), sans-serif; line-height: 1.6; }

@@ -1,5 +1,69 @@
 # Application page-family migration
 
+## Workspace usability review — local, 10 December 2026
+
+The working design is on `codex/core-operations-design`. Use the working and
+reference links below to compare the same route with local sample data. The
+[interactive walkthrough](http://127.0.0.1:4201/__review?view=changes) provides
+a separate example for each change. Its account, student and staff retry links
+simulate a single failed read in the reviewer's tab.
+
+| Area | Change to review | Working | Reference |
+| --- | --- | --- | --- |
+| 1–2 · Language | The workspace sidebar and mobile navigation link to the language fields in Preferences. The panel distinguishes immediate language saves from edits saved through the form. | [Preferences](http://127.0.0.1:4201/account/preferences#language) | [Preferences](http://127.0.0.1:4202/account/preferences) |
+| 3–5 · Navigation | Full-plan mobile navigation says Payments. Browser titles and desktop/mobile search feedback follow the interface language. Basic retains Fees. | [Branch](http://127.0.0.1:4201/branch/pilot) | [Branch](http://127.0.0.1:4202/branch/pilot) |
+| 6 · Account | A failed profile or preferences read offers Retry in place. | [Profile](http://127.0.0.1:4201/account/profile) | [Profile](http://127.0.0.1:4202/account/profile) |
+| 7–8 · Students | Clear an active search or shift while matching students are visible. A failed read identifies the student directory and offers retry. | [Students](http://127.0.0.1:4201/branch/pilot/students) | [Students](http://127.0.0.1:4202/branch/pilot/students) |
+| 9–10 · Payments | An empty tab names its fee status and month. This month returns to the current ledger month. | [Empty month](http://127.0.0.1:4201/branch/pilot/payments?month=2020-01&status=WAIVED) | [Empty month](http://127.0.0.1:4202/branch/pilot/payments?month=2020-01&status=WAIVED) |
+| 11–12 · Attendance | Previous page returns to the preceding roster. Open visits and filtered views explain empty results and active filters can be cleared. | [Attendance](http://127.0.0.1:4201/branch/pilot/attendance) | [Attendance](http://127.0.0.1:4202/branch/pilot/attendance) |
+| 13 · Analytics | Last refreshed displays the actual successful fetch time when available. | [Analytics](http://127.0.0.1:4201/branch/pilot/analytics) | [Analytics](http://127.0.0.1:4202/branch/pilot/analytics) |
+| 14–16 · Tasks | Search waits for a pause in typing. Empty filtered results offer Clear filters. Previous page uses the current filter's cursor history. | [Tasks](http://127.0.0.1:4201/branch/pilot/tasks) | [Tasks](http://127.0.0.1:4202/branch/pilot/tasks) |
+| 17 · Reports | The date fields explain missing, reversed, or overlong ranges. A valid range can be previewed and exported. | [Reports](http://127.0.0.1:4201/branch/pilot/reports) | [Reports](http://127.0.0.1:4202/branch/pilot/reports) |
+| 18–19 · Staff | A failed invitation read offers Retry. Revoking a link asks for confirmation and identifies the invitation by role and expiry. | [Staff](http://127.0.0.1:4201/branch/pilot/staff) | [Staff](http://127.0.0.1:4202/branch/pilot/staff) |
+| 20 · Imports | Recent imports shows the number displayed and expands the rest of the returned history. The sample contains ten. | [Imports](http://127.0.0.1:4201/branch/pilot/onboarding/import) | [Imports](http://127.0.0.1:4202/branch/pilot/onboarding/import) |
+
+The changes are scoped to presentation and fixture verification. Account
+identity, branch permissions, financial records, attendance mutations and
+invitation authorization continue to use the existing server handlers.
+Home, Features, Pricing and FAQ already describe the same product capabilities.
+Owner review and release are pending.
+
+Local checks used the worktree launcher with the assigned design branch.
+`pnpm lint` passed. The nine affected files selected with `pnpm test:unit`
+passed all 63 checks for account navigation, localization, sidebar and settings
+components, analytics loading, student roster, payment request ordering,
+report validation, and historical imports. `tsc --noEmit` and
+`git diff --check` passed.
+
+`pnpm preview:operations --only working --verify-design` passed the 20
+walkthrough checks with a 1360 px desktop viewport and a 390 px phone viewport.
+The run checked Hindi search feedback, retained the first character typed into
+mobile search, and verified that editing a task still triggers the unsaved-draft
+confirmation. It exercised the three single-failure recovery links, cancelled
+and confirmed sample invitation revocation, and opened the tenth import.
+
+The production build passed on this worktree on 10 December 2026.
+`node scripts/verify-offline-build.mjs` ran the ordinary `pnpm build` with
+synthetic Clerk settings and an unreachable database. Turbopack compiled in
+29.9 seconds, TypeScript passed, all 76 static pages generated and the
+manifest check verified both import workflows. The application serves the
+same five font families from versioned local WOFF2 files, including the
+Devanagari subset and italic display face. The initial sandboxed compiler
+stalled during bundling. The successful run used the guarded Windows launcher
+outside the sandbox with a 6144 MiB job limit.
+
+The production route manifest and server output contained all 14 checked
+account, organization and branch page bundles. A loopback production server
+served all 30 WOFF2 files referenced by the compiled CSS with the original
+bytes and a one-year immutable cache header. The 20-change browser walkthrough
+also passed against the local sample data, including browser loads for all
+five font families.
+
+The build-fix regression pass added coverage for the referenced WOFF2 files
+and preload targets, plus builds with missing or conflicting Clerk settings.
+The 13 affected unit files selected with `pnpm test:unit` passed all 97 tests.
+`pnpm test:worktrees` passed all 17 checks on Windows.
+
 ## Branch workspace fixes — local, 10 December 2026
 
 | Feature | Reproduction on main | Expected after the fix |

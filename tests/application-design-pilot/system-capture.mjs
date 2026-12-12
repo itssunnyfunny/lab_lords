@@ -89,7 +89,7 @@ if (phase !== 'extracted') {
         await page.screenshot({ path: path.join(output, 'gallery-nested.png') });
         for (const state of ['empty', 'error', 'restricted', 'readonly', 'loading']) {
             await open('/students', `&state=${state === 'readonly' || state === 'restricted' ? 'populated' : state}&role=${state === 'readonly' || state === 'restricted' ? state : 'owner'}`);
-            if (state === 'error') await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();
+            if (state === 'error') await expect(page.getByRole('heading', { name: 'Student directory unavailable' })).toBeVisible();
             if (state === 'empty') await expect(page.getByText('No students in this view yet.')).toBeVisible();
             await page.screenshot({ path: path.join(output, `students-state-${state}.png`) });
         }

@@ -985,6 +985,13 @@ function StudentsContent({
                         <summary>{t("Shift")}{shiftScope.kind !== "all" && <span className="ml-1 font-semibold"> · {shiftFilterOptions.find(option => option.value === shiftScopeValue(shiftScope))?.label}</span>}</summary>
                         <div><AppSelect id="student-shift-filter" aria-label={t("Filter students by shift")} containerClassName="min-w-48" value={shiftScopeValue(shiftScope)} options={shiftFilterOptions} onValueChange={value => setShiftScope(shiftScopeFromValue(value))} /></div>
                     </details>
+                    {(searchQuery.trim() || shiftScope.kind !== "all") && (
+                        <AppButton density="compact" variant="quiet" onClick={() => {
+                            setSearchQuery("");
+                            setDebouncedSearchQuery("");
+                            setShiftScope({ kind: "all" });
+                        }}>{t("Clear filters")}</AppButton>
+                    )}
                     <ViewToggle value={viewMode} onChange={setViewMode} className="hidden lg:inline-flex" />
                 </div>
             </>} footer={!rosterBusy && !readError ? <div className="flex flex-wrap items-center justify-between gap-2" aria-live="polite">
@@ -1000,8 +1007,8 @@ function StudentsContent({
                 ) : null}
             </div> : undefined}>
                 {rosterBusy ? <RecordListState kind="loading" title="Loading students" />
-                    : readError ? <RecordListState kind="error" title="Something went wrong" description={readError} onRetry={() => void Promise.all([loadStudentPage(), loadAuxiliaryData()])} />
-                    : !filteredStudents.length ? <RecordListState kind="empty" title={debouncedSearchQuery || shiftScope.kind !== "all" ? "No students match this search or shift filter." : "No students in this view yet."} action={debouncedSearchQuery || shiftScope.kind !== "all" ? <AppButton onClick={() => { setSearchQuery(""); setShiftScope({ kind: "all" }); }}>{t("Clear filters")}</AppButton> : undefined} />
+                    : readError ? <RecordListState kind="error" title="Student directory unavailable" description={readError} onRetry={() => void Promise.all([loadStudentPage(), loadAuxiliaryData()])} />
+                    : !filteredStudents.length ? <RecordListState kind="empty" title={debouncedSearchQuery || shiftScope.kind !== "all" ? "No students match this search or shift filter." : "No students in this view yet."} />
                     : <DataTable
                 density="compact"
                 caption="Students"

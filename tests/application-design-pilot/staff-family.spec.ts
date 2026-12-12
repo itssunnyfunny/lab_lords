@@ -72,7 +72,14 @@ test("Staff invitation and add validation retain existing account-bound commands
     expect(commands.at(-1)).toMatchObject({ method: "POST", path: "/api/branches/pilot/staff-invites", body: { email: "review@example.test", role: "STAFF" } });
     await page.getByRole("button", { name: "Copy link", exact: true }).click(); await expect(page.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("SYNTHETIC-NOT-A-CREDENTIAL");
-    await page.getByRole("button", { name: "Revoke", exact: true }).click(); await expect(page.getByLabel("Latest invite link")).toHaveCount(0);
+    await page.getByRole("button", { name: "Revoke", exact: true }).click();
+    const revokeDialog = page.getByRole("alertdialog", { name: "Revoke invite link?" });
+    await revokeDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByLabel("Latest invite link")).toBeVisible();
+    expect(commands.some(command => command.method === "DELETE")).toBe(false);
+    await page.getByRole("button", { name: "Revoke", exact: true }).click();
+    await revokeDialog.getByRole("button", { name: "Revoke link", exact: true }).click();
+    await expect(page.getByLabel("Latest invite link")).toHaveCount(0);
     expect(commands.at(-1)).toMatchObject({ method: "DELETE", path: "/api/branches/pilot/staff-invites/synthetic-invite" });
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Add existing account", exact: true }).click();

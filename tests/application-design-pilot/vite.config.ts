@@ -10,7 +10,7 @@ const sourceRoot = process.env.PILOT_SOURCE_ROOT
 
 const config = {
     root,
-    publicDir: path.resolve("public"),
+    publicDir: path.join(sourceRoot, "public"),
     resolve: {
         alias: [
             { find: "@/components/layout/WorkspaceSwitcher", replacement: path.resolve(root, "organization-preview/PreviewNavigation.tsx") },
@@ -31,7 +31,7 @@ const config = {
         name: "lab-lords-synthetic-design-pilot",
         configureServer(server: { middlewares: { use: (middleware: ReturnType<typeof createSyntheticApiMiddleware>) => void } }) {
             // Register before Vite's HTML fallback so an unhandled API can never reach Next, a DB, or a provider.
-            server.middlewares.use(pilotFonts());
+            server.middlewares.use(pilotFonts(sourceRoot));
             server.middlewares.use(createSyntheticApiMiddleware());
         },
     }],

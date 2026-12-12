@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement, ReactNode } from "react";
 import type { PaymentListItem, PaymentListParams } from "@/lib/api/payments";
 import type { PagedResult } from "@/types/ui";
+import { translate } from "@/lib/i18n";
 
 // Run the actual page's hooks and event callbacks with controlled promise
 // completion. No DOM, Clerk, database, provider, or network is involved.
@@ -55,7 +56,7 @@ vi.mock("react", async original => {
 });
 vi.mock("@/lib/api/payments", () => ({ payments: { list: mocks.list, listAll: mocks.listAll } }));
 vi.mock("@/components/settings/LocalizedText", () => ({
-  useTranslation: () => Object.assign((text: string) => text, { error: (text: string) => text, owned: (text: string) => text }),
+  useTranslation: () => Object.assign(translate.bind(null, "en"), { error: (text: string) => text, owned: (text: string) => text }),
 }));
 vi.mock("@/components/settings/UserPreferencesApplier", () => ({
   useUserPreferences: () => ({
@@ -117,6 +118,7 @@ function mount(timezone = "Asia/Kolkata") {
     hasLabel: (label: string) => nodes(render()).some(node => node.props.children === label),
     tab: (label: string) => { control(node => node.props.label === label).props.onClick!(); render(); },
     previousMonth: () => { control(node => node.props["aria-label"] === "Previous month").props.onClick!(); render(); },
+    thisMonth: () => { control(node => node.props.children === "This month").props.onClick!(); render(); },
     moreCallback: () => control(node => node.props.children === "Load more payments").props.onClick!,
     more: () => { control(node => node.props.children === "Load more payments").props.onClick!(); render(); },
     refresh: () => { events.dispatchEvent(new Event("focus")); render(); },
@@ -126,6 +128,7 @@ function mount(timezone = "Asia/Kolkata") {
         ids: all.find(node => node.props.data)?.props.data?.map(item => item.id) ?? [],
         busy: all.find(node => node.props.label === "Payments")?.props.busy,
         error: all.some(node => node.props.kind === "error"),
+        emptyTitle: all.find(node => node.props.kind === "empty")?.props.title,
         counts: Object.fromEntries(all.filter(node => ["Due", "Paid", "Waived"].includes(node.props.label ?? ""))
           .map(node => [node.props.label, node.props.count])),
         hasMore: all.some(node => node.props.children === "Load more payments"),
@@ -173,9 +176,26 @@ describe("payment request ordering", () => {
       page.previousMonth();
       expect(pending.slice(-3).map(request => request.options.month)).toEqual([previous, previous, previous]);
       expect(page.hasLabel("Current month")).toBe(false);
+      page.thisMonth();
+      expect(pending.slice(-3).map(request => request.options.month)).toEqual([month, month, month]);
+      expect(page.hasLabel(label)).toBe(true);
+      expect(page.hasLabel("Current month")).toBe(true);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it.each([
+    ["DUE", "No fees due for January 2026"],
+    ["PAID", "No paid fees for January 2026"],
+    ["WAIVED", "No waived fees for January 2026"],
+  ])("labels the empty %s view with the selected calendar month", async (status, title) => {
+    mocks.search = new URLSearchParams({ month: "2026-01", status });
+    const page = mount();
+    pending.forEach(request => request.resolve({ items: [], total: 0, nextCursor: null }));
+    await flush();
+    expect(page.hasLabel("January 2026")).toBe(true);
+    expect(page.read().emptyTitle).toBe(title);
   });
 
   it.each(["tab", "month"] as const)("ignores an older %s response after the new selection loaded", async selection => {

@@ -30,11 +30,13 @@ Every screen carries a **Synthetic design pilot** badge. Names, phone numbers, r
 
 ## Run locally
 
-From the repository root:
+The redesign preview loads the application's checked-in fonts from
+`public/fonts/application/` through its global stylesheet. It can start before a
+production build. When reviewing a historical checkout that used Google Fonts,
+point `PILOT_FONT_STATIC_ROOT` to that version's compiled `.next/static`
+directory if its own build output is unavailable.
 
-The preview now serves the actual self-hosted fonts from `.next/static`. Run
-`pnpm build` first if a successful local build is not available. Font assets are
-loaded into memory when the preview starts; restart it after changing fonts.
+From the repository root:
 
 ```powershell
 pnpm exec node tests/application-design-pilot/server.mjs

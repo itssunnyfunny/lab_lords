@@ -45,6 +45,12 @@ type PaymentRow = PaymentListItem;
 
 type PaymentTab = "DUE" | "PAID" | "WAIVED";
 
+const emptyPaymentTitles = {
+    DUE: "No fees due for {month}",
+    PAID: "No paid fees for {month}",
+    WAIVED: "No waived fees for {month}",
+} as const;
+
 export default function PaymentsPage({ params }: { params: Promise<{ branchId: string }> }) {
     const { branchId } = use(params);
 
@@ -109,6 +115,7 @@ function PaymentsContent({
     const [selectedMonth, setSelectedMonth] = useState(requestedMonth);
     const currentMonth = dashboardToday(new Date(), timezone).slice(0, 7);
     const monthStr = selectedMonth ?? currentMonth;
+    const monthLabel = formatDate(`${monthStr}-01T00:00:00Z`, { month: "long", year: "numeric", timeZone: "UTC" });
     const [activeTab, setActiveTab] = useState<PaymentTab>(() => (
         targetStatus === "PAID" || targetStatus === "WAIVED" ? targetStatus : "DUE"
     ));
@@ -434,9 +441,11 @@ function PaymentsContent({
                         <ChevronLeft className="h-4 w-4" />
                     </AppButton>
                     <div className="min-w-[132px] text-center">
-                        <div className="font-semibold text-[color:var(--text-primary)]">{formatDate(`${monthStr}-01T00:00:00Z`, { month: "long", year: "numeric", timeZone: "UTC" })}</div>
-                        {monthStr === currentMonth && (
+                        <div className="font-semibold text-[color:var(--text-primary)]">{monthLabel}</div>
+                        {monthStr === currentMonth ? (
                             <div className="text-xs font-medium text-[color:var(--ui-form-accent)]">{t("Current month")}</div>
+                        ) : (
+                            <AppButton density="compact" variant="quiet" onClick={() => setSelectedMonth(null)}>{t("This month")}</AppButton>
                         )}
                     </div>
                     <AppButton variant="quiet" size="icon" onClick={() => handleMonthChange("next")} aria-label={t("Next month")}>
@@ -505,7 +514,7 @@ function PaymentsContent({
             >
             {loading ? <RecordListState kind="loading" title="Loading payment history" />
             : error ? <RecordListState kind="error" title="Something went wrong" description={t.error(error)} onRetry={() => void loadPayments()} />
-            : !filteredData.length ? <RecordListState kind="empty" title="No payments found for this view." />
+            : !filteredData.length ? <RecordListState kind="empty" title={t(emptyPaymentTitles[activeTab], { month: monthLabel })} />
             : (
                 <DataTable
                     density="compact"

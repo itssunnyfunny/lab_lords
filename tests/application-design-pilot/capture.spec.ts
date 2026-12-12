@@ -69,7 +69,7 @@ test("capture configured baseline and after representative surfaces", async ({ p
 
     if (modes.includes("after") && testInfo.project.name === "desktop-1440") {
         await open(page, "/branch/pilot/students", { mode: "after", lang: "en", state: "error" });
-        await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Student directory unavailable" })).toBeVisible();
         await capture(page, testInfo, "after-students-error-en");
 
         await open(page, "/branch/pilot/students", { mode: "after", lang: "en", role: "restricted" });

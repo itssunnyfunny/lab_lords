@@ -82,7 +82,7 @@ test("failed supporting reads hide fee figures and export without discarding an 
     let fail = true;
     await page.route("**/api/branches/pilot/payments?**", route => fail ? route.fulfill({ status: 503, json: { error: "Synthetic payment read failure" } }) : route.continue());
     await page.goto("/branch/pilot/students?mode=after&lang=en");
-    await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Student directory unavailable" })).toBeVisible();
     await page.getByRole("button", { name: "Tools", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Export", exact: true })).toBeDisabled();
     await page.keyboard.press("Escape");

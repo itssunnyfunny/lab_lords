@@ -118,30 +118,44 @@ test("offline wrapper invokes a fixture launcher with its provider and database 
     const dotenv = join(main, "node_modules/dotenv");
     mkdirSync(dotenv, { recursive: true });
     writeFileSync(join(dotenv, "package.json"), JSON.stringify({ type: "module", exports: "./index.js" }));
-    writeFileSync(join(dotenv, "index.js"), "export function parse() { return {}; }");
+    // The fixture file below contains simple name=value lines.
+    writeFileSync(join(dotenv, "index.js"), `export function parse(file) {
+        return Object.fromEntries(file.toString().trim().split("\\n").map(line => line.split("=")));
+    }`);
     const bin = join(temp, "offline cli");
     const cli = process.platform === "win32" ? join(bin, "node_modules/corepack/dist/pnpm.js") : join(bin, "corepack");
     mkdirSync(dirname(cli), { recursive: true });
     writeFileSync(cli, `#!${process.execPath}
 const env = process.env, args = process.argv.slice(2);
+const hasFixtureFile = require("node:fs").existsSync(".env.production.local");
 const valid = args.at(-1) === "build" && env.DATABASE_URL === env.DIRECT_URL && new URL(env.DATABASE_URL).port === "1"
     && env.RAZORPAY_BILLING_WRITES_ENABLED === "false" && env.WHATSAPP_INTEGRATION_ENABLED === "false"
-    && env.COREPACK_ENABLE_NETWORK === "0" && env.COREPACK_ENABLE_AUTO_PIN === "0";
+    && env.COREPACK_ENABLE_NETWORK === "0" && env.COREPACK_ENABLE_AUTO_PIN === "0"
+    && env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY === "pk_test_" + Buffer.from("offline-build.invalid$").toString("base64")
+    && env.CLERK_SECRET_KEY === "sk_test_offline_build_placeholder"
+    && !env.CLERK_JWT_KEY && (!hasFixtureFile || (
+        env.NEXT_PUBLIC_CLERK_DOMAIN === "" && env.RAZORPAY_KEY_SECRET === ""
+    ));
 console.log(valid ? "fixture guard check passed" : "fixture guard check failed");
 process.exitCode = valid ? 0 : 1;
 `);
     chmodSync(cli, 0o755);
-    // Only the fake package manager is reachable. Both credentials are test fixtures.
-    const env = { PATH: bin, SYSTEMROOT: process.env.SYSTEMROOT || "", NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_fixture",
-        CLERK_SECRET_KEY: "sk_test_fixture" };
+    // Only the fake package manager is reachable.
+    const env = { PATH: bin, SYSTEMROOT: process.env.SYSTEMROOT || "" };
     const res = run(process.execPath, [wrapper], main, env);
     assert.equal(res.status, 0, res.stderr);
     assert.match(res.stdout, /fixture guard check passed/);
-    delete env.CLERK_SECRET_KEY;
-    const denied = run(process.execPath, [wrapper], main, env);
-    assert.equal(denied.status, 1);
-    assert.match(denied.stderr, /Development authentication keys required/);
-    assert.doesNotMatch(denied.stdout, /fixture guard check/);
+    writeFileSync(join(main, ".env.production.local"), [
+        "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=fixture_file_public",
+        "CLERK_SECRET_KEY=fixture_file_secret",
+        "NEXT_PUBLIC_CLERK_DOMAIN=fixture.invalid",
+        "RAZORPAY_KEY_SECRET=fixture_payment_secret",
+    ].join("\n"));
+    const overridden = run(process.execPath, [wrapper], main, {
+        ...env, CLERK_SECRET_KEY: "fixture_process_secret", CLERK_JWT_KEY: "fixture_process_jwt",
+    });
+    assert.equal(overridden.status, 0, overridden.stderr);
+    assert.match(overridden.stdout, /fixture guard check passed/);
 });
 
 function linkedFixture(t) {

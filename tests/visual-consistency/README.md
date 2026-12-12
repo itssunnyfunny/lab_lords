@@ -1,8 +1,64 @@
 # Local visual consistency verification
 
+## Live core operations review
+
+Both previews use the same local fixture data. The sibling `core-operations-main`
+checkout supplies the reference source. It was synchronized to main at `231017a8`
+on 10 December 2026. Compare the reference SHA with main again after main advances.
+To select a different reference checkout,
+run `pnpm preview:operations <reference-worktree>` with its directory path.
+
+The working preview serves the redesign's fonts from `public/fonts/application/`.
+The historical main preview uses compiled fonts from the primary checkout's
+`.next/static` directory by default. To use another captured build of the
+reference fonts, set `PILOT_FONT_STATIC_ROOT` to its `.next/static` directory.
+
+On a memory-constrained Windows machine, start one version at a time from the
+redesign worktree. The optional launcher limit covers the whole process tree.
+
+```powershell
+& .\scripts\worktree-run.ps1 -ExpectedBranch codex/core-operations-design -MaxMemoryMiB 2048 pnpm preview:operations --only working
+```
+
+Stop the working preview before using `--only main` for the reference. Add
+`--verify` to either single-version command to run the browser route check
+and close both the browser and server when it finishes. `pnpm preview:operations`
+without `--only` runs two servers for simultaneous review. Use the **Sample pages**
+link in the preview header to find workspace, account and public pages.
+Authentication and provider journeys use local fixtures. External payments,
+message delivery, AI-provider calls and production permissions require separate
+connected verification. Changes made to sample records are local to the preview.
+
+To verify the workspace design interactions on a fresh sample workspace, run
+`pnpm preview:operations --only working --verify-design` through the shared
+Windows launcher. The check uses one browser, tests desktop and mobile widths,
+simulates failed reads locally, and closes its server when finished. The sample
+Attendance and Tasks lists have two records per page. Recent imports includes
+ten entries so both pagination and older history can be reviewed.
+
+For another comparison running at the same time, set `OPERATIONS_REVIEW_PORT`
+and `OPERATIONS_REFERENCE_PORT` to two distinct free ports in its terminal.
+Use the URLs printed by the launcher for that pair.
+
+Open the [working dashboard](http://127.0.0.1:4201/branch/pilot?mode=after&lang=en)
+and the [main dashboard](http://127.0.0.1:4202/branch/pilot?mode=after&lang=en).
+Switch versions on the same route to compare changes. Edits appear in the working
+preview as you save. The URL carries the page and query parameters across versions.
+After switching, reopen any dialogs and reapply filters or scroll positions held
+only in the page. Unsaved drafts do not transfer between versions.
+
+Use the sidebar to review Students, Seats, Payments or Renewals. For the simpler
+four-area workspace, open the [Basic overview](http://127.0.0.1:4201/branch/pilot?mode=after&lang=en&plan=BASIC&legacy=1).
+Both versions use temporary local sample data. To request an adjustment in chat,
+name the screen, the control you used, and what you want to see. Check that
+interaction in the preview after each edit. Run the broader release checks once
+the design is approved for production preparation.
+
+## Visual consistency verification
+
 This harness renders the real application components with synthetic identity and
 in-memory API fixtures. It uses Chrome on loopback port 4193, the Preferences language
-controls and real workspace switcher, and the existing self-hosted build fonts. It excludes
+controls, real workspace switcher and the application's self-hosted fonts. It excludes
 the obsolete organization prototype CSS, history guard and transport.
 
 Run from the repository root using pnpm. The browser tests start/reuse the local
@@ -40,8 +96,7 @@ The guarded build helper requires Docker, an already installed
 creates a unique empty, loopback-only disposable DB, verifies its exact identity,
 and invokes the existing read-only/provider-disabled `pnpm build` wrapper. Only
 that helper's own container is removed afterward. No schema/seed installation or
-saved environment change is needed. A successful build supplies the fonts needed
-by the browser harness.
+saved environment change is needed.
 
 The desktop comparison renders the same dashboard at 1440px with and without the
 appended mobile and intermediate-width CSS rules. Images are decoded and two

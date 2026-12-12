@@ -11,6 +11,12 @@ See the [refinement record](../redesign/ui-refinement-2026-11-10.md) and
 [migration ledger](../redesign/page-family-migration.md). Implementation and local
 test evidence are separate from final owner visual acceptance and release.
 
+The application serves its [font files and license notices](../../public/fonts/application/)
+from the checkout. [Font declarations](../../styles/application-fonts.css) retain
+the script coverage, variable weights and fallback metrics used by the design.
+When updating a font, update its versioned filenames and any preload hints in
+the root layout or public display shell.
+
 ## Branch setup forms — local, 16 November 2026
 
 `CreateBranchDialog` composes compact Dialog/AppPanel sections and FormField
@@ -62,7 +68,7 @@ feature owners rather than changing other completed screens.
 | Record header, notices, toolbar, results and pagination | existing UI layer, record pattern | Students supplies real data/actions; no API or business logic in the pattern |
 | Field validation, menus, nested overlays and focus recovery | existing FormField, RowActionsMenu, Dialog/Drawer | Keep body portals and request/component identity; no parallel overlay owner |
 | Compact Students identity / allocation / financial card | feature-owned `students/StudentRecordCard.tsx`, `.ui-record-card*` in `shared-ui.css` | Students and gallery import the same card; fee arithmetic, permissions and commands stay in the feature |
-| Quiet initials and focused modal headers | `Avatar tone="quiet"`, `Dialog` | Personal language controls live in Account Preferences; contextual document controls remain in receipts/reports. Description placement stays compatible |
+| Quiet initials and focused modal headers | `Avatar tone="quiet"`, `Dialog` | The workspace sidebar and mobile menu link directly to language settings in Account Preferences. Receipts and reports retain their document language controls. |
 | Staff roster and access/invitation overlays | `staff/page.tsx` composing RecordList, compact DataTable, AppPanel and Dialog | Feature-owned role, override, invitation and removal workflows; mobile context is role, important state is access, secondary detail is added date |
 | Tasks list, related work and activity | `TasksContent.tsx`, `TaskRecordCard.tsx` and `ActivityContent.tsx` composing the same RecordList, compact DataTable, AppPanel and Dialog | Feature-owned assignment, due date, state and evidence links; mobile context is assignee, important values are due date/state, secondary detail is update time |
 | Botanical mark on organization entry and consistent branch menu branding | existing `AppLogo markVariant="botanical"` / `LogoMark`; branch reference wordmark | Mobile carries the selected scope into the existing Dialog navigation variant; Account has its own shared collapsible sidebar. Public/legacy logo defaults stay unchanged |

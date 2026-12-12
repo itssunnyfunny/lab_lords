@@ -23,11 +23,14 @@ export function AttendanceContent({ branchId, access }: { branchId: string; acce
     const [date, setDate] = useState(""), [search, setSearch] = useState(searchParams.get("search")?.slice(0, 100) ?? ""), [query, setQuery] = useState(searchParams.get("search")?.slice(0, 100) ?? "");
     const [status, setStatus] = useState("ALL"), [shift, setShift] = useState(""), [open, setOpen] = useState(false);
     const [page, setPage] = useState<AttendancePage | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState(""), [notice, setNotice] = useState("");
+    const [pageCursors, setPageCursors] = useState<string[]>([]);
     const [selected, setSelected] = useState<string[]>([]), [student, setStudent] = useState<AttendanceRow | null>(null);
     const [scanner, setScanner] = useState(false), [command, setCommand] = useState<AttendanceCommand | null>(null);
     const request = useRef(0), record = getBranchCapabilityDecision(access, "attendanceRecord"), correct = getBranchCapabilityDecision(access, "attendanceCorrect");
     useEffect(() => { const timer = setTimeout(() => setQuery(search.trim()), 300); return () => clearTimeout(timer); }, [search]);
-    const load = useCallback(async (cursor?: string) => {
+    const load = useCallback(async (cursors: string[] = []) => {
+        const cursor = cursors.at(-1);
+        setPageCursors(cursors);
         const id = ++request.current; setLoading(true); setError(""); setSelected([]);
         try { const result = await attendance.list(branchId, { ...(date ? { date } : {}), search: query, status, open: String(open), ...(shift ? { shiftId: shift } : {}), ...(cursor ? { cursor } : {}) }); if (id === request.current) setPage(result); }
         catch (err) { if (id === request.current) setError(err instanceof Error ? err.message : "Attendance unavailable"); }
@@ -35,6 +38,13 @@ export function AttendanceContent({ branchId, access }: { branchId: string; acce
     }, [branchId, date, query, status, shift, open]);
     useEffect(() => { const sequence = request; void load(); return () => { sequence.current++; }; }, [load]);
     const today = page?.date === page?.today;
+    const hasListFilters = Boolean(query || shift || status !== "ALL");
+    function clearListFilters() {
+        setSearch("");
+        setQuery("");
+        setStatus("ALL");
+        setShift("");
+    }
     function mark(rows: AttendanceRow[], value: "PRESENT" | "ABSENT" | "NOT_MARKED") {
         if (!page || !rows.length) return;
         setCommand({ key: crypto.randomUUID(), kind: "MARK", date: page.date, status: value, students: rows.map(r => ({ studentId: r.id, version: r.mark?.version ?? 0 })) });
@@ -44,7 +54,7 @@ export function AttendanceContent({ branchId, access }: { branchId: string; acce
     const selectables = page?.items.filter(canSelect) ?? [];
     return <PageShell className="ui-record-page"><div className="space-y-5">
         <header className="ui-record-header"><div className="min-w-0"><h1>{t("Attendance")}</h1></div>
-            <div className="ui-record-actions"><AppButton density="compact" variant="secondary" icon={RefreshCw} disabled={loading} onClick={() => void load()}>{t("Refresh")}</AppButton><AppButton density="compact" variant="primary" icon={QrCode} disabled={!record.allowed} onClick={() => setScanner(true)}>{t("Open QR scanner")}</AppButton></div></header>
+            <div className="ui-record-actions"><AppButton density="compact" variant="secondary" icon={RefreshCw} disabled={loading} onClick={() => void load(pageCursors)}>{t("Refresh")}</AppButton><AppButton density="compact" variant="primary" icon={QrCode} disabled={!record.allowed} onClick={() => setScanner(true)}>{t("Open QR scanner")}</AppButton></div></header>
         {!record.allowed && <p className="text-sm text-[color:var(--text-muted)]">{t.error(record.reason)}</p>}
         <AppPanel density="compact" padding="none" aria-label={t(open ? "Open visits" : "Daily attendance")}>
             <div className="flex flex-wrap gap-2 border-b border-[color:var(--ui-panel-compact-border)] p-4"><AppButton density="compact" variant={!open ? "primary" : "secondary"} aria-pressed={!open} onClick={() => setOpen(false)}>{t("Daily attendance")}</AppButton><AppButton density="compact" variant={open ? "primary" : "secondary"} aria-pressed={open} onClick={() => { setOpen(true); setStatus("ALL"); }}>{t("Open visits")}</AppButton></div>
@@ -77,9 +87,21 @@ export function AttendanceContent({ branchId, access }: { branchId: string; acce
             <label className="flex min-h-11 items-center gap-2 text-sm text-[color:var(--text-secondary)]"><input type="checkbox" className={formCheckboxClass} aria-label={t("Select this page")} disabled={loading || !selectables.length} checked={selectables.length > 0 && selectables.every(r => selected.includes(r.id))} onChange={e => setSelected(e.target.checked ? selectables.map(r => r.id) : [])} />{t("Select this page")}</label>
             <span className="text-xs text-[color:var(--text-muted)]">{t("{count} explicitly selected", { count: selected.length })}</span>
             {selected.length > 0 && <div className="flex flex-wrap gap-2 sm:ml-auto"><AppButton density="compact" variant="secondary" disabled={!selected.length} onClick={() => mark(page!.items.filter(r => selected.includes(r.id)), "PRESENT")}>{t("Selected Present")}</AppButton><AppButton density="compact" variant="secondary" disabled={!selected.length} onClick={() => mark(page!.items.filter(r => selected.includes(r.id)), "ABSENT")}>{t("Selected Absent")}</AppButton></div>}
-        </div>} footer={page && !loading && !error && <div className="flex w-full flex-wrap items-center justify-between gap-2"><span className="text-sm">{t("{total} students · {shown} shown", { total: page.total, shown: page.items.length })}</span><div className="flex flex-wrap gap-2"><AppButton density="compact" variant="secondary" onClick={() => void load()}>{t("First page")}</AppButton>{page.nextCursor && <AppButton density="compact" variant="secondary" onClick={() => void load(page.nextCursor!)}>{t("Next page")}</AppButton>}</div></div>}>
-            {loading ? <RecordListState kind="loading" title="Loading attendance…" /> : error ? <div role="alert" className="p-4 text-sm text-[color:var(--ui-form-error-text)]">{t.error(error)} <AppButton density="compact" variant="secondary" onClick={() => void load()}>{t("Retry")}</AppButton></div> : page?.items.length === 0 ?
-                <RecordListState kind="empty" title="No students in this view" description="Try another date, status or search." /> :
+        </div>} footer={page && !loading && !error && <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <span className="text-sm">{t("{total} students · {shown} shown", { total: page.total, shown: page.items.length })}</span>
+            <div className="flex flex-wrap gap-2">
+                {pageCursors.length > 1 && <AppButton density="compact" variant="secondary" onClick={() => void load()}>{t("First page")}</AppButton>}
+                {pageCursors.length > 0 && <AppButton density="compact" variant="secondary" onClick={() => void load(pageCursors.slice(0, -1))}>{t("Previous page")}</AppButton>}
+                {page.nextCursor && <AppButton density="compact" variant="secondary" onClick={() => void load([...pageCursors, page.nextCursor!])}>{t("Next page")}</AppButton>}
+            </div>
+        </div>}>
+            {loading ? <RecordListState kind="loading" title="Loading attendance…" /> : error ? <div role="alert" className="p-4 text-sm text-[color:var(--ui-form-error-text)]">{t.error(error)} <AppButton density="compact" variant="secondary" onClick={() => void load(pageCursors)}>{t("Retry")}</AppButton></div> : page?.items.length === 0 ?
+                <RecordListState kind="empty"
+                    title={page.total > 0 ? "No students on this page" : open
+                        ? hasListFilters ? "No open visits match these filters" : "No open visits"
+                        : hasListFilters ? "No students match these filters" : "No attendance records for this date"}
+                    action={hasListFilters && <AppButton density="compact" variant="secondary" onClick={clearListFilters}>{t("Clear filters")}</AppButton>}
+                /> :
                 <div className="grid items-start gap-3 lg:grid-cols-2">{page?.items.map(row => <article key={row.id} className="ui-panel--compact ui-record-card flex min-w-0 flex-col gap-3" aria-label={t("Attendance for {name}", { name: row.name })}>
                     <div className="ui-attendance-identity flex min-w-0 flex-wrap items-start justify-between gap-3"><label className="flex min-h-11 min-w-0 flex-1 items-start gap-2"><input type="checkbox" className={`${formCheckboxClass} mt-1.5 shrink-0`} aria-label={t("Select {name}", { name: row.name })} disabled={!canSelect(row)} checked={selected.includes(row.id)} onChange={e => setSelected(s => e.target.checked ? [...s, row.id] : s.filter(id => id !== row.id))} /><span className="min-w-0"><span className="ui-record-card-name block">{row.name}</span><span className="block break-words text-xs leading-5 text-[color:var(--text-muted)]">{row.phone && <span className="ui-phone">{row.phone} · </span>}{t.owned(row.status.toLowerCase())}</span></span></label><Badge variant={row.attendance === "PRESENT" ? "success" : row.attendance === "ABSENT" ? "danger" : "default"} className="shrink-0">{t.owned(attendanceLabels[row.attendance])}</Badge></div>
                     {access.permissions.seat_allocation && <p className="break-words text-xs leading-5 text-[color:var(--text-secondary)]">{t("Current seat / shift: {allocations}", { allocations: row.currentAllocations.length ? [...new Set(row.currentAllocations.map(a => `${a.seat} / ${a.shift}`))].join(", ") : t("No seat allocated") })}</p>}

@@ -197,6 +197,10 @@ export function BranchTopSearch() {
 
     const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
         if (event.key === "Escape") {
+            // A search input also clears itself on Escape. Own the reset so a
+            // later native input event cannot reopen search or replace a new query.
+            event.preventDefault();
+            setQuery("");
             setOpen(false);
             setMobileOpen(false);
             return;
@@ -234,6 +238,11 @@ export function BranchTopSearch() {
             : "Search students, payments, seats, etc...";
     const hasResults = flatResults.length > 0;
     const trimmedQuery = query.trim();
+    const resultStatus = loading ? t("Searching") : flatResults.length === 1
+        ? t("1 search result available") : t("{count} search results available", { count: flatResults.length });
+    const emptyMessage = trimmedQuery.length === 1 ? t("Type one more character to search branch records.")
+        : trimmedQuery ? t("No matches for “{query}”.", { query: trimmedQuery })
+        : t("No searchable actions are available for this branch.");
 
     const mobileResults = (
         <div
@@ -296,11 +305,7 @@ export function BranchTopSearch() {
             })}
             {!loading && !loadError && !hasResults && (
                 <div className={chromeEmptyStateClass}>
-                    {trimmedQuery.length === 1
-                        ? t("Type one more character to search branch records.")
-                        : trimmedQuery
-                            ? `No matches for “${trimmedQuery}”.`
-                            : t("No searchable actions are available for this branch.")}
+                    {emptyMessage}
                 </div>
             )}
             {!loading && !trimmedQuery && hasResults && (
@@ -358,7 +363,7 @@ export function BranchTopSearch() {
                 />
                 <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-[color:var(--ui-panel-border)] px-1.5 py-0.5 text-[10px] text-[color:var(--text-muted)]">⌘ K</kbd>
                 <span className="sr-only" role="status" aria-live="polite">
-                    {loading ? t("Searching") : `${flatResults.length} search results available`}
+                    {resultStatus}
                 </span>
             </div>
 
@@ -429,11 +434,7 @@ export function BranchTopSearch() {
 
                         {!loading && !loadError && !hasResults && (
                             <div className={chromeEmptyStateClass}>
-                                {trimmedQuery.length === 1
-                                    ? t("Type one more character to search branch records.")
-                                    : trimmedQuery
-                                        ? `No matches for “${trimmedQuery}”.`
-                                        : t("No searchable actions are available for this branch.")}
+                                {emptyMessage}
                             </div>
                         )}
                         {!loading && !trimmedQuery && hasResults && (
@@ -474,7 +475,7 @@ export function BranchTopSearch() {
                         className={cn(chromeInputClass, "min-h-11 text-base")}
                     />
                     <span className="sr-only" role="status" aria-live="polite">
-                        {loading ? t("Searching") : `${flatResults.length} search results available`}
+                        {resultStatus}
                     </span>
                 </div>
                 <div className="mt-3 overflow-hidden rounded-[var(--ui-radius-control)] border border-[color:var(--ui-panel-border)]">

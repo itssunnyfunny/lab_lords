@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AuthPageShell } from "@/components/auth/AuthPageShell";
 import { getSafeRedirectPath } from "@/lib/safeRedirect";
 import { publicAuthAppearance } from "@/components/auth/publicAuthAppearance";
-import { publicDisplayFont } from "@/lib/publicMarketingFonts";
+import { PublicDisplayFontPreloads, publicDisplayFont } from "@/lib/publicMarketingFonts";
 
 export const metadata: Metadata = {
   title: "Sign up",
@@ -24,7 +24,7 @@ export default async function SignUpPage({
   const fallbackRedirectUrl = getSafeRedirectPath(params?.redirect_url, "/app");
 
   return (
-    <div className={publicDisplayFont.variable}><AuthPageShell
+    <div className={publicDisplayFont.variable}><PublicDisplayFontPreloads /><AuthPageShell
       mode="sign-up"
       legal={(
         <p>
