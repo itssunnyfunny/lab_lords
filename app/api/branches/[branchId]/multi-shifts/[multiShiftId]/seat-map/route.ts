@@ -70,6 +70,10 @@ export async function GET(_req: Request, { params }: Params) {
         let blockedCount = 0;
 
         const seatList = seats.map(seat => {
+            if (seat.repairReason) {
+                blockedCount++;
+                return { seatId: seat.id, label: seat.label, status: "BLOCKED" as const, occupied: false, occupiedBy: null, repairReason: seat.repairReason };
+            }
             const exactAllocation = seat.seatAllocations.find(
                 allocation => allocation.multiShiftId === multiShiftId
             );
@@ -128,7 +132,7 @@ export async function GET(_req: Request, { params }: Params) {
             totalSeats: seats.length,
             assignedCount,
             blockedCount,
-            occupiedCount: assignedCount + blockedCount,
+            occupiedCount: seatList.filter(seat => seat.occupied).length,
             availableCount: seats.length - assignedCount - blockedCount,
             seats: seatList,
         });

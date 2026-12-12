@@ -20,7 +20,8 @@ export async function GET(req: Request, { params }: Params) {
         const excludeRaw = searchParams.get("excludeAllocationIds");
         const excludeAllocationIds = excludeRaw ? excludeRaw.split(",").filter(Boolean) : undefined;
 
-        const seatMap = await SeatService.getSeatMap(user.id, branchId, shiftId, multiShiftId, excludeAllocationIds);
+        const args = [user.id, branchId, shiftId, multiShiftId, excludeAllocationIds] as const;
+        const seatMap = searchParams.get("repairState") === "1" ? await SeatService.getSeatMap(...args, true) : await SeatService.getSeatMap(...args);
         return NextResponse.json(seatMap);
     } catch (error: unknown) {
         const message = error instanceof Error ? error.message : "Internal Server Error";
