@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "schedules": {
+    "admissions-daily": {
+      "path": "/api/cron/admissions/daily",
+      "schedule": "45 0 * * *",
+      "requestMethod": "GET"
+    },
     "payments-daily": {
       "path": "/api/cron/payments/daily",
       "schedule": "0 0 * * *",
