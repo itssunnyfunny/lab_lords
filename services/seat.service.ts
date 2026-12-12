@@ -390,7 +390,8 @@ export class SeatService {
         branchId: string,
         shiftId: string,
         multiShiftId?: string,
-        excludeAllocationIds?: string[]
+        excludeAllocationIds?: string[],
+        withRepairState = false
     ) {
         await this.assertBranchAccess(userId, branchId, "seat_allocation");
 
@@ -460,6 +461,8 @@ export class SeatService {
                 return {
                     seatId: s.id,
                     label: s.label,
+                    ...(s.repairReason ? { repairReason: s.repairReason } : {}),
+                    ...(withRepairState && !excludeAllocationIds?.length ? { repairRevision: s.repairRevision, hasActiveAllocation: s.seatAllocations.length > 0 } : {}),
                     occupied: occupiedBy !== null,
                     occupiedBy,
                 };
@@ -471,7 +474,7 @@ export class SeatService {
                 isReserved: false,
                 totalSeats,
                 occupiedCount,
-                availableCount: totalSeats - occupiedCount,
+                availableCount: mappedSeats.filter(seat => !seat.occupied && !seat.repairReason).length,
                 seats: mappedSeats,
             };
         }
@@ -537,7 +540,9 @@ export class SeatService {
             return {
                 seatId: s.id,
                 label: s.label,
-                occupied: occupiedBy !== null,
+                ...(s.repairReason ? { repairReason: s.repairReason } : {}),
+                ...(withRepairState && !excludeAllocationIds?.length ? { repairRevision: s.repairRevision, hasActiveAllocation: s.seatAllocations.length > 0 } : {}),
+                    occupied: occupiedBy !== null,
                 occupiedBy,
             };
         });
@@ -548,7 +553,7 @@ export class SeatService {
             isReserved: shift.isReserved,
             totalSeats,
             occupiedCount,
-            availableCount: totalSeats - occupiedCount,
+            availableCount: mappedSeats.filter(seat => !seat.occupied && !seat.repairReason).length,
             seats: mappedSeats,
         };
     }
@@ -572,7 +577,7 @@ export class SeatService {
         // ⚡ Bolt: Fetch total seats, active shifts, and optionally student's allocations concurrently
         const [seats, shifts, rawAllocations] = await Promise.all([
             prisma.seat.findMany({
-                where: { branchId },
+                where: { branchId, repairReason: null },
                 select: {
                     seatAllocations: {
                         where: {
@@ -694,7 +699,7 @@ export class SeatService {
                 orderBy: { name: "asc" },
             }),
             prisma.seat.findMany({
-                where: { branchId },
+                where: { branchId, repairReason: null },
                 select: {
                     seatAllocations: {
                         where: {
