@@ -1,6 +1,6 @@
 import type { MultiShiftSeatMap, MultiShiftSeatStatus } from "@/types";
 
-export type SeatStatusFilter = "ALL" | "ALLOCATED" | "BLOCKED" | "AVAILABLE";
+export type SeatStatusFilter = "ALL" | "ALLOCATED" | "BLOCKED" | "AVAILABLE" | "REPAIR";
 
 export function getAtomicReleaseAllocationId(ids: string | string[]): string {
     const allocationId = Array.isArray(ids) ? ids[0] : ids;
@@ -20,7 +20,10 @@ export function getMultiShiftBranchStatusCount(
     filter: SeatStatusFilter
 ): number {
     if (filter === "ALLOCATED") return seatMap.assignedCount;
-    if (filter === "BLOCKED") return seatMap.blockedCount;
+    if (filter === "REPAIR" || filter === "BLOCKED") {
+        const repairCount = seatMap.seats.filter(seat => seat.repairReason).length;
+        return filter === "REPAIR" ? repairCount : seatMap.blockedCount - repairCount;
+    }
     if (filter === "AVAILABLE") return seatMap.availableCount;
     return seatMap.totalSeats;
 }
@@ -35,6 +38,7 @@ export function getUnloadedMultiShiftMatchCount(
 
     return seatMap.seats.reduce((count, seat) => {
         if (loaded.has(seat.seatId)) return count;
+        if ((filter === "REPAIR" && !seat.repairReason) || (filter === "BLOCKED" && seat.repairReason)) return count;
         if (requiredStatus && seat.status !== requiredStatus) return count;
         return count + 1;
     }, 0);
