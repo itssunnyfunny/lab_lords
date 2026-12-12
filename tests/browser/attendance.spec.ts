@@ -59,7 +59,7 @@ test("late camera permission after rapid switching cannot clear the current prev
         } });
     });
     await fixture(page);
-    await page.getByRole("button", { name: "Open QR scanner" }).click();
+    await page.getByRole("button", { name: "Scan student card" }).click();
     await page.getByRole("combobox", { name: "Camera", exact: true }).selectOption("front");
     await expect.poll(() => page.evaluate(() => (window as unknown as { switchedStreams: MediaStream[] }).switchedStreams.length)).toBe(2);
     await page.getByRole("combobox", { name: "Camera", exact: true }).selectOption("rear");
@@ -78,7 +78,7 @@ async function fixture(page: Page) {
     const history: AttendanceHistory = { student: { id: "student-0", name: "Asha", status: "ACTIVE" }, timezone: "Asia/Kolkata", today: day, from: "2026-08-12", to: day, marks: [], visits: [], qr, nextCursor: null, audits: [], auditNextCursor: null };
     const state = { loseResponse: false, attempts, lookups: 0, rows, history };
     await page.route("**/api/users/me", route => route.fulfill({ json: { locale: "en-IN", timezone: "Asia/Kolkata" } }));
-    await page.route(`**/api/branches/${branchId}/access`, route => route.fulfill({ json: { branchId, branchName: "Attendance demo", organizationId: "org", isOwner: true, role: "OWNER", effectivePlan: "BASIC", entitlements: [],
+    await page.route(`**/api/branches/${branchId}/access`, route => route.fulfill({ json: { branchId, branchName: "Attendance demo", organizationId: "org", isOwner: true, role: "OWNER", effectivePlan: "STANDARD", entitlements: [],
         permissions: { students: true, manage_branch: true, view_payments: false, seat_allocation: true } } }));
     await page.route(`**/api/branches/${branchId}/attendance**`, async route => {
         const req = route.request(), url = new URL(req.url());
@@ -106,6 +106,27 @@ async function fixture(page: Page) {
     return state;
 }
 
+test("staff can find a student's account link and return to their recorded visits", async ({ page }) => {
+    await fixture(page);
+    await page.route(`**/api/branches/${branchId}/attendance/reception?studentId=student-0`,
+        route => route.fulfill({ json: { status: "linked" } }));
+    await expect(page.getByRole("button", { name: "Scan student card" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "First visit only" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Every visit" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Student self check-in" })).toBeVisible();
+    await page.getByRole("button", { name: "Link a student" }).click();
+    const picker = page.getByRole("dialog", { name: "Link a student" });
+    await picker.getByRole("searchbox", { name: "Search name or phone" }).fill("Asha");
+    await picker.getByRole("button", { name: /Asha/ }).click();
+    await expect(picker.getByText("Student account linked.")).toBeVisible();
+    await expect(picker.getByRole("button", { name: "Remove member access" })).toBeHidden();
+    await picker.getByText("Manage account access").click();
+    await expect(picker.getByRole("button", { name: "Remove member access" })).toBeVisible();
+    await expect(picker.getByRole("link", { name: /Show reception QR/ })).toHaveAttribute("href", `/student-attendance/reception/${branchId}`);
+    await picker.getByRole("button", { name: "View attendance history" }).click();
+    await expect(page.getByRole("heading", { name: "Recorded visits" })).toBeVisible();
+});
+
 test("selected manual attendance waits for confirmation and retries exactly the same request", async ({ page }) => {
     const state = await fixture(page); state.loseResponse = true;
     await page.getByRole("checkbox", { name: "Select Asha", exact: true }).check();
@@ -132,7 +153,7 @@ test("camera denial preserves manual fallback and mobile layout; QR downloads lo
     await fixture(page);
     expect(await page.evaluate(() => (window as unknown as { cameraCalls: number }).cameraCalls || 0)).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    await page.getByRole("button", { name: "Open QR scanner" }).click();
+    await page.getByRole("button", { name: "Scan student card" }).click();
     await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Camera denied or unavailable");
     await page.getByRole("button", { name: "Close and use manual search" }).click();
     await expect(page.getByRole("article", { name: "Attendance for Asha" }).getByRole("button", { name: "Check in", exact: true })).toBeVisible();
@@ -160,7 +181,7 @@ test("software decoder scans a generated QR video, confirms explicit mode and cl
         } });
     }, { image });
     const state = await fixture(page);
-    await page.getByRole("button", { name: "Open QR scanner" }).click();
+    await page.getByRole("button", { name: "Scan student card" }).click();
     await expect(page.getByRole("dialog").getByRole("heading", { name: "Asha", exact: true })).toBeVisible();
     expect(state.lookups).toBe(1); expect(state.attempts).toHaveLength(0);
     await page.getByRole("button", { name: "Confirm check in" }).click(); await page.getByRole("button", { name: "Confirm", exact: true }).click();
