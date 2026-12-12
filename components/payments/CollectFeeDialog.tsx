@@ -1,4 +1,5 @@
 "use client";
+import { receiptFeeLabel } from "@/lib/studentFeeLabel";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { useEffect, useRef, useState } from "react";
 import { AppButton, Dialog } from "@/components/ui";
@@ -206,7 +207,7 @@ function CollectionDialog({ account, branchId, studentId, paymentId, onClose, on
                                         />
                                         <span className="min-w-0 leading-5 text-[color:var(--ui-form-label)]">
                                             <span className="block font-semibold text-[color:var(--ui-form-label-strong)]">
-                                                {p.type === "ADMISSION" ? t("Admission") : t("Monthly")} · {receiptPeriodDate(p.periodStart, interfaceLanguage)} – {receiptPeriodDate(p.periodEnd, interfaceLanguage)}
+                                                {p.type === "LOCKER_RENT" ? receiptFeeLabel(p.type, p.lockerRental?.locker.label, t.owned) : p.type === "ADMISSION" ? t("Admission") : t("Monthly")} · {receiptPeriodDate(p.periodStart, interfaceLanguage)} – {receiptPeriodDate(p.periodEnd, interfaceLanguage)}
                                             </span>
                                             <span className={cn("mt-1 block", formHelpTextClass)}>
                                                 {t("Fee ₹{fee} · Collected ₹{collected} · Waived ₹{waived} · Remaining ₹{remaining}", { fee: p.amount, collected: p.collectedAmount, waived: p.waivedAmount, remaining: remainingFee(p) })}

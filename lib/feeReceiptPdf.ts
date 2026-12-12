@@ -1,3 +1,4 @@
+import { receiptFeeLabel } from "@/lib/studentFeeLabel";
 import type { FeeCollectionView } from "@/lib/feeCollections";
 import { translate, translateOwnedText } from "@/lib/i18n";
 import { LANGUAGE_TAGS, type InterfaceLanguage } from "@/lib/i18n/language";
@@ -12,7 +13,7 @@ export function receiptSummary(collection: FeeCollectionView, language: Interfac
         s.branchName, s.organizationName, s.address, s.contactPhone, t("Receipt: {number}", { number: collection.receiptNumber }),
         t("Student: {name} ({id})", { name: s.studentName, id: s.studentId }), receiptCollectedAt(s.collectedAt, language),
         t("Received: ₹{amount} · {method}", { amount: receiptAmount(s.amount, language), method: translateOwnedText(language, s.method.replaceAll("_", " ")) }), s.reference ? t("Reference: {reference}", { reference: s.reference }) : null,
-        ...s.allocations.map(a => t("{type}: {start} – {end} | Applied ₹{amount} | Remaining ₹{remaining}", { type: translateOwnedText(language, a.type), start: receiptPeriodDate(a.periodStart, language), end: receiptPeriodDate(a.periodEnd, language), amount: receiptAmount(a.amount, language), remaining: receiptAmount(a.remaining, language) })),
+        ...s.allocations.map(a => t("{type}: {start} – {end} | Applied ₹{amount} | Remaining ₹{remaining}", { type: receiptFeeLabel(a.type, a.lockerLabel, key => translateOwnedText(language, key)), start: receiptPeriodDate(a.periodStart, language), end: receiptPeriodDate(a.periodEnd, language), amount: receiptAmount(a.amount, language), remaining: receiptAmount(a.remaining, language) })),
         t("Student balance immediately after collection: ₹{amount}", { amount: receiptAmount(s.remainingBalance, language) }), t("Recorded by: {name}", { name: s.recordedBy }), s.note ? t("Note: {note}", { note: s.note }) : null,
     ].filter(Boolean).join("\n");
 }

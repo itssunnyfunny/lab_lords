@@ -1,5 +1,9 @@
 # Student fee collection and receipt contract
 
+## Locker rent
+
+An authorized issue can create one whole-rupee `LOCKER_RENT` bill due at issue. Its period runs from handover through the end of the chosen date in the organization’s calendar. Staff may issue a free locker. Later periods have no automatic billing. An operator may explicitly return and reissue the locker for a newly agreed term. A return has no automatic proration, waiver or refund. Finance staff can select the rent with other dues and apply normal partial collection, waiver and receipt correction rules. Each rent allocation snapshots the locker label and local dates in its receipt. Legacy receipt snapshots continue to render.
+
 Implemented in the current Next.js application. This document is implementation
 and verification guidance, not evidence of a commit, migration or deployment.
 

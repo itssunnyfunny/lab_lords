@@ -129,7 +129,7 @@ export function RenewalsContent({ branchId, access }: { branchId: string; access
                         <div className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
                             <div><p className="text-[color:var(--text-muted)]">{t("Contact")}</p><p className="ui-phone">{row.phone || t.owned("No phone recorded")}</p>
                                 {row.studentStatus !== "ACTIVE" && <p>{t("Inactive · existing debt")}</p>}</div>
-                            <div><p className="text-[color:var(--text-muted)]">{row.type === "ADMISSION" ? t("Admission period") : t("Billing period")}</p>
+                            <div><p className="text-[color:var(--text-muted)]">{row.type === "LOCKER_RENT" ? t("Locker rent") : row.type === "ADMISSION" ? t("Admission period") : t("Billing period")}</p>
                                 <p>{formatDate(row.periodStart)} – {formatDate(row.periodEnd)}</p></div>
                             <div><p className="text-[color:var(--text-muted)]">{t("Fee date")}</p><p>{formatDate(row.dueDate)}</p></div>
                             <div className="lg:text-right"><p className="text-[color:var(--text-muted)]">{row.expected ? t("Expected amount") : t("Remaining due")}</p><p className="whitespace-nowrap text-lg font-semibold tabular-nums">{money(row.amount)}</p></div>
