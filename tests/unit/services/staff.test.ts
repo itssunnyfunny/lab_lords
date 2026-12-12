@@ -64,7 +64,7 @@ const mockBranch = (ownerId: string) =>
     id: "branch_1",
     name: "Test Branch",
     organizationId: "org_1",
-    organization: { id: "org_1", ownerId },
+    organization: { id: "org_1", ownerId, timezone: "America/New_York" },
   } as never);
 
 const mockStaff = (
@@ -237,6 +237,7 @@ describe("StaffService.getBranchAccess()", () => {
       branchId: "branch_1",
       branchName: "Test Branch",
       organizationId: "org_1",
+      timezone: "America/New_York",
       isOwner: true,
       role: "OWNER",
       effectivePlan: "PRO",

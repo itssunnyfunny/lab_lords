@@ -1,5 +1,6 @@
 import { workspaceReturnPath } from "@/lib/contextualNavigation";
 import { authorizedWorkspaceReturn } from "@/lib/basicNavigation";
+import type { CheckoutBillingPlanId } from "@/lib/billingPlans";
 import type { WorkspaceDirectory, WorkspaceDirectoryOrganization } from "@/types";
 
 export type AccountBillingQuery = { organizationId?: string | null; branchId?: string | null; returnTo?: string | null };
@@ -48,9 +49,10 @@ export function accountHref(returnTo?: string | null, page: "/account" | "/accou
     return page + (path ? `?returnTo=${encodeURIComponent(path)}` : "");
 }
 
-export function accountBillingHref(organizationId: string, branchId?: string | null, returnTo?: string | null) {
+export function accountBillingHref(organizationId: string, branchId?: string | null, returnTo?: string | null, billingPlan?: CheckoutBillingPlanId) {
     const query = new URLSearchParams({ organizationId });
     if (branchId) query.set("branchId", branchId);
+    if (billingPlan) query.set("billingPlan", billingPlan);
     const path = workspaceReturnPath(returnTo ?? null);
     if (path) query.set("returnTo", path);
     return `/account/billing?${query}`;

@@ -2,6 +2,13 @@
 
 The [25 November branch plan wording](#independent-branch-plans--local-review-25-november-2026) records the current catalogue and independent billing model. Earlier dated entries describe their original release candidates.
 
+## Branch workspace fixes — local, 10 December 2026
+
+Home, Features, Pricing and FAQ already describe seat assignments, student
+fees, reports and per-branch plans. These repairs restore the advertised
+workflows and carry a pricing choice to the existing confirmation screen.
+The four pages need no copy changes.
+
 ## Reviewed spreadsheet import — local, 30 November 2026
 
 Home and the FAQ describe reviewing an existing spreadsheet and resolving flagged

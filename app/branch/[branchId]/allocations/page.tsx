@@ -553,10 +553,7 @@ function AllocationsContent({
                     isOpen={isDialogOpen}
                     preselectedStudentId={preselectedStudentId}
                     onClose={handleClose}
-                    onSuccess={() => {
-                        fetchAllocations();
-                        handleClose();
-                    }}
+                    onSuccess={fetchAllocations}
                 />
             ) : null}
 

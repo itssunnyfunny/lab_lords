@@ -58,7 +58,12 @@ vi.mock("@/components/settings/LocalizedText", () => ({
   useTranslation: () => Object.assign((text: string) => text, { error: (text: string) => text, owned: (text: string) => text }),
 }));
 vi.mock("@/components/settings/UserPreferencesApplier", () => ({
-  useUserPreferences: () => ({ formatDate: (date: Date | string) => String(date), formatNumber: (number: number) => String(number) }),
+  useUserPreferences: () => ({
+    timezone: "America/Los_Angeles",
+    formatDate: (date: Date | string, options: Intl.DateTimeFormatOptions) =>
+      new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", ...options }).format(new Date(date)),
+    formatNumber: (number: number) => String(number),
+  }),
 }));
 vi.mock("@/components/ui", () => ({ AppButton: "app-button", useToast: () => mocks.toast }));
 vi.mock("@/hooks/useDataViewMode", () => ({ useDataViewMode: () => ["table", vi.fn()] }));
@@ -88,9 +93,9 @@ function nodes(node: ReactNode): Node[] {
   if (!element.props) return [];
   return [element, ...[element.props.children, element.props.actions, element.props.toolbar, element.props.footer].flatMap(nodes)];
 }
-function mount() {
+function mount(timezone = "Asia/Kolkata") {
   const outer = PaymentsPage({ params: Promise.resolve({ branchId: "branch" }) });
-  const content = (outer.props.children as (access: unknown) => ReactElement<Record<string, unknown>>)({ isOwner: true });
+  const content = (outer.props.children as (access: unknown) => ReactElement<Record<string, unknown>>)({ isOwner: true, timezone });
   const Component = content.type as (props: Record<string, unknown>) => ReactElement;
   let view: ReactElement;
   const render = () => {
@@ -109,6 +114,7 @@ function mount() {
   };
   render();
   return {
+    hasLabel: (label: string) => nodes(render()).some(node => node.props.children === label),
     tab: (label: string) => { control(node => node.props.label === label).props.onClick!(); render(); },
     previousMonth: () => { control(node => node.props["aria-label"] === "Previous month").props.onClick!(); render(); },
     moreCallback: () => control(node => node.props.children === "Load more payments").props.onClick!,
@@ -153,6 +159,25 @@ afterEach(() => {
 });
 
 describe("payment request ordering", () => {
+  it.each([
+    ["Asia/Kolkata", "2026-11", "November 2026", "2026-10"],
+    ["America/New_York", "2026-10", "October 2026", "2026-09"],
+  ])("selects, labels and navigates the branch month in %s", (timezone, month, label, previous) => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-10-31T18:30:00Z"));
+      const page = mount(timezone);
+      expect(pending.map(request => request.options.month)).toEqual([month, month, month]);
+      expect(page.hasLabel(label)).toBe(true);
+      expect(page.hasLabel("Current month")).toBe(true);
+      page.previousMonth();
+      expect(pending.slice(-3).map(request => request.options.month)).toEqual([previous, previous, previous]);
+      expect(page.hasLabel("Current month")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["tab", "month"] as const)("ignores an older %s response after the new selection loaded", async selection => {
     const page = mount(); const older = pending.slice();
     if (selection === "tab") page.tab("Paid"); else page.previousMonth();

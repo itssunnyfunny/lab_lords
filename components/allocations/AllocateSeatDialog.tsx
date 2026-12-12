@@ -2,7 +2,9 @@
 import { LocalizedError } from "@/components/settings/LocalizedText";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
-import { useEffect, useState } from "react";
+import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
+
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -51,8 +53,11 @@ export function AllocateSeatDialog({
     onSuccess,
 }: AllocateSeatDialogProps) {
     const t = useTranslation();
+    const { ownerKey } = useUserPreferences();
     // Student picking
-    const [students, setStudents] = useState<StudentOption[]>([]);
+    const [students, setStudents] = useState<StudentOption[] | null>(null);
+    const [studentOptionsError, setStudentOptionsError] = useState<string | null>(null);
+    const [studentOptionsAttempt, setStudentOptionsAttempt] = useState(0);
     const [canLinkFee, setCanLinkFee] = useState(false);
     const [studentId, setStudentId] = useState(preselectedStudentId ?? "");
     const [studentName, setStudentName] = useState("");
@@ -69,6 +74,14 @@ export function AllocateSeatDialog({
 
     // Submission
     const [submitting, setSubmitting] = useState(false);
+    const [pendingFeeBody, setPendingFeeBody] = useState<string | null>(null);
+    const submission = useRef<{ busy: boolean } | null>(null);
+    useEffect(() => {
+        submission.current = isOpen ? { busy: false } : null;
+        setSubmitting(false);
+        setPendingFeeBody(null);
+        return () => { submission.current = null; };
+    }, [isOpen, ownerKey, branchId, preselectedStudentId, preselectedSeatId]);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const {
         markTouched,
@@ -114,7 +127,8 @@ export function AllocateSeatDialog({
     useEffect(() => {
         if (!isOpen) return;
         let cancelled = false;
-        setStudents([]);
+        setStudents(null);
+        setStudentOptionsError(null);
         setCanLinkFee(false);
         setLinkFeeToSelection(false);
 
@@ -140,11 +154,11 @@ export function AllocateSeatDialog({
                 setStudents([]);
                 setCanLinkFee(false);
                 setStudentName("");
-                setSubmitError(error instanceof Error ? error.message : "Failed to load students");
+                setStudentOptionsError(error instanceof Error ? error.message : "Failed to load students");
             });
 
         return () => { cancelled = true; };
-    }, [isOpen, branchId, preselectedStudentId]);
+    }, [isOpen, branchId, ownerKey, preselectedStudentId, studentOptionsAttempt]);
 
     const handleToggleShift = (shift: ShiftCapacity) => {
         markTouched("selection");
@@ -185,70 +199,80 @@ export function AllocateSeatDialog({
     const validateForm = () => {
         const errors: Partial<Record<"student" | "selection", string>> = {};
         const sid = preselectedStudentId ?? studentId;
-        if (!sid) errors.student = "Select an active student.";
+        if (!students?.some(student => student.id === sid)) errors.student = "Select an active student.";
         if (!selectedSeatId || selectedShiftIds.length === 0) {
             errors.selection = "Select at least one shift and a seat.";
         }
         return { errors, sid };
     };
 
+    const handleClose = () => {
+        if (submission.current?.busy) return;
+        if (pendingFeeBody) onSuccess();
+        onClose();
+    };
+
     const handleConfirm = async () => {
+        const session = submission.current;
+        if (!session || session.busy) return;
         markSubmitted();
         setSubmitError(null);
-        const result = validateForm();
-        if (Object.values(result.errors).some(Boolean) || !result.sid) return;
-        const sid = result.sid;
+        const { errors, sid } = validateForm();
+        if (!pendingFeeBody && (Object.values(errors).some(Boolean) || !sid)) return;
 
+        session.busy = true;
         setSubmitting(true);
-
         try {
-            const res = await fetch(`/api/branches/${branchId}/seat-allocations`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    studentId: sid,
-                    seatId: selectedSeatId,
-                    shiftIds: selectedShiftIds,
-                    ...(selectedMultiShiftId ? { multiShiftId: selectedMultiShiftId } : {}),
-                }),
-            });
-
-            if (!res.ok) {
-                const data = await res.json();
-                throw new Error(data.error || "Failed to allocate seat");
-            }
-
-            if (canLinkFee && linkFeeToSelection) {
-                const feeRes = await fetch(`/api/branches/${branchId}/students`, {
-                    method: "PATCH",
+            let feeBody = pendingFeeBody;
+            if (!feeBody) {
+                const res = await fetch(`/api/branches/${branchId}/seat-allocations`, {
+                    method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                        id: sid,
-                        ...(selectedMultiShiftId
-                            ? {
-                                feeLinkedShiftId: null,
-                                feeLinkedMultiShiftId: selectedMultiShiftId,
-                            }
-                            : {
-                                feeLinkedShiftId: selectedShiftIds[0],
-                                feeLinkedMultiShiftId: null,
-                            }),
+                        studentId: sid,
+                        seatId: selectedSeatId,
+                        shiftIds: selectedShiftIds,
+                        ...(selectedMultiShiftId ? { multiShiftId: selectedMultiShiftId } : {}),
                     }),
                 });
 
+                if (submission.current !== session) return;
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw new Error(data.error || "Failed to allocate seat");
+                }
+                if (canLinkFee && linkFeeToSelection) {
+                    feeBody = JSON.stringify({
+                        id: sid,
+                        feeLinkedShiftId: selectedMultiShiftId ? null : selectedShiftIds[0],
+                        feeLinkedMultiShiftId: selectedMultiShiftId,
+                    });
+                    setPendingFeeBody(feeBody);
+                }
+            }
+
+            if (feeBody) {
+                const feeRes = await fetch(`/api/branches/${branchId}/students`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: feeBody,
+                });
+                if (submission.current !== session) return;
                 if (!feeRes.ok) {
                     const data = await feeRes.json().catch(() => ({}));
                     throw new Error(data.error || "Seat allocated, but fee link failed.");
                 }
             }
 
+            setPendingFeeBody(null);
             onSuccess();
             resetFieldErrors();
             onClose();
         } catch (e: unknown) {
-            setSubmitError(e instanceof Error ? e.message : "Something went wrong.");
+            if (submission.current === session) setSubmitError(e instanceof Error ? e.message : "Something went wrong.");
         } finally {
-            setSubmitting(false);
+            session.busy = false;
+            if (submission.current === session) setSubmitting(false);
         }
     };
 
@@ -261,7 +285,7 @@ export function AllocateSeatDialog({
     const studentError = visibleError("student", validation.errors);
     const selectionError = visibleError("selection", validation.errors);
 
-    const filteredStudents = students.filter(s =>
+    const filteredStudents = (students ?? []).filter(s =>
         s.name.toLowerCase().includes(studentSearch.toLowerCase())
     );
 
@@ -274,7 +298,7 @@ export function AllocateSeatDialog({
     return (
         <Dialog
             open={isOpen}
-            onClose={onClose}
+            onClose={handleClose}
             title={t("Allocate seat")}
             description={effectiveStudentName
                 ? `Allocate a seat for ${effectiveStudentName}${selectedShiftNames.length > 0 ? ` / ${selectedShiftNames.join(", ")}` : ""}.`
@@ -286,20 +310,26 @@ export function AllocateSeatDialog({
             languagePlacement="header"
             footer={(
                 <>
-                    <Button density="compact" variant="ghost" onClick={onClose} disabled={submitting}>
-                        {t("Cancel")}</Button>
-                    <Button density="compact" variant="primary" onClick={handleConfirm} disabled={submitting}>
+                    <Button density="compact" variant="ghost" onClick={handleClose} disabled={submitting}>
+                        {pendingFeeBody ? t("Close") : t("Cancel")}</Button>
+                    <Button density="compact" variant="primary" onClick={handleConfirm} disabled={submitting || (!pendingFeeBody && !students?.length)}>
                         {submitting
-                            ? <><Loader2 size={12} className="mr-1.5 animate-spin" aria-hidden="true" />  {t("Allocating...")}</>
-                            : confirmLabel
+                            ? <><Loader2 size={12} className="mr-1.5 animate-spin" aria-hidden="true" />  {pendingFeeBody ? t("Saving...") : t("Allocating...")}</>
+                            : pendingFeeBody ? t("Retry fee update") : confirmLabel
                         }
                     </Button>
                 </>
             )}
         >
                 <div>
-                    {/* Student picker (only when not preselected) */}
-                    {!hasStudent && (
+                    {students === null && <p role="status" className={formHelpTextClass}>{t("Loading students")}</p>}
+                    {studentOptionsError && (
+                        <div role="alert" className={cn("flex items-center justify-between gap-3 p-3 text-sm", formErrorBannerClass)}>
+                            <LocalizedError error={studentOptionsError} />
+                            <Button density="compact" variant="ghost" onClick={() => setStudentOptionsAttempt(attempt => attempt + 1)}>{t("Retry")}</Button>
+                        </div>
+                    )}
+                    {!hasStudent && students && !studentOptionsError && !pendingFeeBody && (
                         <div
                             className="mb-6 space-y-3"
                             role="group"
@@ -337,8 +367,9 @@ export function AllocateSeatDialog({
                         </div>
                     )}
 
-                    {hasStudent && (
-                        <div
+                    {hasStudent && students && !studentOptionsError && !pendingFeeBody && (
+                        <fieldset
+                            disabled={submitting}
                             className="space-y-4"
                             role="group"
                             aria-label={t("Seat and shift selection")}
@@ -366,12 +397,17 @@ export function AllocateSeatDialog({
                                     <span className="text-sm font-medium text-[color:var(--ui-form-label-strong)] transition-colors group-hover:text-[color:var(--ui-form-accent-hover)]">{t("Link monthly fee to {feeLinkLabel} price", { feeLinkLabel: feeLinkLabel })}</span>
                                 </label>
                             )}
-
-                            {submitError && (
-                                <div role="alert" className={cn("p-3 text-sm", formErrorBannerClass)}>
-                                    <LocalizedError error={submitError} />
-                                </div>
-                            )}
+                        </fieldset>
+                    )}
+                    {pendingFeeBody && (
+                        <p role="status" className={formHelpTextClass}>
+                            {t("Seat assignment confirmed.")}
+                            {submitError && <> {t("The fee update could not be confirmed. Retry applies only the requested fee change.")}</>}
+                        </p>
+                    )}
+                    {submitError && (
+                        <div role="alert" className={cn("p-3 text-sm", formErrorBannerClass)}>
+                            <LocalizedError error={submitError} />
                         </div>
                     )}
                 </div>

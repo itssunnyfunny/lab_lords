@@ -44,6 +44,8 @@ vi.mock("@/components/billing/RazorpayCheckoutLauncher", async original => ({
 vi.mock("@/lib/api/billing", () => { const scoped = { getOverview: mocks.overview, createSubscription: mocks.create, changePlan: mocks.change, createRecovery: mocks.recovery, changePaymentMethod: mocks.method, getOperation: mocks.operation }; return { billingForBranch: () => scoped }; });
 
 import { AccountBilling } from "@/components/account/AccountBilling";
+import { BranchBillingSummary } from "@/components/account/BranchBillingSummary";
+import { getOrganizationBillingPath } from "@/lib/billingFlow";
 import { OrganizationBillingContent, BillingPlanCard } from "@/components/billing/OrganizationBillingContent";
 import { CheckoutConfirmationDialog } from "@/components/billing/CheckoutConfirmationDialog";
 import { BillingPaymentMethodsOverview } from "@/components/billing/BillingPaymentMethodsOverview";
@@ -144,6 +146,54 @@ describe.each([1, 2])("actual billing callbacks for %i owned organization(s)", c
     expect(renderProcessing().find(node => node.props.href === returnPath)).toBeDefined();
     expect(mocks.operation).toHaveBeenCalledWith(selected.id, "change");
   });
+});
+
+function branchPlanLink(account: ReactNode) {
+  const summary = nodes(account).find(node => node.type === BranchBillingSummary)!;
+  const rows = BranchBillingSummary(summary.props as Parameters<typeof BranchBillingSummary>[0]);
+  return nodes(rows).find(node => node.props.children === "Manage branch plan")!.props.href as string;
+}
+
+it("carries a pricing choice through both pickers to the chosen branch's confirmation", async () => {
+  const orgs = organizations(2);
+  mocks.search = new URL(getOrganizationBillingPath("ordinary", "PRO"), "https://test.invalid").searchParams;
+  const picker = AccountBilling({ organizations: orgs, organizationId: "ordinary" });
+  expect(nodes(picker).some(node => node.type === OrganizationBillingContent)).toBe(false);
+  const switchOrg = nodes(picker).find(node => node.type === SettingsSelect)!;
+  (switchOrg.props.onValueChange as (value: string) => void)("historical");
+  mocks.search = new URL(mocks.push.mock.lastCall![0], "https://test.invalid").searchParams;
+  const selected = AccountBilling({ organizations: orgs, organizationId: "historical" });
+  const destination = new URL(branchPlanLink(selected), "https://test.invalid");
+  expect(Object.fromEntries(destination.searchParams)).toMatchObject({
+    organizationId: "historical", branchId: "historical-branch", billingPlan: "PRO",
+  });
+
+  mocks.search = destination.searchParams;
+  const account = AccountBilling({ organizations: orgs, organizationId: "historical", branchId: "historical-branch" });
+  const props = nodes(account).find(node => node.type === OrganizationBillingContent)!.props as Parameters<typeof OrganizationBillingContent>[0];
+  expect(props.returnPath).not.toContain("billingPlan");
+  mocks.overview.mockResolvedValue(overview("historical", true));
+  hooks.values = []; hooks.effects = [];
+  let view: Node[] = [];
+  for (let i = 0; i < 6; i++) {
+    hooks.cursor = 0;
+    view = nodes(OrganizationBillingContent(props));
+    hooks.effects.splice(0).forEach(effect => effect());
+    await Promise.resolve();
+  }
+  expect(view.some(node => node.type === CheckoutConfirmationDialog && node.props.isOpen && node.props.planName === "Pro")).toBe(true);
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(mocks.change).not.toHaveBeenCalled();
+  expect(mocks.checkout).not.toHaveBeenCalled();
+});
+
+it("drops unsupported pricing choices and does not carry a reviewed choice to another branch", () => {
+  const orgs = organizations(1);
+  orgs[0].branches.push({ ...orgs[0].branches[0], id: "second-branch" });
+  mocks.search = new URLSearchParams({ billingPlan: "unknown" });
+  expect(branchPlanLink(AccountBilling({ organizations: orgs, organizationId: "ordinary" }))).not.toContain("billingPlan");
+  mocks.search = new URLSearchParams({ branchId: "ordinary-branch", billingPlan: "PRO" });
+  expect(branchPlanLink(AccountBilling({ organizations: orgs, organizationId: "ordinary", branchId: "ordinary-branch" }))).not.toContain("billingPlan");
 });
 
 it.each(["/branch/ordinary-branch/students", "/org/historical/settings", "/branch/historical-branch/students"])("resets context when selectors change after entry from %s", returnTo => {
