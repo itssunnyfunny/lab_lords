@@ -31,6 +31,7 @@ const privateRouteSources = [
   "/onboarding/:path*",
   "/org/:path*",
   "/sign-in/:path*",
+  "/student-attendance/:path*",
   "/sign-up/:path*",
 ];
 
