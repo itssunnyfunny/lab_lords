@@ -41,3 +41,47 @@ test("a conflicting waiting-list confirmation stays open for refresh without cla
     await expect(other.getByRole("button", { name: "Confirm a seat" })).toBeFocused();
     expect(calls).toEqual([[2, "seat-A"], [2, "seat-B"]]);
 });
+
+test("a waiting-list map excludes seats under repair and retains the chosen seat across filtering", async ({ context, page }, info) => {
+    let confirmations = 0;
+    await context.exposeFunction("confirmWaitingSeat", () => {
+        confirmations++;
+        return { ok: true, message: "Saved." };
+    });
+    await context.route("**/*", route =>
+        new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort()
+    );
+    await context.route("**/main.tsx*", route => route.fulfill({
+        contentType: "text/javascript", body: 'import "/waiting-list-retry.tsx";',
+    }));
+    const seats = Array.from({ length: 18 }, (_, i) => ({
+        label: "A" + (i + 1), seatId: "seat-" + i, occupied: false, occupiedBy: null,
+        repairReason: i === 0 ? "Broken chair" : null,
+    }));
+    await context.route("**/api/branches/pilot/shifts/morning/seat-map", route => route.fulfill({ json: {
+        shiftId: "morning", shiftName: "Morning", totalSeats: seats.length, availableCount: seats.length - 1,
+        occupiedCount: 0, seats,
+    } }));
+    await page.goto("/branch/pilot/desk/waiting-list");
+    const trigger = page.getByRole("button", { name: "Confirm a seat" });
+    await trigger.click();
+    const dialog = page.getByRole("dialog");
+    const repair = dialog.getByRole("button", { name: "A1, Under repair" });
+    await expect(repair).toBeDisabled();
+    const assign = dialog.getByRole("button", { name: "Assign seat" });
+    await expect(assign).toBeDisabled();
+    await dialog.getByRole("button", { name: "Available only" }).click();
+    await expect(repair).toHaveCount(0);
+    const target = dialog.getByRole("button", { name: "A2", exact: true });
+    await target.click();
+    await expect(target).toHaveAttribute("aria-pressed", "true");
+    await dialog.getByRole("searchbox").fill("A17");
+    await expect(target).toHaveCount(0);
+    await expect(dialog.getByText("Seat A2 · Selected")).toBeVisible();
+    await expect(assign).toBeEnabled();
+    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath("waiting-seat-selection.png"), animations: "disabled" });
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(trigger).toBeFocused();
+    expect(confirmations).toBe(0);
+});
