@@ -77,6 +77,7 @@ export function ConfirmDialog({
             open={isOpen}
             onClose={onClose}
             role="alertdialog"
+            languagePlacement="header"
             title={t.owned(title)}
             description={typeof description === "string" ? t.owned(description) : description}
             closeLabel={t("Close")}

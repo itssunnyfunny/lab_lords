@@ -59,9 +59,14 @@ function lockBodyScroll() {
 }
 
 function getFocusableElements(container: HTMLElement) {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (element) => element.getAttribute("aria-hidden") !== "true" && !element.hasAttribute("hidden")
-  );
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(element => {
+    if (element.matches(":disabled, [aria-hidden='true'], [hidden], [tabindex='-1']")) return false;
+    // A closed disclosure can report layout for its contents even though
+    // only its summary is reachable with Tab.
+    const closed = element.closest("details:not([open])");
+    if (closed && !closed.querySelector(":scope > summary")?.contains(element)) return false;
+    return element.getClientRects().length > 0;
+  });
 }
 
 export interface DialogProps {
@@ -252,6 +257,7 @@ export function Dialog({
           className
         )}
         role={role}
+        data-dialog-placement={placement}
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
@@ -286,9 +292,9 @@ export function Dialog({
           </button>
         ) : null}
 
-        {children ? <div className={cn(variant === "navigation" ? "h-full" : "mt-5", contentClassName)}>{children}</div> : null}
+        {children ? <div className={cn(variant === "navigation" ? "h-full" : "ui-dialog-body mt-5", contentClassName)}>{children}</div> : null}
         {footer ? (
-          <div className={cn("mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end", density === "compact" && "ui-record-detail-footer")}>
+          <div className={cn("ui-dialog-footer mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end", density === "compact" && "ui-record-detail-footer")}>
             {footer}
           </div>
         ) : null}

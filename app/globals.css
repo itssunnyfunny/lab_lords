@@ -5,6 +5,7 @@
 @import "../styles/shared-ui.css";
 @import "../styles/reference-dashboard.css";
 @import "../styles/account-navigation.css";
+@import "../styles/mobile-forms.css";
 @plugin "tailwind-scrollbar";
 
 body {
