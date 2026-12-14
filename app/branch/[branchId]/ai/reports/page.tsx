@@ -388,7 +388,7 @@ function AIReportsContent({ branchId }: { branchId: string }) {
     return (
         <>
             <div className="ai-report-screen">
-                <PageShell maxWidth="content" className="ui-record-page">
+                <PageShell maxWidth="content" className="ui-record-page ui-operations">
                     <header className="ui-record-header">
                         <div className="min-w-0">
                             <h1>{t("AI Branch Report")}</h1>

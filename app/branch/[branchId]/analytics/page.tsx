@@ -145,14 +145,14 @@ function AnalyticsContent({ branchId, access }: { branchId: string; access: Bran
     }
 
     return (
-        <PageShell className="ui-record-page ui-analytics-page">
+        <PageShell className="ui-record-page ui-analytics-page ui-operations">
             <header className="ui-record-header">
                 <div className="min-w-0">
                     <h1>{t("Analytics & Trends")}</h1>
 
                 </div>
                 <div className="ui-record-actions items-center">
-                    {updatedAt && <span className={cn("text-xs", pageMutedTextClass)}>{t("Last refreshed")} <time dateTime={updatedAt}>{formatDateTime(updatedAt)}</time></span>}
+                    {updatedAt && <span className={cn("ui-analytics-freshness", pageMutedTextClass)}>{t("Last refreshed")} <time dateTime={updatedAt}>{formatDateTime(updatedAt)}</time></span>}
                 <AppButton
                     variant="quiet"
                     density="compact"
@@ -239,7 +239,7 @@ function AnalyticsContent({ branchId, access }: { branchId: string; access: Bran
                     density="compact"
                     title={t("Shift Breakdown")}
                     description={t("Capacity and utilization by shift.")}
-                    contentClassName="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+                    contentClassName="ui-analytics-shifts grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
                 >
                         {snapshot.seatDetails.shifts.map((shift) => (
                             <ShiftBreakdownCard key={shift.shiftId} shift={shift} />

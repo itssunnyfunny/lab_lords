@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/ui/DateField";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AppButton, AppSelect } from "@/components/ui";
@@ -19,7 +20,8 @@ export function ReportsContent({ branchId, access }: { branchId: string; access:
     const t = useTranslation();
     const { documentLanguage, formatNumber } = useUserPreferences();
     const [kind, setKind] = useState(access.permissions.view_payments ? "fees" : "students");
-    const [through, setThrough] = useState(() => dashboardToday(new Date(), access.timezone ?? "Asia/Kolkata"));
+    const today = dashboardToday(new Date(), access.timezone ?? "Asia/Kolkata");
+    const [through, setThrough] = useState(today);
     const [from, setFrom] = useState(() => `${through.slice(0, 7)}-01`);
     const [status, setStatus] = useState("ALL");
     const [search, setSearch] = useState("");
@@ -71,7 +73,7 @@ export function ReportsContent({ branchId, access }: { branchId: string; access:
         }
     }
 
-    return <RecordListPage title={t("Exports & Reports")}
+    return <RecordListPage className="ui-operations ui-report-preview" title={t("Exports & Reports")}
         description={t.owned("Choose a report, check the preview, then download.")}
         actions={access.permissions.analytics ? <Link className={appActionClassName("secondary")} href={`/branch/${branchId}/analytics`}>{t("Analytics")}</Link> : undefined}
         notices={!dateError && error && <div role="alert" className={cn("flex flex-wrap items-center gap-3 p-3 text-sm", formErrorBannerClass)}>
@@ -79,22 +81,22 @@ export function ReportsContent({ branchId, access }: { branchId: string; access:
         </div>}>
         <RecordListSurface label={t("Report preview")} busy={resource.loading}
             toolbar={<div className="w-full space-y-3">
-                <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 xl:grid-cols-5">
+                <div className="ui-report-filters grid grid-cols-2 gap-3 xl:grid-cols-5">
                     <AppSelect label={t("Report")} value={kind} onValueChange={value => { setKind(value); setStatus("ALL"); }} options={kinds} />
-                    <label className={cn("block space-y-1", formLabelClass)}>{t("From date")}
-                        <input className={`${formControlClass} min-h-11 w-full px-3`} type="date" required aria-invalid={Boolean(dateError) || undefined} aria-describedby={dateError ? "report-date-error" : undefined} value={from} onChange={event => setFrom(event.target.value)} />
-                    </label>
-                    <label className={cn("block space-y-1", formLabelClass)}>{t("Through date")}
-                        <input className={`${formControlClass} min-h-11 w-full px-3`} type="date" required aria-invalid={Boolean(dateError) || undefined} aria-describedby={dateError ? "report-date-error" : undefined} value={through} onChange={event => setThrough(event.target.value)} />
-                    </label>
                     <AppSelect label={t("Status")} value={status} onValueChange={setStatus}
                         options={[{ value: "ALL", label: t("All") }, ...statuses.map(value => ({ value, label: t.owned(value) }))]} />
-                    <label className={cn("block space-y-1", formLabelClass)}>{t("Student name")}
+                    <div className="col-span-2 grid min-w-0 grid-cols-1 gap-2 min-[390px]:grid-cols-2 sm:gap-3">
+                        <DateField label={t("From date")} value={from} today={today} onValueChange={setFrom} required
+                            aria-invalid={Boolean(dateError) || undefined} aria-describedby={dateError ? "report-date-error" : undefined} />
+                        <DateField label={t("Through date")} value={through} today={today} onValueChange={setThrough} required
+                            aria-invalid={Boolean(dateError) || undefined} aria-describedby={dateError ? "report-date-error" : undefined} />
+                        {dateError && <p role="alert" id="report-date-error" className="col-span-full text-sm text-[color:var(--ui-tone-danger-text)]">{dateError}</p>}
+                    </div>
+                    <label className={cn("col-span-full block space-y-1 xl:col-span-1", formLabelClass)}>{t("Student name")}
                         <input type="search" className={`${formControlClass} min-h-11 w-full px-3`} maxLength={100} value={search} onChange={event => setSearch(event.target.value)} />
                     </label>
                 </div>
-                {dateError && <p role="alert" id="report-date-error" className="text-sm text-[color:var(--ui-tone-danger-text)]">{dateError}</p>}
-                <p className="text-xs text-[color:var(--text-secondary)]">{t("Choose a date range of 93 days or less.")} {t.owned(kind === "fees" ? "Fee dates · amounts in ₹" : kind === "students" ? "Joining dates" : "Recorded attendance dates")}</p>
+                <p className="text-xs text-[color:var(--text-secondary)]">{!dateError && t("Choose a date range of 93 days or less.")} {t.owned(kind === "fees" ? "Fee dates · amounts in ₹" : kind === "students" ? "Joining dates" : "Recorded attendance dates")}</p>
             </div>}
             footer={!resource.loading && !resource.error && resource.data ? <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="text-sm">{t("{count} matching rows", { count: resource.data.count })} · {t("Preview: first {count} rows", {count:Math.min(50,resource.data.count)})}</span>
