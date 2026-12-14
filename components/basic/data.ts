@@ -8,7 +8,7 @@ import { apiClient } from "@/lib/api/core";
 import { hasBranchCapability } from "@/lib/branchCapabilities";
 export type BasicSummary = { branchId: string; today: string; activeStudents: number | null; money: { collectedThisMonth: number; pendingDues: number } | null };
 export type BasicData = { branch: Branch; students: StudentListItem[]; allocationStudents: {id:string;name:string;seatAllocations?:StudentSeatAllocation[]}[]; shifts: Shift[]; payments: PaymentListItem[]; summary: BasicSummary };
-export type SeatMap = { totalSeats: number; availableCount: number; seats: { seatId: string; label: string; occupied: boolean; occupiedBy: string | null }[] };
+export type SeatMap = { totalSeats: number; availableCount: number; seats: { seatId: string; label: string; occupied: boolean; occupiedBy: string | null; repairReason?: string | null; repairRevision?: number; hasActiveAllocation?: boolean }[] };
 export async function loadBasicData(access: BranchAccess): Promise<BasicData> {
     const id = access.branchId;
     const [branch, roster, shifts, fees, summary] = await Promise.all([

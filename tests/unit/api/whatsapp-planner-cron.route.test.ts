@@ -70,6 +70,7 @@ describe("GET /api/cron/whatsapp/plan", () => {
     const configuration = JSON.parse(readFileSync("vercel.json", "utf8"));
     expect(configuration.crons).toBeUndefined();
     const routes = [
+      ["/api/cron/admissions/daily", "45 0 * * *"],
       ["/api/cron/payments/daily", "0 0 * * *"],
       ["/api/cron/billing/hourly", "0 * * * *"],
       ["/api/cron/imports/daily", "30 0 * * *"],

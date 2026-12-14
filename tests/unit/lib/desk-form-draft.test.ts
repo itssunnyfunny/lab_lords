@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from "vitest";
+import { hasUnsavedDeskForm } from "@/lib/deskFormDraft";
+
+function desk(...fields: unknown[]) {
+    const querySelectorAll = vi.fn(() => fields);
+    return { root: { querySelectorAll } as unknown as ParentNode, querySelectorAll };
+}
+
+describe("desk drafts before switching branches", () => {
+    it("checks only editable mutation fields, so a GET filter or hidden record ID never blocks a switch", () => {
+        const { root, querySelectorAll } = desk();
+        expect(hasUnsavedDeskForm(null)).toBe(false);
+        expect(hasUnsavedDeskForm(root)).toBe(false);
+        expect(querySelectorAll).toHaveBeenCalledWith(
+            "form[data-desk-mutation] :is(input:not([type=hidden]), textarea, select)",
+        );
+    });
+
+    it("keeps failed or partial edits protected and releases a saved, reset or manually restored form", () => {
+        const amount = { value: "", defaultValue: "" };
+        const date = { value: "2026-12-01", defaultValue: "2026-12-01" };
+        const { root } = desk(amount, date);
+        expect(hasUnsavedDeskForm(root)).toBe(false);
+        amount.value = "250";
+        expect(hasUnsavedDeskForm(root)).toBe(true);
+        date.value = "2026-11-30";
+        amount.value = amount.defaultValue;
+        expect(hasUnsavedDeskForm(root)).toBe(true);
+        date.value = date.defaultValue;
+        expect(hasUnsavedDeskForm(root)).toBe(false);
+    });
+
+    it("recognizes implicit and explicit default options as well as changed choices", () => {
+        const first = { value: "rent", defaultSelected: false, disabled: false };
+        const second = { value: "repairs", defaultSelected: false, disabled: false };
+        const category = { options: [first, second], value: "rent", multiple: false };
+        const { root } = desk(category);
+        expect(hasUnsavedDeskForm(root)).toBe(false);
+        category.value = "repairs";
+        expect(hasUnsavedDeskForm(root)).toBe(true);
+        second.defaultSelected = true;
+        expect(hasUnsavedDeskForm(root)).toBe(false);
+    });
+
+    it("protects uncommitted checkbox and multiple-select choices", () => {
+        const check = { type: "checkbox", checked: false, defaultChecked: false };
+        const option = { defaultSelected: true, selected: true };
+        const { root } = desk(check, { multiple: true, options: [option] });
+        expect(hasUnsavedDeskForm(root)).toBe(false);
+        check.checked = true;
+        expect(hasUnsavedDeskForm(root)).toBe(true);
+        check.checked = false;
+        option.selected = false;
+        expect(hasUnsavedDeskForm(root)).toBe(true);
+    });
+});

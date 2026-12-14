@@ -72,7 +72,7 @@ function render() {
     const editor = page.props.overlays as ReactElement<Record<string, unknown>> | null;
     const elements = nodes(page);
     if (editor) {
-        const renderEditor = editor.type as (props: typeof editor.props) => ReactElement;
+        const renderEditor = editor.type as (props: Record<string, unknown>) => ReactElement;
         elements.push(...nodes(renderEditor(editor.props)));
     }
     hooks.effects.splice(0).forEach(run => run());

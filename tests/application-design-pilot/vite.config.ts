@@ -13,6 +13,7 @@ const config = {
     publicDir: path.join(sourceRoot, "public"),
     resolve: {
         alias: [
+            { find: "@/app/branch/[branchId]/seats/repair-action", replacement: path.resolve(root, "seat-repair-action.ts") },
             { find: "@/components/layout/WorkspaceSwitcher", replacement: path.resolve(root, "organization-preview/PreviewNavigation.tsx") },
             { find: "@/components/settings/LanguageControls", replacement: path.resolve(root, "organization-preview/PreviewNavigation.tsx") },
             { find: "next/image", replacement: path.resolve(root, "next-image.tsx") },

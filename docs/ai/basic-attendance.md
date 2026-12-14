@@ -97,7 +97,20 @@ secure browser context and operator permission.
 Possession of the code grants no read/write or login access. This is supervised
 attendance, not proof of identity or comprehensive proxy prevention.
 
-## Verification and release
+## Student self check-in
+
+To scan a printed card yourself, use **Scan student card** in the Attendance header. For students using their own phones, **Student self check-in** groups the one-time invitation under **First visit only** and the shared reception display under **Every visit**. Both methods record visits in the same register.
+
+1. Under **Student self check-in**, choose **Link a student**, search by name or phone and select the student standing at the desk. An owner or manager with attendance correction access can also open the invitation from the student's Attendance & QR drawer.
+2. Check the name and phone number in person and choose **Create account invitation**. The student scans this private QR, signs in on their own phone and chooses **Link this account to my attendance**. The desk checks automatically until the student accepts or the invitation expires after ten minutes. If the QR was closed, open the student again to check its status or replace it. A replacement cancels the previous invitation. **Manage invitation** allows cancellation. To change a linked account, open **Manage account access** and confirm **Remove member access** first. An inactive student can have access removed and cannot receive another invitation.
+3. Choose **Show reception QR** and leave one display open for this branch. Its separate tab shows the branch name and a rotating QR. The student scans it on arrival or departure, checks their name and confirms the action on their phone. The member sees their own current status and, during an open visit, its recorded start time in the visit's time zone.
+4. Review **Open visits** for students currently checked in. For dated records, choose **Daily attendance**, set the date, then open a student's **History & QR**. **Recorded visits** shows arrival, departure and recording method. A member check-in is identified as **Reception QR**. A supervised card scan is identified as **Staff scanned student card**.
+
+The reception display contains no roster. The QR expires after 90 seconds and normally rotates at 75 seconds. Closing the display stops rotation, and its last code expires within 90 seconds. The phone uses its own camera app and needs a library web address it can reach. A localhost display encodes the address of the device opening it. Identical retries of completed actions can recover the result after rotation for the same authorized member.
+
+The new path uses a member's actual User ID and marks self check-ins and corresponding audit events. Staff correction and expiry rules still apply. See [proposed ADR 0013](../decisions/0013-student-self-attendance.md) and [migration and rollback](../production-runbook.md#student-self-check-in).
+
+## Original supervised attendance verification
 
 See [verification record](basic-attendance-verification-2026-09-11.md) for actual
 commands and results. See the [runbook](../production-runbook.md) for migration

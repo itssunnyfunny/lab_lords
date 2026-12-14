@@ -3,6 +3,7 @@ import type { Payment } from "@/app/generated/prisma/browser";
 import type { PagedResult } from "@/types/ui";
 
 export type PaymentListItem = Payment & {
+    lockerRental?: { locker: { label: string } } | null;
     isOverdue?: boolean;
     student?: {
         id?: string;

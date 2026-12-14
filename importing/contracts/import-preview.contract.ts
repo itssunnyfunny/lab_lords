@@ -53,7 +53,8 @@ export type ImportAvailabilitySeat = {
     label: string;
     occupied: boolean;
     occupiedBy: string | null;
-    source: "available" | "existing" | "staged";
+    source: "available" | "existing" | "staged" | "repair";
+    repairReason?: string | null;
     stagedRowId?: string;
     stagedRowNumber?: number;
 };

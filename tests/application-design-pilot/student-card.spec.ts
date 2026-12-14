@@ -72,23 +72,52 @@ test("name and menu work independently by keyboard and restore focus and list co
     expect(violations.filter(item => ["serious", "critical"].includes(item.impact!))).toEqual([]);
 });
 
+test("student actions put seat allocation next to lockers and open the selected student's allocator", async ({ page }, info) => {
+    test.skip(!["desktop-1440", "mobile-390"].includes(info.project.name), "Check one table and one mobile card");
+    const table = info.project.name === "desktop-1440";
+    await page.goto("/branch/pilot/students?mode=after&lang=en");
+    if (table) await page.getByRole("button", { name: "Table view", exact: true }).click();
+    const row = (student: string) => page.locator("#student-" + (table ? "table" : "grid") + "-student-" + student + ":visible");
+    await row("aarav").getByRole("button", { name: "Actions", exact: true }).click();
+    const items = page.getByRole("menu").getByRole("menuitem");
+    await expect(items.nth(0)).toHaveAccessibleName("Allocate Seat");
+    await expect(items.nth(1)).toHaveAccessibleName("Lockers");
+    await expect(items.nth(2)).toHaveAccessibleName("Change Seat");
+    await page.keyboard.press("Escape");
+    await row("meera").getByRole("button", { name: "Actions", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Change Seat", exact: true })).toHaveCount(0);
+    await items.first().click();
+    await expect(page).toHaveURL(url => url.pathname === "/branch/pilot/allocations" && url.searchParams.get("studentId") === "student-meera");
+    const allocator = page.getByRole("dialog", { name: "Allocate seat", exact: true });
+    await expect(allocator).toBeVisible();
+    await expect(allocator).toHaveAccessibleDescription(/Meera Singh/);
+});
+
 test("restricted, readonly and inactive cards retain existing permissions and meanings", async ({ page }, info) => {
     test.skip(!info.project.name.startsWith("mobile"), "Focused narrow-screen card check");
     await open(page, { role: "restricted" });
     const cards = page.locator('[data-student-record-card]:visible');
     await expect(cards.first()).toContainText("No payment access"); await expect(cards.first()).not.toContainText("Due:");
-    await cards.first().getByRole("button", { name: "Actions", exact: true }).click(); await expect(page.getByRole("menuitem", { name: "View Fees", exact: true })).toHaveCount(0); await page.keyboard.press("Escape");
+    await cards.first().getByRole("button", { name: "Actions", exact: true }).click();
+    for (const label of ["View Fees", "Allocate Seat", "Change Seat", "Lockers"]) {
+        await expect(page.getByRole("menuitem", { name: label, exact: true })).toHaveCount(0);
+    }
+    await page.keyboard.press("Escape");
     await open(page, { role: "readonly" });
     await cards.first().getByRole("button", { name: "View Fees · Aarav Mehta", exact: true }).click();
     const fees = page.getByRole("dialog", { name: "Aarav Mehta" }); await expect(fees).toBeVisible();
     await expect(fees.getByRole("button", { name: "Collect fee", exact: true })).toBeDisabled();
     await page.keyboard.press("Escape");
     await cards.first().getByRole("button", { name: "Actions", exact: true }).click();
-    await expect(page.getByRole("menuitem", { name: /Edit Details/ })).toBeDisabled(); await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitem", { name: /Edit Details/ })).toBeDisabled();
+    await expect(page.getByRole("menuitem", { name: /Allocate Seat/ })).toBeDisabled();
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /^Inactive/ }).click();
     await expect(cards).toHaveCount(1); await expect(cards.first()).toContainText("Inactive");
     await cards.first().getByRole("button", { name: "Actions", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: /Activate/ })).toBeDisabled();
+    await expect(page.getByRole("menuitem", { name: /Allocate Seat.*Reactivate this student before assigning a seat/ })).toBeDisabled();
+    await expect(page.getByRole("menuitem", { name: "Change Seat", exact: true })).toHaveCount(0);
 });
 
 test("Edit keeps validation, language access, primary Save and blocked dismissal while saving", async ({ page }, info) => {
@@ -119,4 +148,58 @@ test("Edit keeps validation, language access, primary Save and blocked dismissal
     await refreshInterfaceLanguage(page, "hinglish"); await expect(name).toHaveValue("Aarav retained review draft");
     release!(); await expect(dialog).toHaveCount(0);
     await expect(page.locator('[data-student-record-card]:visible').first()).toContainText("Aarav retained review draft");
+});
+
+test("QR seating refresh discards a stale selection and reloads capacity after another operator claims the seat", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop-1440", "One synthetic seat-conflict flow");
+    await page.context().route("**/*", route => {
+        const url = new URL(route.request().url());
+        return url.hostname === "127.0.0.1" ? route.continue() : route.abort();
+    });
+    let occupied = false, finished = false;
+    const writes: string[] = [];
+    await page.route("**/api/branches/pilot/admissions", async route => {
+        if (route.request().method() === "POST") {
+            const command = route.request().postDataJSON();
+            writes.push(command.action + ":" + command.seatId);
+            if (command.seatId === "qr-a") {
+                occupied = true;
+                await route.fulfill({ status: 409, json: { error: "Seat or shift unavailable." } });
+            } else {
+                finished = true;
+                await route.fulfill({ json: { status: "APPROVED" } });
+            }
+        } else {
+            await route.fulfill({ json: { link: null, defaultFee: 0, defaultAdmissionFee: 0, nextCursor: null,
+                rows: finished ? [] : [{ id: "app-qr", name: "Synthetic QR member", studentId: "qr-member", phone: null,
+                    preference: null, status: "NEEDS_SEAT", possibleMatches: [] }] } });
+        }
+    });
+    await page.route("**/api/branches/pilot/shifts/capacity?studentId=qr-member", route => route.fulfill({ json: [{
+        type: "PRIMARY", shiftId: "qr-shift", name: "QR Evening", startTime: "16:00", endTime: "20:00", price: 100,
+        isReserved: false, totalSeats: 2, used: occupied ? 1 : 0, available: occupied ? 1 : 2,
+        occupancyPercent: occupied ? 50 : 0, isFull: false, studentAlreadyAllocated: false,
+    }] }));
+    await page.route("**/api/branches/pilot/shifts/qr-shift/seat-map**", route => route.fulfill({ json: {
+        shiftId: "qr-shift", shiftName: "QR Evening", isReserved: false, totalSeats: 2, occupiedCount: occupied ? 1 : 0,
+        availableCount: occupied ? 1 : 2, seats: [{ seatId: "qr-a", label: "QA1", occupied, occupiedBy: null },
+            { seatId: "qr-b", label: "QA2", occupied: false, occupiedBy: null }],
+    } }));
+    await page.goto("/branch/pilot/students?mode=after&lang=en");
+    await page.getByRole("button", { name: "QR applications" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: /Synthetic QR member/ }).click();
+    const shift = dialog.getByRole("button", { name: /QR Evening/ });
+    await shift.click();
+    await dialog.getByRole("button", { name: "QA1" }).click();
+    await dialog.getByRole("button", { name: "Assign seat" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Seat assignment could not be confirmed");
+    await dialog.getByRole("button", { name: "Refresh" }).click();
+    await expect(shift).toHaveAttribute("aria-pressed", "false");
+    await shift.click();
+    await expect(dialog.getByRole("button", { name: "QA1" })).toBeDisabled();
+    await dialog.getByRole("button", { name: "QA2" }).click();
+    await dialog.getByRole("button", { name: "Assign seat" }).click();
+    await expect(dialog.getByText("No applications awaiting review or seating.")).toBeVisible();
+    expect(writes).toEqual(["seat:qr-a", "seat:qr-b"]);
 });

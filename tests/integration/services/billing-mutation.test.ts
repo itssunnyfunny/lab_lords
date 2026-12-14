@@ -341,7 +341,7 @@ describe("serialized workspace billing mutations", () => {
     const siblingBefore = await EntitlementService.getBranchProfile(sibling.id);
     expect(siblingBefore.canWrite).toBe(false);
     const key = `branch-replacement-${from}-${to}`;
-    const replace = () => from === to
+    const replace = async () => from === to
       ? BillingService.createPaymentMethodReplacement(owner.id, organization.id, key)
       : BillingService.changeWorkspacePlan(owner.id, organization.id, to, key);
     const checkout = await run(replace);

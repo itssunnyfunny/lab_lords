@@ -23,6 +23,7 @@ import {
 } from "@/lib/workspaceRouting";
 import { WORKSPACE_NAVIGATION_REQUEST, type WorkspaceNavigationRequest } from "@/lib/workspaceNavigationGuard";
 import { isApplicationDesignPilotPath } from "@/lib/applicationDesignPilot";
+import { hasUnsavedDeskForm } from "@/lib/deskFormDraft";
 
 export function BranchWorkspaceShell({ branchId, children }: { branchId: string; children: ReactNode }) {
     const { isLoaded, user } = useUser();
@@ -77,6 +78,7 @@ function WorkspaceContent({children,designPilot}:{children:ReactNode;designPilot
     const leavingBasic=workspace?.presentation==="full"&&(interaction.dirty||interaction.pending);
     const transitioning=leavingBasic||returningToBasic;
     const transitionPending = interaction.pending || settingsDraft.pending;
+    const deskRoute = pathname?.split("/")[3] === "desk";
     const sharedImport = /^\/branch\/[^/]+\/onboarding\/import(?:\/|$)/.test(pathname ?? "");
     useEffect(() => {
         function settingsChanged(event: Event) {
@@ -87,9 +89,11 @@ function WorkspaceContent({children,designPilot}:{children:ReactNode;designPilot
         return () => window.removeEventListener("branch-settings-draft", settingsChanged);
     }, [workspace?.branchId]);
     useEffect(() => {
-        if (workspace?.presentation !== "full" || sharedImport || fullDraftPath !== pathname || settingsDraft.dirty || settingsDraft.pending) return;
+        if (!deskRoute && (workspace?.presentation !== "full" || sharedImport || fullDraftPath !== pathname || settingsDraft.dirty || settingsDraft.pending)) return;
         function protect(event: Event) {
-            if (!fullDraft.current?.isConnected) return;
+            // Desk dialogs render into a body portal outside the workspace wrapper.
+            const dirty = deskRoute ? hasUnsavedDeskForm(document) : fullDraft.current?.isConnected;
+            if (!dirty) return;
             const resume = (event as CustomEvent<WorkspaceNavigationRequest>).detail?.resume;
             if (resume) {
                 event.preventDefault();
@@ -98,7 +102,7 @@ function WorkspaceContent({children,designPilot}:{children:ReactNode;designPilot
         }
         window.addEventListener(WORKSPACE_NAVIGATION_REQUEST, protect);
         return () => window.removeEventListener(WORKSPACE_NAVIGATION_REQUEST, protect);
-    }, [workspace?.presentation, sharedImport, fullDraftPath, pathname, settingsDraft]);
+    }, [workspace?.presentation, deskRoute, sharedImport, fullDraftPath, pathname, settingsDraft]);
     if(!workspace?.access || !workspace.presentation) return <main data-app-design-pilot={designPilot ? "workspace" : undefined} role={workspace?.error ? "alert" : "status"} aria-busy={!workspace?.error} className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[color:var(--bg-app)] px-6 text-center text-[color:var(--text-primary)]">
         {!workspace?.error && <Loader2 aria-hidden="true" className="h-6 w-6 animate-spin motion-reduce:animate-none" />}
         {workspace?.accessDenied && <h1 className="text-2xl font-semibold">{t("No access")}</h1>}
@@ -108,9 +112,9 @@ function WorkspaceContent({children,designPilot}:{children:ReactNode;designPilot
     </main>;
     const simple = workspace.presentation === "simple";
     let surface: ReactNode;
-    if (sharedImport) {
+    if (sharedImport || deskRoute) {
         surface = <div inert={!!workspace.error} data-shared-import-shell>
-            <AppShell simpleWorkspace={simple} sidebar={simple ? <BasicSidebar access={workspace.access} area="imports" /> : <BranchSidebar />} designPilot={designPilot}>
+            <AppShell simpleWorkspace={simple} sidebar={simple ? <BasicSidebar access={workspace.access} area={sharedImport ? "imports" : pathname.split("/")[4]} /> : <BranchSidebar />} designPilot={designPilot}>
                 <BranchActivationGate>{children}</BranchActivationGate>
             </AppShell>
         </div>;

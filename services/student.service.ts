@@ -249,6 +249,37 @@ export class StudentService {
     ) {
         await this.verifyBranchAccess(userId, branchId);
         await EntitlementService.assertBranchWritable(branchId);
+        // Normalise shiftId (legacy singular) → shiftIds (new array)
+        const shiftIds: string[] = data.shiftIds && data.shiftIds.length > 0
+            ? data.shiftIds
+            : data.shiftId
+                ? [data.shiftId]
+                : [];
+
+        const student = await runSerializableTransaction(tx =>
+            this.createStudentInTransaction(userId, branchId, data, tx)
+        );
+
+        // 2. If seat + shifts provided, assign via SeatAllocationService
+        //    (runs its own transaction with full cross-shift conflict checks)
+        if (data.seatId && shiftIds.length > 0) {
+            await SeatAllocationService.assignSeatToShifts(
+                userId,
+                data.seatId,
+                student.id,
+                shiftIds
+            );
+        }
+
+        return student;
+    }
+
+    /** Create a normal desk admission and its fee in the caller's transaction.
+     * Callers can persist their durable approval receipt alongside the student.
+     * Optional seating remains a separate authorized allocation operation. */
+    static async createStudentInTransaction(
+        userId: string, branchId: string, data: CreateStudentDto, tx: Prisma.TransactionClient
+    ) {
         const nameResult = validateRequiredText(data.name, "Student name");
         if (!nameResult.ok) throw new Error(nameResult.error);
         const phoneResult = validateRequiredPhone(data.phone);
@@ -268,81 +299,58 @@ export class StudentService {
         const linkedMultiShiftResult = validateOptionalId(data.feeLinkedMultiShiftId, "Linked multi-shift");
         if (!linkedMultiShiftResult.ok) throw new Error(linkedMultiShiftResult.error);
 
-        // Normalise shiftId (legacy singular) → shiftIds (new array)
-        const shiftIds: string[] = data.shiftIds && data.shiftIds.length > 0
-            ? data.shiftIds
-            : data.shiftId
-                ? [data.shiftId]
-                : [];
+        await AccessPolicy.authorizeAction(userId, branchId, "students", tx, true);
+        const branch = await tx.branch.findUnique({ where: { id: branchId } });
+        if (!branch) throw new Error("Branch not found");
+        await this.assertUniqueBranchIdentity(tx, branchId, nameResult.value, phoneResult.value);
 
-        // 1. Create student + admission payment in one transaction
-        const student = await runSerializableTransaction(async (tx) => {
-            await AccessPolicy.authorizeAction(userId, branchId, "students", tx, true);
-            const branch = await tx.branch.findUnique({ where: { id: branchId } });
-            if (!branch) throw new Error("Branch not found");
-            await this.assertUniqueBranchIdentity(tx, branchId, nameResult.value, phoneResult.value);
+        const feeData = await this.resolveMonthlyFeeData(
+            tx,
+            branchId,
+            {
+                monthlyFee: monthlyFeeResult.value,
+                feeLinkedShiftId: linkedShiftResult.value,
+                feeLinkedMultiShiftId: linkedMultiShiftResult.value,
+            },
+            monthlyFeeResult.value ?? branch.defaultFee ?? 0
+        );
 
-            const feeData = await this.resolveMonthlyFeeData(
-                tx,
+        const created = await tx.student.create({
+            data: {
                 branchId,
-                {
-                    monthlyFee: monthlyFeeResult.value,
-                    feeLinkedShiftId: linkedShiftResult.value,
-                    feeLinkedMultiShiftId: linkedMultiShiftResult.value,
-                },
-                monthlyFeeResult.value ?? branch.defaultFee ?? 0
-            );
-
-            const created = await tx.student.create({
-                data: {
-                    branchId,
-                    name: nameResult.value,
-                    phone: phoneResult.value,
-                    status: StudentStatus.ACTIVE,
-                    enrollmentSource: "MANUAL",
-                    monthlyFee: feeData.monthlyFee,
-                    feeLinkedShiftId: feeData.feeLinkedShiftId,
-                    feeLinkedMultiShiftId: feeData.feeLinkedMultiShiftId,
-                    joinedAt: new Date(),
-                },
-            });
-
-            const admissionFee = admissionFeeResult.value ?? branch.defaultAdmissionFee ?? 0;
-            if (admissionFee > 0) {
-                await tx.payment.create({
-                    data: {
-                        branchId,
-                        studentId: created.id,
-                        amount: admissionFee,
-                        status: PaymentStatus.DUE,
-                        type: PaymentType.ADMISSION,
-                        dueDate:     startOfDay(created.joinedAt),
-                        periodStart: startOfDay(created.joinedAt),
-                        periodEnd:   startOfDay(created.joinedAt),
-                    },
-                });
-            }
-
-            await tx.branch.update({
-                where: { id: branchId },
-                data: { lastDataChange: new Date() },
-            });
-
-            return created;
+                name: nameResult.value,
+                phone: phoneResult.value,
+                status: StudentStatus.ACTIVE,
+                enrollmentSource: "MANUAL",
+                monthlyFee: feeData.monthlyFee,
+                feeLinkedShiftId: feeData.feeLinkedShiftId,
+                feeLinkedMultiShiftId: feeData.feeLinkedMultiShiftId,
+                joinedAt: new Date(),
+            },
         });
 
-        // 2. If seat + shifts provided, assign via SeatAllocationService
-        //    (runs its own transaction with full cross-shift conflict checks)
-        if (data.seatId && shiftIds.length > 0) {
-            await SeatAllocationService.assignSeatToShifts(
-                userId,
-                data.seatId,
-                student.id,
-                shiftIds
-            );
+        const admissionFee = admissionFeeResult.value ?? branch.defaultAdmissionFee ?? 0;
+        if (admissionFee > 0) {
+            await tx.payment.create({
+                data: {
+                    branchId,
+                    studentId: created.id,
+                    amount: admissionFee,
+                    status: PaymentStatus.DUE,
+                    type: PaymentType.ADMISSION,
+                    dueDate:     startOfDay(created.joinedAt),
+                    periodStart: startOfDay(created.joinedAt),
+                    periodEnd:   startOfDay(created.joinedAt),
+                },
+            });
         }
 
-        return student;
+        await tx.branch.update({
+            where: { id: branchId },
+            data: { lastDataChange: new Date() },
+        });
+
+        return created;
     }
 
     static async createImportedStudent(

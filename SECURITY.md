@@ -1,5 +1,15 @@
 # Security Review Policy
 
+## Locker handover and rent
+
+Full-workspace locker reads and handovers require student and seat-allocation access. Inventory creation also requires branch management. Writes recheck branch writability. Creating a rental charge additionally requires payment viewing and generation. Rental history excludes financial fields for operators without payment visibility. Receipting and correction use the existing payment capabilities. A rental or key handover confers no student login or building access.
+
+The student shortcut resolves its student inside the authorized branch. Its inventory shows that student’s issued keys and available lockers. Holder and seat searches use current rentals and current seat allocations in the same branch.
+
+## Branch expenses
+
+Reading the register, its totals or an export requires branch-scoped payment visibility. Adding an entry also requires branch management and a writable branch. Only the current organization owner can reverse an expense, with payment visibility and a writable branch. Expense commands recheck scope inside the transaction. CSV export quotes and escapes untrusted notes, actor names and reasons. Expense writes never issue provider charges or change student balances.
+
 ## Reviewed import setup — local, 5 November 2026
 
 Payment batches derive eligibility from the authorized draft, current business
@@ -279,7 +289,11 @@ authentication boundaries, not open application routes.
 
 ### Attendance
 
-- Attendance reads and normal current-day operations reuse students permission;
+- Invitation status requires attendance correction capability and the exact branch and student. The private response contains only the current state: none, pending or linked.
+- Member self-service is limited to a linked student's current visit. A manager with attendance correction capability checks identity in person and issues a single-use ten-minute invitation. Reissuing an unclaimed invitation invalidates its predecessor. A claimed link requires explicit revocation before replacement. The account ID comes from the authenticated Clerk session. Names, emails, phone matches and stable student-card QRs do not authorize a claim.
+- The reception page contains no roster. A signed-in operator with attendance recording capability generates a random 90-second challenge; each rotation replaces the branch's previous code. Member and branch come from the stored link. New visits require current challenge, writable full workspace and normal attendance checks inside the serializable command. A completed identical retry still requires current membership and branch access. Member audit entries identify the real User and member QR actor mode. Store only digests on the server. Links use fragments, and sign-in returns to a clean path. Neither QR flow is proof of physical presence.
+
+- Staff attendance reads and normal current-day operations reuse students permission;
   corrections, historical marks and voids also require manage_branch. Every
   mutation checks branch writability and rechecks scope and policy inside its
   transaction. No payment or analytics entitlement is required. Attendance
@@ -968,3 +982,27 @@ BASIC/ STANDARD/ PRO are distinct identities. STANDARD and PRO grant staff, adva
 Every customer billing command binds the authenticated owner, organization and selected branch agreement before it can admit, retry or reconcile provider work. Compare the agreement on the mandate, replacement, frozen commercial intent, action, invoice and history. A same-organization sibling is outside the command's authority. Preserve mode, signatures, durable admission and exact settlement checks. Individual branch charges never authorize an aggregate entitlement.
 
 Use current branch capability and lifecycle at final send admission. A downgrade may suppress only work that remains safely unsubmitted. Preserve uncertain and accepted sends for real-outcome reconciliation. Directory and report access remain subject to exact membership or ownership. See [independent branch rollout and recovery](docs/billing/independent-branch-rollout.md).
+
+## Private branch enquiries
+
+The enquiry desk requires the existing students permission. Each new enquiry, callback, assignment, closure and admission rechecks that permission, the branch and branch writability inside the serializable transaction. Eligible callback recipients are the owning user and current branch staff with students permission. The picker returns IDs and display names only. Previous assignments confer no access. The enquiry records a private contact and preferred shift, and the provider never receives the enquiry or its callback note. The application sends no automatic messages.
+
+A new request key is local to the branch and its fingerprint binds the actor and normalized input. A callback binds its actor and decision to the reviewed version. Conversion checks the same branch, actor, reviewed fees and version on replay, creates the normal student and any admission fee, and commits the student link in the same transaction. Use a separate seat assignment after conversion.
+
+An explicit link to an independently admitted student requires the same writable student permission, an open enquiry at its reviewed revision, and a current active student in that branch with both the matching normalized name and phone. Review returns only matching candidate names, IDs and joining dates. This action records the selected admission without creating another student or fee.
+
+## Reviewed QR admissions
+
+Publishing, rotating and revoking a branch's public intake code require a signed-in actor with students and manage_branch permissions and a writable branch. Only the owner can change the form settings. The public link resolves to the branch name, the collection mode for each admission field and the current revision. Its code travels in a URL fragment and a bounded, same-origin JSON request. The server rechecks writability and reads the current settings inside the submission transaction. Missing required answers and supplied desk-only fields are rejected. A stale form revision prompts the applicant to reload. Rotation and revocation apply to new submissions. A serializable branch quota bounds pending and hourly accepted requests.
+
+Private review uses students permission and a fresh writable-branch check in each mutation. Public callers cannot select a tenant ID, set fees, allocate seats, read the inbox or create or authenticate a student. Staff must supply a valid name and mobile number before admitting a student. Seat operations additionally require seat_allocation. Admission and the application receipt commit atomically. New receipts bind the confirmed contact details and financial choices to the decision. A changed replay conflicts. Public form values, phone numbers and printable codes must stay out of logs. Pending requests expire after 30 days. The system-owned, authenticated daily purge deletes expired, unconverted requests using branch and application identities and never changes access, fees or allocations.
+
+## Shift waiting lists — local implementation, 30 November 2026
+
+Reads and contact edits require the students permission. Seating additionally requires seat allocation permission. Writes recheck the branch’s writability, scope, and the expected row version. The queue does not send external messages, create fees or grant membership.
+
+Opening the seat chooser checks the branch, offered entry and reviewed revision before resolving an active student. Final confirmation rechecks the offer and seat availability in the assignment transaction.
+
+## Seat repairs — local implementation, 30 November 2026
+
+Viewing repair status requires seat allocation permission. Blocking and reopening require both seat allocation access and branch management on a writable branch. Commands scope the seat in the transaction and record the authenticated actor.

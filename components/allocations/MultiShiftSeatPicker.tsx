@@ -3,7 +3,7 @@ import { LocalizedError } from "@/components/settings/LocalizedText";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SkeletonBlock } from "@/components/ui";
 import { formErrorBannerClass } from "@/components/ui/formSurface";
@@ -23,6 +23,7 @@ interface SeatCell {
     label: string;
     occupied: boolean;
     occupiedBy: string | null;
+    repairReason?: string | null;
 }
 
 interface MultiShiftSeatPickerProps {
@@ -77,7 +78,7 @@ export function MultiShiftSeatPicker({
             })
             .then(data => {
                 setSeats(data.seats ?? []);
-                setStats({ available: data.availableCount, occupied: data.occupiedCount });
+                setStats({ available: data.availableCount, occupied: (data.seats as SeatCell[]).filter(seat => seat.occupied).length });
             })
             .catch(e => setError(e.message))
             .finally(() => setLoading(false));
@@ -121,19 +122,22 @@ export function MultiShiftSeatPicker({
                         <div key={seat.seatId} className="relative group">
                             <button
                                 type="button"
-                                disabled={seat.occupied}
+                                disabled={seat.occupied || Boolean(seat.repairReason)}
+                                title={seat.repairReason ? `${t("Under repair")} · ${seat.repairReason}` : undefined}
+                                aria-label={seat.repairReason ? `${seat.label}, ${t("Under repair")}` : undefined}
                                 onClick={() => onSelectSeat(isSelected ? null : seat.seatId)}
                                 onMouseEnter={() => setHoveredSeat(seat.seatId)}
                                 onMouseLeave={() => setHoveredSeat(null)}
                                 className={cn(
                                     pickerSeatButtonBaseClass,
-                                    seat.occupied
+                                    (seat.occupied || seat.repairReason)
                                         ? pickerSeatOccupiedClass
                                         : isSelected
                                             ? pickerSeatSelectedClass
                                             : pickerSeatAvailableClass
                                 )}
                             >
+                                {seat.repairReason && <Wrench size={12} aria-hidden="true" />}
                                 {isSelected
                                     ? <CheckCircle2 size={14} />
                                     : <span className="truncate px-1">{seat.label}</span>

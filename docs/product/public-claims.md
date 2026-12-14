@@ -1,5 +1,19 @@
 # Public wording and feature claims
 
+## Locker inventory and rental fees
+
+Home, Features, Pricing and FAQ currently make no locker promise. Keep the approved wording until release and plan availability are verified. The implementation supports one-time locker fees recorded by the desk. Recurring locker billing is outside this release.
+
+## Student reception QR · local review
+
+Home, Features, Pricing and FAQ retain the previously verified staff-assisted wording. The local member experience is available only to a student explicitly linked at a writable Standard or Pro branch. Public claims of student-operated check-in await deployment evidence and an owner-reviewed phone pilot. The feature makes no claim of verified physical presence. [Local workflow](../ai/basic-attendance.md#student-self-check-in)
+
+## Branch expenses
+
+Local monthly review lets staff reuse previous entries after payment. It does not schedule transfers. Home, Features, Pricing and FAQ need no copy changes for this review.
+
+Home, Features, Pricing and FAQ describe student fees and operational reporting. The new local expense register gives a cash surplus from recorded activity. Advertising a profit or accounting package would overstate those figures. Leave public wording as approved until this workflow and plan access are verified for release.
+
 The [25 November branch plan wording](#independent-branch-plans--local-review-25-november-2026) records the current catalogue and independent billing model. Earlier dated entries describe their original release candidates.
 
 ## Branch workspace fixes — local, 10 December 2026
@@ -400,3 +414,21 @@ Home, Features, Pricing and FAQ describe Basic, Standard and Pro as plans chosen
 Pricing shows one branch on each catalogue plan. ₹99, ₹299 and ₹499 add up to ₹897 per month before tax. Each branch has its own debit date and invoice. The public rendering tests check the mixed example and the three languages. See the [operating guide](../billing/independent-branch-rollout.md) for the deployment prerequisites and provider verification.
 
 The 26 November payment recovery corrections cover resuming checkout and checking an unresolved receipt in the signed-in owner’s billing screens. Home, Features, Pricing and FAQ already describe the same branch plans and payment terms.
+
+## Enquiry callbacks — local implementation
+
+The 12 December review covers callbacks, configurable QR applications, the shift queue, seat repairs, locker assignments, student self check-in and branch expenses. Home, Features, Pricing and FAQ retain the existing public wording. These local workflows have no release or plan-availability approval. The sample student shortcut belongs only to the local walkthrough.
+
+The private branch callback desk is staged for verification. No marketing change needed on Home, Features, Pricing or FAQ until rollout evidence confirms availability. At that point, candidate wording is “Record enquiries, plan callbacks and admit a student once the fees are confirmed.”
+
+## Reviewed QR admissions — local pilot
+
+Home, Features, Pricing and FAQ keep their existing claims during local implementation. Customer-facing coverage of QR applications requires a verified release and approved plan wording. Existing staff-supervised attendance QR has a separate purpose. When approved for release, suitable wording is “Students can apply by scanning your branch QR. Your staff review each application before admitting the student.”
+
+## Shift waiting lists — local implementation, 30 November 2026
+
+Home, Features, Pricing and FAQ retain their existing wording. The feature is staged for local review and has no verified public rollout.
+
+## Seat repairs — local implementation, 30 November 2026
+
+Home, Features, Pricing and FAQ retain their existing wording. The feature is staged for local review and has no verified public rollout.

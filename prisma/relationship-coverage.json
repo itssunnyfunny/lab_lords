@@ -52,6 +52,196 @@
     "nullable": false
   },
   {
+    "model": "BranchExpense",
+    "field": "branch",
+    "parent": "Branch",
+    "fields": [
+      "branchId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "BranchExpense",
+    "field": "actor",
+    "parent": "User",
+    "fields": [
+      "actorId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "BranchExpense",
+    "field": "reversal",
+    "parent": "User",
+    "fields": [
+      "reversedBy"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": true
+  },
+  {
+    "model": "BranchEnquiry",
+    "field": "branch",
+    "parent": "Branch",
+    "fields": [
+      "branchId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "BranchEnquiry",
+    "field": "assignee",
+    "parent": "User",
+    "fields": [
+      "assigneeId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "BranchEnquiry",
+    "field": "creator",
+    "parent": "User",
+    "fields": [
+      "createdBy"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "BranchEnquiry",
+    "field": "student",
+    "parent": "Student",
+    "fields": [
+      "studentId",
+      "branchId"
+    ],
+    "references": [
+      "id",
+      "branchId"
+    ],
+    "nullable": true
+  },
+  {
+    "model": "BranchEnquiryCallback",
+    "field": "enquiry",
+    "parent": "BranchEnquiry",
+    "fields": [
+      "branchId",
+      "enquiryId"
+    ],
+    "references": [
+      "branchId",
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "BranchEnquiryCallback",
+    "field": "actor",
+    "parent": "User",
+    "fields": [
+      "actorId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "ShiftWaitlistEntry",
+    "field": "branch",
+    "parent": "Branch",
+    "fields": [
+      "branchId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "ShiftWaitlistEntry",
+    "field": "shift",
+    "parent": "Shift",
+    "fields": [
+      "shiftId",
+      "branchId"
+    ],
+    "references": [
+      "id",
+      "branchId"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "ShiftWaitlistEntry",
+    "field": "student",
+    "parent": "Student",
+    "fields": [
+      "studentId",
+      "branchId"
+    ],
+    "references": [
+      "id",
+      "branchId"
+    ],
+    "nullable": true
+  },
+  {
+    "model": "ShiftWaitlistEntry",
+    "field": "actor",
+    "parent": "User",
+    "fields": [
+      "actorId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "SeatRepairEvent",
+    "field": "seat",
+    "parent": "Seat",
+    "fields": [
+      "seatId",
+      "branchId"
+    ],
+    "references": [
+      "id",
+      "branchId"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "SeatRepairEvent",
+    "field": "actor",
+    "parent": "User",
+    "fields": [
+      "actorId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
     "model": "OnboardingRequest",
     "field": "owner",
     "parent": "User",
@@ -130,6 +320,44 @@
     "nullable": true
   },
   {
+    "model": "AdmissionIntakeLink",
+    "field": "branch",
+    "parent": "Branch",
+    "fields": [
+      "branchId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "AdmissionApplication",
+    "field": "branch",
+    "parent": "Branch",
+    "fields": [
+      "branchId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "AdmissionApplication",
+    "field": "student",
+    "parent": "Student",
+    "fields": [
+      "studentId",
+      "branchId"
+    ],
+    "references": [
+      "id",
+      "branchId"
+    ],
+    "nullable": true
+  },
+  {
     "model": "StudentEnrollmentHistory",
     "field": "student",
     "parent": "Student",
@@ -142,6 +370,98 @@
       "branchId"
     ],
     "nullable": false
+  },
+  {
+    "model": "Locker",
+    "field": "branch",
+    "parent": "Branch",
+    "fields": [
+      "branchId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "Locker",
+    "field": "createdBy",
+    "parent": "User",
+    "fields": [
+      "createdById"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "LockerRental",
+    "field": "locker",
+    "parent": "Locker",
+    "fields": [
+      "lockerId",
+      "branchId"
+    ],
+    "references": [
+      "id",
+      "branchId"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "LockerRental",
+    "field": "student",
+    "parent": "Student",
+    "fields": [
+      "studentId",
+      "branchId"
+    ],
+    "references": [
+      "id",
+      "branchId"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "LockerRental",
+    "field": "issuedBy",
+    "parent": "User",
+    "fields": [
+      "issuedById"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "LockerRental",
+    "field": "returnedBy",
+    "parent": "User",
+    "fields": [
+      "returnedById"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": true
+  },
+  {
+    "model": "LockerRental",
+    "field": "payment",
+    "parent": "Payment",
+    "fields": [
+      "paymentId",
+      "studentId",
+      "branchId"
+    ],
+    "references": [
+      "id",
+      "studentId",
+      "branchId"
+    ],
+    "nullable": true
   },
   {
     "model": "Seat",
@@ -2637,6 +2957,68 @@
     "parent": "User",
     "fields": [
       "actorId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "StudentAttendanceLink",
+    "field": "student",
+    "parent": "Student",
+    "fields": [
+      "studentId",
+      "branchId"
+    ],
+    "references": [
+      "id",
+      "branchId"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "StudentAttendanceLink",
+    "field": "member",
+    "parent": "User",
+    "fields": [
+      "memberUserId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": true
+  },
+  {
+    "model": "StudentAttendanceLink",
+    "field": "managedBy",
+    "parent": "User",
+    "fields": [
+      "managedById"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "AttendanceReceptionCode",
+    "field": "branch",
+    "parent": "Branch",
+    "fields": [
+      "branchId"
+    ],
+    "references": [
+      "id"
+    ],
+    "nullable": false
+  },
+  {
+    "model": "AttendanceReceptionCode",
+    "field": "issuedBy",
+    "parent": "User",
+    "fields": [
+      "issuedById"
     ],
     "references": [
       "id"

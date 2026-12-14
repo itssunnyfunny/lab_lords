@@ -10,6 +10,10 @@ describe("selected branch presentation route scope", () => {
   });
   it.each([
     "/branch/branch_1",
+    "/branch/branch_1/desk/enquiries",
+    "/branch/branch_1/desk/waiting-list",
+    "/branch/branch_1/desk/seat-repairs",
+    "/branch/branch_1/desk/expenses",
     "/branch/branch_1/students",
     "/branch/branch_1/students/student_1",
     "/branch/branch_1/seats",
@@ -39,6 +43,9 @@ describe("selected branch presentation route scope", () => {
     "/org/org_1",
     "/branch/branch_1/students/student_1/history",
     "/branch",
+    "/branch/branch_1/desk",
+    "/branch/branch_1/desk/unknown",
+    "/branch/branch_1/desk/enquiries/nested",
     "/branch/branch_1/ai/messages",
   ])("excludes %s", (pathname) => {
     expect(isApplicationDesignPilotPath(pathname)).toBe(false);

@@ -47,7 +47,7 @@ export function effectiveAttendance(mark: AttendanceStatus | undefined, validVis
     return validVisits > 0 ? "PRESENT" : mark ?? "NOT_MARKED";
 }
 export type AttendanceVisitView = { id: string; date: string; timezone: string; checkIn: string; checkOut: string | null;
-    version: number; source: string; note: string | null; correctedAt: string | null; voidedAt: string | null; actor: { name: string | null } };
+    version: number; source: string; selfCheckedIn?: boolean; note: string | null; correctedAt: string | null; voidedAt: string | null; actor: { name: string | null } };
 export type AttendanceMarkView = { date: string; status: AttendanceStatus; version: number; note: string | null;
     correctedAt: string | null; updatedAt: string; source: string; actor: { name: string | null } };
 export type AttendanceRow = { id: string; name: string; phone: string | null; status: "ACTIVE" | "INACTIVE";
@@ -57,6 +57,6 @@ export type AttendancePage = { items: AttendanceRow[]; total: number; nextCursor
     counts: { attended: number; absent: number; notMarked: number | null; open: number }; shifts: { id: string; name: string }[] };
 export type AttendanceHistory = { student: { id: string; name: string; status: string }; timezone: string; today: string; from: string; to: string;
     marks: AttendanceMarkView[]; visits: AttendanceVisitView[]; nextCursor: string | null; qr: string | null;
-    audits: { id: string; createdAt: string; actor: string | null; kind: string; reason: string; before: AttendanceAuditFacts | null; after: AttendanceAuditFacts | null }[];
+    audits: { id: string; createdAt: string; actor: string | null; selfRecorded?: boolean; kind: string; reason: string; before: AttendanceAuditFacts | null; after: AttendanceAuditFacts | null }[];
     auditNextCursor: string | null };
 export type AttendanceAuditFacts = { date?: string; status?: string; checkIn?: string; checkOut?: string | null; note?: string | null; voidedAt?: string | null };

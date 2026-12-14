@@ -15,7 +15,7 @@ export type FeeReceiptSnapshot = {
     studentName: string; studentId: string; recordedBy: string; recordedById: string;
     collectedAt: string; amount: number; method: string; reference: string; note: string;
     remainingBalance: number;
-    allocations: { paymentId: string; type: string; periodStart: string; periodEnd: string; amount: number; remaining: number }[];
+    allocations: { paymentId: string; type: string; lockerLabel?: string; periodStart: string; periodEnd: string; amount: number; remaining: number }[];
 };
 export type FeeCollectionView = {
     id: string; receiptNumber: string; amount: number; collectedAt: string; method: string;

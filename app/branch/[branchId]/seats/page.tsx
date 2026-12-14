@@ -1,6 +1,9 @@
 "use client";
 import { LocalizedError } from "@/components/settings/LocalizedText";
 import { useTranslation } from "@/components/settings/LocalizedText";
+import Link from "next/link";
+import { appActionClassName } from "@/components/ui/AppButton";
+import { SeatRepairButton } from "@/components/operations/SeatRepairButton";
 import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
 
 import { BranchAccessGuard } from "@/components/auth/BranchAccessGuard";
@@ -47,7 +50,7 @@ import {
     UserPlus,
     X,
 } from "lucide-react";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, use } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, use, type ReactNode } from "react";
 import { branches } from "@/lib/api/branches";
 import type { Shift } from "@/app/generated/prisma/browser";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -64,7 +67,7 @@ import {
     type SeatStatusFilter,
 } from "@/lib/seatViewState";
 
-type SeatStatus = "Allocated" | "Assigned" | "Blocked" | "Available";
+type SeatStatus = "Allocated" | "Assigned" | "Blocked" | "Available" | "Under repair";
 type StatusFilter = SeatStatusFilter;
 type SerializableDate = string | Date;
 
@@ -99,6 +102,8 @@ interface SeatApi {
     branchId: string;
     label: string;
     createdAt: SerializableDate;
+    repairReason?: string | null;
+    repairRevision?: number;
     seatAllocations?: SeatAllocationSummary[];
 }
 
@@ -107,6 +112,9 @@ interface SeatWithStatus {
     branchId: string;
     label: string;
     createdAt: SerializableDate;
+    repairReason?: string | null;
+    repairRevision?: number;
+    hasActiveAllocation: boolean;
     status: SeatStatus;
     studentName?: string;
     blockedBy?: string;
@@ -197,7 +205,10 @@ function buildSeatWithStatus(
         label: seat.label,
         createdAt: seat.createdAt,
         allocations,
-        status: status ?? (allocations.length > 0 ? "Allocated" : "Available"),
+        repairReason: seat.repairReason,
+        repairRevision: seat.repairRevision,
+        hasActiveAllocation: "hasActiveAllocation" in seat ? seat.hasActiveAllocation : allocations.length > 0,
+        status: seat.repairReason ? "Under repair" : status ?? (allocations.length > 0 ? "Allocated" : "Available"),
         studentName: allocations[0]?.student?.name,
         blockedBy,
     };
@@ -222,6 +233,8 @@ export default function SeatsPage({ params }: { params: Promise<{ branchId: stri
                         branchId={branchId}
                         seatManageDecision={getBranchCapabilityDecision(access, "seatsManage")}
                         allocationDecision={getBranchCapabilityDecision(access, "allocationsManage")}
+                        showWaitingList={access.permissions.students}
+                        showLockers={getBranchCapabilityDecision(access, "lockersView").allowed}
                     />
                 </Suspense>
             )}
@@ -233,10 +246,14 @@ function SeatsContent({
     branchId,
     seatManageDecision,
     allocationDecision,
+    showWaitingList,
+    showLockers,
 }: {
     branchId: string;
     seatManageDecision: CapabilityDecision;
     allocationDecision: CapabilityDecision;
+    showWaitingList: boolean;
+    showLockers: boolean;
 }) {
     const t = useTranslation();
     const canManageBranch = seatManageDecision.allowed;
@@ -472,7 +489,7 @@ function SeatsContent({
                 return buildSeatWithStatus(seat, exactAllocations, "Assigned");
             }
             if (availability?.status === "BLOCKED") {
-                return buildSeatWithStatus(seat, [], "Blocked", availability.occupiedBy ?? undefined);
+                return buildSeatWithStatus({ ...seat, repairReason: availability.repairReason }, [], "Blocked", availability.occupiedBy ?? undefined);
             }
             return buildSeatWithStatus(seat, [], "Available");
         });
@@ -499,13 +516,14 @@ function SeatsContent({
         const total = seats.length;
         const allocated = seats.filter(seat => seat.status === "Allocated" || seat.status === "Assigned").length;
         const blocked = seats.filter(seat => seat.status === "Blocked").length;
-        const available = total - allocated - blocked;
+        const repair = seats.filter(seat => seat.status === "Under repair").length;
+        const available = total - allocated - blocked - repair;
         const allocations = seats.reduce((sum, seat) => sum + seat.allocations.length, 0);
         const totalSlots = scopeIsSelected(shiftScope) ? total : total * shifts.length;
         const usedUnits = shiftScope.kind === "multi" ? allocated + blocked : allocations;
         const utilization = totalSlots === 0 ? 0 : Math.round((usedUnits / totalSlots) * 100);
 
-        return { total, allocated, blocked, available, allocations, totalSlots, utilization };
+        return { total, allocated, blocked, repair, available, allocations, totalSlots, utilization };
     }, [seats, shiftScope, shifts.length]);
 
     const shiftSummaries = useMemo(() => {
@@ -514,7 +532,7 @@ function SeatsContent({
                 seat.allocations.some(allocation => allocation.shiftId === shift.id)
             ).length;
             const capacity = allSeats.length;
-            const available = Math.max(0, capacity - allocated);
+            const available = allSeats.filter(seat => !seat.repairReason && !seat.allocations.some(allocation => allocation.shiftId === shift.id)).length;
             const percent = capacity === 0 ? 0 : Math.round((allocated / capacity) * 100);
 
             return {
@@ -540,6 +558,7 @@ function SeatsContent({
                     && seat.status !== (shiftScope.kind === "multi" ? "Assigned" : "Allocated")
                 ) return false;
                 if (statusFilter === "BLOCKED" && seat.status !== "Blocked") return false;
+                if (statusFilter === "REPAIR" && !seat.repairReason) return false;
                 if (statusFilter === "AVAILABLE" && seat.status !== "Available") return false;
                 if (!query) return true;
 
@@ -566,6 +585,9 @@ function SeatsContent({
         () => seats.find(seat => seat.id === selectedSeatId) ?? null,
         [seats, selectedSeatId]
     );
+    const repairControl = (seat: SeatWithStatus) => canManageBranch && !seat.hasActiveAllocation && seat.repairRevision !== undefined
+        ? <SeatRepairButton branchId={branchId} seatId={seat.id} label={seat.label} reason={seat.repairReason} revision={seat.repairRevision} onChanged={refreshSeatView} iconOnly={!seat.repairReason} />
+        : null;
     const selectedScopeId = shiftScope.kind === "all" ? "" : shiftScope.id;
     const allocationReady = shiftScope.kind !== "multi" || activeMultiShiftSeatMap !== null;
 
@@ -577,6 +599,7 @@ function SeatsContent({
         { value: "ALL", label: "All", count: statusCount("ALL", stats.total) },
         { value: "ALLOCATED", label: shiftScope.kind === "multi" ? "Assigned" : "Allocated", count: statusCount("ALLOCATED", stats.allocated) },
         { value: "AVAILABLE", label: "Available", count: statusCount("AVAILABLE", stats.available) },
+        ...(statusFilter === "REPAIR" || statusCount("REPAIR", stats.repair) ? [{ value: "REPAIR" as const, label: "Under repair", count: statusCount("REPAIR", stats.repair) }] : []),
         ...(shiftScope.kind === "multi"
             ? [{ value: "BLOCKED" as const, label: "Blocked", count: statusCount("BLOCKED", stats.blocked) }]
             : []),
@@ -591,6 +614,10 @@ function SeatsContent({
     const openAllocation = (seat: SeatWithStatus) => {
         if (!allocationDecision.allowed) {
             setActionError(allocationDecision.reason ?? "Seat allocation changes are unavailable.");
+            return;
+        }
+        if (seat.repairReason) {
+            setActionError("Seats under repair cannot be assigned.");
             return;
         }
         if (!allocationReady || seat.status === "Blocked") {
@@ -667,7 +694,10 @@ function SeatsContent({
             <header className="ui-record-header flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 <div className="min-w-0">
                     <h1 className={cn(pageTitleClass, "mt-2 truncate")}>{t("Seats")}</h1>
-
+                    {(showWaitingList || showLockers) && <div className="mt-2 flex flex-wrap gap-2">
+                        {showWaitingList && <Link className={appActionClassName()} href={`/branch/${branchId}/desk/waiting-list${shiftScope.kind === "primary" ? "?shift=" + encodeURIComponent(shiftScope.id) : ""}`}>{t.owned("Shift waiting list")}</Link>}
+                        {showLockers && <Link className={appActionClassName()} href={`/branch/${branchId}/lockers`}>{t("Lockers")}</Link>}
+                    </div>}
                 </div>
 
                 <div className="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
@@ -814,6 +844,7 @@ function SeatsContent({
                 ) : effectiveViewMode === "grid" ? (
                     <SeatGrid
                         seats={filteredSeats}
+                        repairControl={repairControl}
                         selectedSeatId={selectedSeatId}
                         focusedSeatId={linkedSeatId}
                         selectedShiftId={selectedScopeId}
@@ -826,6 +857,7 @@ function SeatsContent({
                 ) : (
                     <SeatList
                         seats={filteredSeats}
+                        repairControl={repairControl}
                         focusedSeatId={linkedSeatId}
                         selectedShiftId={selectedScopeId}
                         canAllocateSeats={canAllocateSeats && allocationReady}
@@ -839,6 +871,8 @@ function SeatsContent({
 
             <SeatDetailsDrawer
                 seat={selectedSeat}
+                repairAvailable={canManageBranch && !!selectedSeat && !selectedSeat.hasActiveAllocation}
+                onRepairChanged={refreshSeatView}
                 activeShiftName={activeScopeName}
                 selectedShiftId={selectedScopeId}
                 canAllocateSeats={canAllocateSeats && allocationReady}
@@ -973,7 +1007,7 @@ function ShiftFilterPanel({
         </label>
         <div className="text-xs text-[color:var(--text-secondary)]"><p>{selectedLabel}</p>
             {totalSeats < branchTotalSeats && <p role="status" className="mt-1 text-[color:var(--ui-tone-warning-text)]">{t("Showing {count} of {totalSeatCount} seats", { count: totalSeats, totalSeatCount: branchTotalSeats })}. {t("Counts cover only the seats currently shown.")}</p>}
-            {selectedScope.kind === "multi" && <details className="ui-context-help"><summary>{t.owned("Combined-shift availability")}</summary><p>{t("Assigned seats belong to this exact shift combination. Blocked seats are occupied in a component or overlapping shift; available seats are free across every component.")}</p></details>}
+            {selectedScope.kind === "multi" && <details className="ui-context-help"><summary>{t.owned("Combined-shift availability")}</summary><p>{t("Assigned, overlapping and repair blocks are excluded from availability.")}</p></details>}
         </div>
     </div>;
 }
@@ -989,6 +1023,7 @@ function SeatSummaryBar({
         total: number;
         allocated: number;
         blocked: number;
+        repair: number;
         available: number;
         allocations: number;
         totalSlots: number;
@@ -1003,13 +1038,13 @@ function SeatSummaryBar({
     const { formatNumber } = useUserPreferences();
     const displayedTotal = multiShiftSeatMap?.totalSeats ?? stats.total;
     const displayedAssigned = multiShiftSeatMap?.assignedCount ?? stats.allocated;
-    const displayedBlocked = multiShiftSeatMap?.blockedCount ?? stats.blocked;
+    const displayedBlocked = multiShiftSeatMap ? getMultiShiftBranchStatusCount(multiShiftSeatMap, "BLOCKED") : stats.blocked;
     const displayedAvailable = multiShiftSeatMap?.availableCount ?? stats.available;
-    const unavailable = displayedAssigned + displayedBlocked;
-    const displayedUtilization = displayedTotal === 0 ? 0 : Math.round((unavailable / displayedTotal) * 100);
+    const occupied = displayedAssigned + displayedBlocked;
+    const displayedUtilization = displayedTotal === 0 ? 0 : Math.round((occupied / displayedTotal) * 100);
     const utilizationLabel = t(multiShiftSelected ? "Seat use" : activeShiftName ? "Shift use" : "Slot use");
     const utilizationDetail = multiShiftSelected
-        ? t("{used}/{total} unavailable branch seats", { used: formatNumber(unavailable), total: formatNumber(displayedTotal) })
+        ? t("{used}/{total} seats in use", { used: formatNumber(occupied), total: formatNumber(displayedTotal) })
         : activeShiftName
         ? t("{used}/{total} seats shown", { used: formatNumber(stats.allocations), total: formatNumber(stats.total) })
         : t("{used}/{total} seat-shift places shown", { used: formatNumber(stats.allocations), total: formatNumber(stats.totalSlots) });
@@ -1117,6 +1152,7 @@ function StatusFilterChip({
 
 function SeatGrid({
     seats,
+    repairControl,
     selectedSeatId,
     focusedSeatId,
     selectedShiftId,
@@ -1127,6 +1163,7 @@ function SeatGrid({
     onAllocate,
 }: {
     seats: SeatWithStatus[];
+    repairControl: (seat: SeatWithStatus) => ReactNode;
     selectedSeatId: string | null;
     focusedSeatId: string | null;
     selectedShiftId: string;
@@ -1142,7 +1179,7 @@ function SeatGrid({
             {seats.map(seat => {
                 const allocated = seat.status === "Allocated" || seat.status === "Assigned";
                 const blocked = seat.status === "Blocked";
-                const allocationEligible = !selectedShiftId || seat.status === "Available";
+                const allocationEligible = !seat.repairReason && (!selectedShiftId || seat.status === "Available");
                 const studentNames = getUniqueStudentNames(seat.allocations);
                 const shiftText = allocated && !selectedShiftId ? seat.allocations.map(getAllocationShiftLabel).join(", ") : "";
 
@@ -1168,14 +1205,16 @@ function SeatGrid({
                             <span className="ui-seat-tile-heading"><strong>{seat.label}</strong><SeatStatusBadge status={seat.status} /></span>
                             {allocated && <span className="ui-seat-occupant">{studentNames.join(", ") || t("Student")}</span>}
                             {blocked && seat.blockedBy && <span className="ui-seat-conflict">{t("Blocked by {name}", { name: seat.blockedBy })}</span>}
+                            {seat.repairReason && <span className="ui-seat-conflict">{seat.repairReason}</span>}
                             {shiftText && <span className="ui-seat-timing">{shiftText}</span>}
                         </button>
-                        {showAllocationActions && allocationEligible && <div className="ui-seat-tile-actions">
-                            <AppButton type="button" variant="secondary" density="compact" icon={UserPlus} onClick={() => onAllocate(seat)}
+                        <div className="ui-seat-tile-actions flex items-stretch gap-2 empty:hidden [&>div:only-child]:w-full">
+                            {showAllocationActions && allocationEligible && <AppButton type="button" variant="secondary" density="compact" icon={UserPlus} onClick={() => onAllocate(seat)}
                                 disabled={!canAllocateSeats} title={canAllocateSeats ? undefined : allocationDisabledReason}>
                                 {allocated ? t("Add shift") : t("Assign")}
-                            </AppButton>
-                        </div>}
+                            </AppButton>}
+                            {repairControl(seat)}
+                        </div>
 
                     </article>
                 );
@@ -1186,6 +1225,7 @@ function SeatGrid({
 
 function SeatList({
     seats,
+    repairControl,
     focusedSeatId,
     selectedShiftId,
     canAllocateSeats,
@@ -1195,6 +1235,7 @@ function SeatList({
     onAllocate,
 }: {
     seats: SeatWithStatus[];
+    repairControl: (seat: SeatWithStatus) => ReactNode;
     focusedSeatId: string | null;
     selectedShiftId: string;
     canAllocateSeats: boolean;
@@ -1221,7 +1262,7 @@ function SeatList({
                     <tbody className={pageTableBodyDividerClass}>
                         {seats.map(seat => {
                             const allocated = seat.status === "Allocated" || seat.status === "Assigned";
-                            const allocationEligible = !selectedShiftId || seat.status === "Available";
+                            const allocationEligible = !seat.repairReason && (!selectedShiftId || seat.status === "Available");
                             const studentNames = getUniqueStudentNames(seat.allocations);
 
                             return (
@@ -1250,12 +1291,13 @@ function SeatList({
                                         {studentNames.length > 0 ? studentNames.join(", ") : seat.blockedBy ?? t("No student")}
                                     </td>
                                     <td className="px-5 py-4 text-textSecondary">
-                                        {allocated ? seat.allocations.map(getAllocationShiftLabel).join(", ") : seat.status === "Blocked" ? t("Component or overlap conflict") : t("Open")}
+                                        {allocated ? seat.allocations.map(getAllocationShiftLabel).join(", ") : seat.repairReason || (seat.status === "Blocked" ? t("Component or overlap conflict") : t("Open"))}
                                     </td>
                                     <td className="px-5 py-4">
                                         <div className="flex justify-end gap-2">
                                             <AppButton type="button" variant="quiet" size="sm" onClick={() => onInspect(seat.id)}>
                                                 {t("Details")}</AppButton>
+                                            {repairControl(seat)}
                                             {showAllocationActions && allocationEligible && (
                                                 <AppButton
                                                     type="button"
@@ -1283,7 +1325,7 @@ function SeatList({
 function SeatStatusBadge({ status }: { status: SeatStatus }) {
     const t = useTranslation();
     return (
-        <Badge variant={status === "Allocated" || status === "Assigned" ? "success" : status === "Blocked" ? "danger" : "warning"}>
+        <Badge variant={status === "Allocated" || status === "Assigned" ? "success" : (status === "Blocked" || status === "Under repair") ? "danger" : "warning"}>
             {t(status)}
         </Badge>
     );
@@ -1334,6 +1376,8 @@ function SeatEmptyState({
 
 function SeatDetailsDrawer({
     seat,
+    repairAvailable,
+    onRepairChanged,
     activeShiftName,
     selectedShiftId,
     canAllocateSeats,
@@ -1344,6 +1388,8 @@ function SeatDetailsDrawer({
     onRelease,
 }: {
     seat: SeatWithStatus | null;
+    repairAvailable: boolean;
+    onRepairChanged: () => Promise<void>;
     activeShiftName?: string;
     selectedShiftId: string;
     canAllocateSeats: boolean;
@@ -1361,18 +1407,18 @@ function SeatDetailsDrawer({
     const allocated = seat.status === "Allocated" || seat.status === "Assigned";
     const blocked = seat.status === "Blocked";
     const studentNames = getUniqueStudentNames(seat.allocations);
-    const allocationEligible = !selectedShiftId || seat.status === "Available";
+    const allocationEligible = !seat.repairReason && (!selectedShiftId || seat.status === "Available");
 
     return (
         <DetailFrame
             open
             onClose={onClose}
             title={t("Seat {label}", { label: seat.label })}
-            description={allocated
+            description={seat.repairReason || (allocated
                 ? studentNames.join(", ") || t("Assigned")
                 : blocked
                     ? t("Unavailable because {name} occupies a component or overlapping shift", { name: seat.blockedBy ?? t("Another allocation") })
-                    : t("Available for assignment")}
+                    : t("Available for assignment"))}
             closeLabel={t("Close seat details")}
             className="max-w-lg"
             footer={
@@ -1390,7 +1436,7 @@ function SeatDetailsDrawer({
                     </AppButton>
                 ) : allocationEligible ? null : (
                     <div className={cn("w-full px-4 py-3 text-sm", formWarningBannerClass)}>
-                        {blocked
+                        {seat.repairReason ? t("Seats under repair cannot be assigned.") : blocked
                             ? t("This seat is blocked by a component or overlapping shift.")
                             : t("This seat is already allocated in the selected shift.")}
                     </div>
@@ -1419,6 +1465,10 @@ function SeatDetailsDrawer({
                 </div>
 
                 <div>
+                    {repairAvailable && seat.repairRevision !== undefined && <div className="mb-4">
+                        <SeatRepairButton key={seat.id} seatId={seat.id} branchId={seat.branchId} label={seat.label} reason={seat.repairReason}
+                            revision={seat.repairRevision} onChanged={onRepairChanged} />
+                    </div>}
                     <div className="mb-3 flex items-center justify-between">
                         <h3 className="text-sm font-semibold text-[color:var(--text-primary)]">{t("Active allocations")}</h3>
                         {allocated ? <Badge variant="purple">{seat.allocations.length}</Badge> : null}

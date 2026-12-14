@@ -254,7 +254,7 @@ export class DashboardService {
             client.occupancySnapshot.findMany({ where: { branchId, date: { gte: first, lte: today } }, orderBy: { date: "asc" } }),
             client.dashboardSettings.findUnique({ where: { branchId } }),
             client.occupancySnapshot.findFirst({ where: { branchId }, orderBy: { recordedAt: "asc" }, select: { recordedAt: true } }),
-            client.seat.findMany({ where: { branchId }, select: { id: true, label: true, _count: { select: { seatAllocations: { where: { endDate: null, shift: { status: "ACTIVE" }, student: { status: "ACTIVE" } } } } } }, orderBy: { label: "asc" }, take: 80 }),
+            client.seat.findMany({ where: { branchId }, select: { id: true, label: true, repairReason: true, _count: { select: { seatAllocations: { where: { endDate: null, shift: { status: "ACTIVE" }, student: { status: "ACTIVE" } } } } } }, orderBy: { label: "asc" }, take: 80 }),
         ]);
         const physicalSeatsInUse = await client.seat.count({ where: { branchId, seatAllocations: { some: { endDate: null, shift: { status: "ACTIVE" }, student: { status: "ACTIVE" } } } } });
         const occupied = allocations.reduce((sum, row) => sum + row._count, 0), capacity = seats * shifts.length;
@@ -268,7 +268,7 @@ export class DashboardService {
         const utilizationPercent = capacity ? Math.round(occupied / capacity * 100) : null;
         return { seats, shifts: shifts.length, capacity, occupied, physicalSeatsInUse, utilizationPercent, threshold,
             lowUtilization: capacity > 0 && occupied / capacity * 100 < threshold, coverageStartedAt: coverage?.recordedAt.toISOString() ?? null,
-            days, rows, seatsPreview: seatRows.map(row => ({ id: row.id, label: row.label, occupiedShifts: row._count.seatAllocations })) };
+            days, rows, seatsPreview: seatRows.map(row => ({ id: row.id, label: row.label, occupiedShifts: row._count.seatAllocations, ...(row.repairReason ? { underRepair: true } : {}) })) };
     }
 
     static async captureOccupancy(actorId: string, branchId: string, now = new Date()) {

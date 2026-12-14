@@ -1,4 +1,8 @@
 export const operations = {
+  "Under repair": ["मरम्मत जारी है", "Repair chal rahi hai"],
+  "Seats under repair cannot be assigned.": ["मरम्मत वाली सीट आवंटित नहीं की जा सकती।", "Repair wali seat assign nahi ki ja sakti."],
+  "Assigned, overlapping and repair blocks are excluded from availability.": ["आवंटित, समान समय वाली और मरम्मत की सीटें उपलब्ध सीटों में नहीं गिनी जातीं।", "Assigned, overlapping aur repair wali seats available seats mein nahi aati hain."],
+  "{used}/{total} seats in use": ["{total} में से {used} सीटें उपयोग में", "{total} mein se {used} seats use mein"],
   "Current active count": ["अभी सक्रिय विद्यार्थी", "Abhi active students"],
   "Collected all time": ["अब तक मिली फीस", "Ab tak mili fees"],
   "All due payments": ["सभी बकाया फीस", "Saari baaki fees"],

@@ -6,7 +6,7 @@ const id = z.string().min(1).max(128);
 export const dashboardQuerySchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() });
 export type DashboardSource<T> = { status: "success" | "restricted" | "locked" | "error"; data: T | null };
 export type DashboardFollowUp = { id: string; studentId: string; studentName: string; phone: string | null;
-    type: "MONTHLY" | "ADMISSION"; periodStart: string; note: string; outcome: string; nextFollowUpAt: string | null;
+    type: "MONTHLY" | "ADMISSION" | "LOCKER_RENT"; periodStart: string; note: string; outcome: string; nextFollowUpAt: string | null;
     completedAt: string | null; updatedAt: string };
 export type DashboardTerm = { id: string; studentId: string; studentName: string; label: string; startDate: string;
     endDate: string; daysLeft: number; status: "ACTIVE" | "VOIDED" | "CANCELLED"; revision: number };
@@ -31,7 +31,7 @@ export type DashboardOverview = {
         utilizationPercent: number | null; threshold: number; lowUtilization: boolean; coverageStartedAt: string | null;
         days: string[]; rows: { id: string; name: string; startTime: string | null; endTime: string | null;
             cells: { date: string; capacity: number | null; occupied: number | null; recordedAt: string | null }[] }[];
-        seatsPreview: { id: string; label: string; occupiedShifts: number }[] }>;
+        seatsPreview: { id: string; label: string; occupiedShifts: number; underRepair?: boolean }[] }>;
     attendance: DashboardSource<{ configured: boolean; expectedToday: number; attendedToday: number; gaps: number;
         gapsStudents: { id: string; name: string; expectedBy: string }[] }>;
     activity: DashboardActivity[];

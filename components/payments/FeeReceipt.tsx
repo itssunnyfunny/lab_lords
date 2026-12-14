@@ -1,4 +1,5 @@
 "use client";
+import { receiptFeeLabel } from "@/lib/studentFeeLabel";
 import { useState } from "react";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { LanguageControls } from "@/components/settings/LanguageControls";
@@ -102,7 +103,7 @@ export function FeeReceipt({ branchId, collection }: { branchId: string; collect
                 <div className="space-y-2">
                     {s.allocations.map(a => (
                         <p key={a.paymentId} className={cn("p-3 leading-6", formSurfaceClass)}>
-                            {dt("{type}: {start} – {end} | Applied ₹{amount} | Remaining ₹{remaining}", { type: translateOwnedText(documentLanguage, a.type), start: receiptPeriodDate(a.periodStart, documentLanguage), end: receiptPeriodDate(a.periodEnd, documentLanguage), amount: receiptAmount(a.amount, documentLanguage), remaining: receiptAmount(a.remaining, documentLanguage) })}
+                            {dt("{type}: {start} – {end} | Applied ₹{amount} | Remaining ₹{remaining}", { type: receiptFeeLabel(a.type, a.lockerLabel, key => translateOwnedText(documentLanguage, key)), start: receiptPeriodDate(a.periodStart, documentLanguage), end: receiptPeriodDate(a.periodEnd, documentLanguage), amount: receiptAmount(a.amount, documentLanguage), remaining: receiptAmount(a.remaining, documentLanguage) })}
                         </p>
                     ))}
                 </div>

@@ -8,6 +8,12 @@ const branch: ImportBranchContext = { defaultFee: 0, defaultAdmissionFee: 0, sea
     shifts: [{ id: "am", name: "Morning", startTime: "06:00", endTime: "12:00", price: 700 }, { id: "pm", name: "Afternoon", startTime: "12:00", endTime: "18:00", price: 800 }],
     multiShifts: [{ id: "full", name: "Full day", componentShiftNames: ["Morning", "Afternoon"], price: 1300 }] };
 describe("reviewed owner setup", () => {
+    it("never reintroduces a repaired desk from a previously prepared setup", () => {
+        const duringRepair = { ...branch, repairSeatLabels: ["A2"] };
+        const saved = { ...emptyImportSetup(), seats: ["a2", "A3"] };
+        expect(() => validateImportSetup(saved, duringRepair)).toThrow(/under repair/);
+        expect(branchWithImportSetup(duringRepair, saved).seats.map(seat => seat.label)).toEqual(["A1", "A3"]);
+    });
     it("suggests a parent workspace without requiring another real business name", () => {
         expect(suggestedWorkspaceName(" Shani ")).toBe("Shani’s workspace");
         expect(suggestedWorkspaceName(null)).toBe("My workspace");

@@ -19,6 +19,13 @@ export function branchSwitchTarget(pathname: string | null, branch: WorkspaceDir
     const allowed = (key: keyof WorkspaceDirectoryBranch["permissions"]) => !permissions || !!permissions[key];
     const unavailable = root + "?workspaceNotice=area-unavailable";
     if (["ARCHIVED", "PENDING_ACTIVATION"].includes(branch.billing?.billingStatus ?? "")) return unavailable;
+    if (area === "desk") {
+        const desk = pathname?.match(/^\/branch\/[^/]+\/desk\/([^/?#]+)\/?(?:[?#]|$)/)?.[1];
+        const permission = desk === "enquiries" || desk === "waiting-list" ? "students"
+            : desk === "seat-repairs" ? "seat_allocation"
+            : desk === "expenses" ? "view_payments" : undefined;
+        return permission && allowed(permission) ? root + "/desk/" + desk : unavailable;
+    }
     const full = branch.billing ? ["STANDARD", "STANDARD_TRIAL", "PRO"].includes(branch.billing.effectivePlan)
         : branch.entitlements.includes("ADVANCED_ANALYTICS");
     if (area === "settings" && pathname?.endsWith("#whatsapp")) {
@@ -28,6 +35,7 @@ export function branchSwitchTarget(pathname: string | null, branch: WorkspaceDir
     if (area === "shifts" && allowed("seat_allocation")) return root + (full ? "/shifts" : "/seats");
     if (area === "analytics" && allowed("analytics") && branch.entitlements.includes("ADVANCED_ANALYTICS")) return root + "/analytics";
     if (area === "staff" && allowed("manage_branch") && branch.entitlements.includes("STAFF_MANAGEMENT")) return root + "/staff";
+    if (full && area === "lockers" && allowed("students") && allowed("seat_allocation")) return root + "/lockers";
     if (full && area === "attendance" && allowed("students")) return root + "/attendance";
     if (full && ["renewals", "overdue", "follow-ups"].includes(area) && allowed("view_payments")) return root + "/" + area;
     if (full && area === "tasks" && (allowed("manage_branch") || allowed("students") || allowed("view_payments") || allowed("seat_allocation"))) return root + "/tasks";

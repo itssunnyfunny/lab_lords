@@ -45,6 +45,8 @@ export function parseImportSetup(value: unknown): ImportSetup {
 
 export function validateImportSetup(setup: ImportSetup, branch: ImportBranchContext) {
     const fail = (message: string): never => { throw new Error(message); };
+    const repairs = new Set(branch.repairSeatLabels?.map(setupKey));
+    if (setup.seats.some(label => repairs.has(setupKey(label)))) fail("Seats under repair cannot be assigned.");
     const allShifts = [...branch.shifts];
     for (const shift of setup.shifts) {
         if (branch.multiShifts.some(b => setupKey(b.name) === setupKey(shift.name))) fail("A combination already uses this name. Choose a different timing name.");
@@ -73,20 +75,22 @@ export function validateImportSetup(setup: ImportSetup, branch: ImportBranchCont
 
 export function branchWithImportSetup(branch: ImportBranchContext, setup?: ImportSetup): ImportBranchContext {
     if (!setup) return branch;
+    const existingLabels = new Set([...branch.seats.map(seat => setupKey(seat.label)), ...(branch.repairSeatLabels ?? []).map(setupKey)]);
     return { ...branch,
-        seats: [...branch.seats, ...setup.seats.filter(label => !branch.seats.some(s => setupKey(s.label) === setupKey(label))).map(label => ({ id: proposedId("seat", label), label }))],
+        seats: [...branch.seats, ...setup.seats.filter(label => !existingLabels.has(setupKey(label))).map(label => ({ id: proposedId("seat", label), label }))],
         shifts: [...branch.shifts, ...setup.shifts.filter(s => !branch.shifts.some(b => setupKey(s.name) === setupKey(b.name))).map(s => ({ ...s, id: proposedId("shift", s.name) }))],
         multiShifts: [...branch.multiShifts, ...setup.multiShifts.filter(s => !branch.multiShifts.some(b => setupKey(s.name) === setupKey(b.name))).map(s => ({ ...s, id: proposedId("multi", s.name) }))],
     };
 }
 
 type SetupValidationContext = {
+    repairLabels?: ReadonlySet<string>;
     seatsByLabel: Map<string, { id: string; label: string }>;
     shiftsByName: Map<string, { id: string; name: string; startTime: string | null; endTime: string | null; price: number }>;
     multiShiftsByName: Map<string, { id: string; name: string; price: number; components: { shiftId: string; shiftName: string; startTime?: string | null; endTime?: string | null }[] }>;
 };
 export function contextBranch(context: SetupValidationContext): ImportBranchContext {
-    return { defaultFee: 0, defaultAdmissionFee: 0, seats: [...context.seatsByLabel.values()], shifts: [...context.shiftsByName.values()],
+    return { defaultFee: 0, defaultAdmissionFee: 0, seats: [...context.seatsByLabel.values()], repairSeatLabels: [...context.repairLabels ?? []], shifts: [...context.shiftsByName.values()],
         multiShifts: [...context.multiShiftsByName.values()].map(s => ({ ...s, componentShiftNames: s.components.map(c => c.shiftName) })) };
 }
 export function addSetupToValidationContext(context: SetupValidationContext, setup?: ImportSetup) {

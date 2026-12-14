@@ -1,4 +1,4 @@
-import { parseImportSetup, validateImportSetup, branchWithImportSetup, prepareSupportedAssignment, allocationDecisionIssues, addSetupToValidationContext, setupOverview } from "../utils/guided-setup";
+import { parseImportSetup, validateImportSetup, branchWithImportSetup, prepareSupportedAssignment, allocationDecisionIssues, addSetupToValidationContext, setupOverview, setupKey } from "../utils/guided-setup";
 import { assertCurrentImportExperience, isSetupImport, parseCreateImportExperience } from "../utils/import-experience";
 import { StaffService } from "@/services/staff.service";
 import { AccessPolicy } from "@/services/accessPolicy.service";
@@ -431,7 +431,7 @@ async function getImportBranchContext(branchId: string, client: Prisma.Transacti
         select: {
             defaultFee: true,
             defaultAdmissionFee: true,
-            seats: { select: { id: true, label: true }, orderBy: { label: "asc" } },
+            seats: { select: { id: true, label: true, repairReason: true }, orderBy: { label: "asc" } },
             shifts: {
                 where: { status: "ACTIVE" },
                 select: { id: true, name: true, startTime: true, endTime: true, price: true },
@@ -453,12 +453,13 @@ async function getImportBranchContext(branchId: string, client: Prisma.Transacti
     });
 
     if (!branch) throw new Error("Branch not found");
-    const sortedSeats = sortSeatsByLabel(branch.seats);
+    const sortedSeats = sortSeatsByLabel(branch.seats.filter(seat => !seat.repairReason));
 
     return {
         defaultFee: branch.defaultFee ?? 0,
         defaultAdmissionFee: branch.defaultAdmissionFee ?? 0,
-        seats: sortedSeats,
+        seats: sortedSeats.map(({ id, label }) => ({ id, label })),
+        repairSeatLabels: branch.seats.filter(seat => seat.repairReason).map(seat => seat.label),
         shifts: branch.shifts,
         multiShifts: branch.multiShifts.map(multiShift => ({
             id: multiShift.id,
@@ -914,7 +915,7 @@ export class ImportSessionService {
             select: {
                 defaultFee: true,
                 defaultAdmissionFee: true,
-                seats: { select: { id: true, label: true } },
+                seats: { select: { id: true, label: true, repairReason: true } },
                 shifts: {
                     where: { status: "ACTIVE" },
                     select: { id: true, name: true, startTime: true, endTime: true, price: true },
@@ -943,7 +944,7 @@ export class ImportSessionService {
         });
 
         if (!branch) throw new Error("Branch not found");
-        const sortedSeats = sortSeatsByLabel(branch.seats);
+        const sortedSeats = sortSeatsByLabel(branch.seats.filter(seat => !seat.repairReason));
         const activeAllocations = await prisma.seatAllocation.findMany({
             where: { endDate: null, seat: { branchId } },
             include: { seat: { select: { label: true } }, shift: { select: { name: true, startTime: true, endTime: true } } },
@@ -952,7 +953,8 @@ export class ImportSessionService {
         return {
             branchDefaultFee: branch.defaultFee ?? 0,
             defaultAdmissionFee: branch.defaultAdmissionFee ?? 0,
-            seatsByLabel: new Map(sortedSeats.map(seat => [seat.label.toLowerCase(), seat])),
+            repairLabels: new Set(branch.seats.filter(seat => seat.repairReason).map(seat => setupKey(seat.label))),
+            seatsByLabel: new Map(sortedSeats.map(({ id, label }) => [label.toLowerCase(), { id, label }])),
             shiftsByName: new Map(branch.shifts.map(shift => [shift.name.toLowerCase(), shift])),
             multiShiftsByName: new Map(branch.multiShifts.map(multiShift => [
                 multiShift.name.toLowerCase(),

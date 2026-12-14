@@ -1,9 +1,11 @@
 "use client";
+import { AdmissionDeskButton } from "@/components/admissions/AdmissionDesk";
+import { studentFeeLabel } from "@/lib/studentFeeLabel";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { RouteTitleUpdater } from "@/components/layout/RouteTitleUpdater";
 import { usePathname, useRouter } from "next/navigation";
-import { Armchair, ArrowLeft, ArrowRight, Check, ChevronRight, House, IndianRupee, Plus, Search, Settings, UploadCloud, Users } from "lucide-react";
+import { PhoneCall, ListOrdered, ReceiptText, Armchair, ArrowLeft, ArrowRight, Check, ChevronRight, House, IndianRupee, Plus, Search, Settings, UploadCloud, Users } from "lucide-react";
 import { WorkspaceSwitcher } from "@/components/layout/WorkspaceSwitcher";
 import { SidebarFrame } from "@/components/layout/SidebarFrame";
 import { SidebarItem } from "@/components/layout/SidebarItem";
@@ -44,9 +46,13 @@ const areas: { key: string; label: string; capability: BranchCapabilityKey; icon
 export function BasicSidebar({ access, area }: { access: BranchAccess; area: string }) {
     const root = "/branch/" + access.branchId;
     const visibleAreas = areas.filter(item => hasBranchCapability(access, item.capability));
-    const navigation = visibleAreas.map(({key,label,icon}) => <SidebarItem key={key} icon={icon} label={label} href={root+(key?"/"+key:"")} isActive={area===key} density="compact" />);
+    const navigation = visibleAreas.map(({key,label,icon}) => <SidebarItem key={key} icon={icon} label={label}
+        href={root+(key?"/"+key:"")} isActive={area===key || (area==="seat-repairs" && key==="seats")} density="compact" />);
     return <SidebarFrame homeHref={root} label="Branch navigation">
         {navigation}
+        {access.permissions.students && <SidebarItem icon={PhoneCall} label="Enquiry callbacks" href={root+"/desk/enquiries"} isActive={area === "enquiries"} density="compact" />}
+        {access.permissions.students && <SidebarItem icon={ListOrdered} label="Shift waiting list" href={root+"/desk/waiting-list"} isActive={area === "waiting-list"} density="compact" />}
+        {access.permissions.view_payments && <SidebarItem icon={ReceiptText} label="Branch expenses" href={root+"/desk/expenses"} isActive={area === "expenses"} density="compact" />}
         <div className="ui-navigation-secondary">
             {hasBranchCapability(access, "importView") && <SidebarItem icon={UploadCloud} label="Import students" href={root+"/onboarding/import"} isActive={area === "imports"} density="compact" />}
             {access.permissions.manage_branch && <SidebarItem icon={Settings} label="Library setup" href={root+"/setup"} isActive={area === "setup"} density="compact" />}
@@ -258,7 +264,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                         {can("seatsView")&&<BasicSeatMap onAvailability={setAvailability} branchId={access.branchId} shifts={data.shifts} shiftId={activeShift} selected="" sourceIds="" revision={revision} onShift={setShift} onSeat={id=>{setSeat(id);go(root+"/seats");}}/>}
                     </>}
                     {area==="students" && !studentId && <>
-                        <div className="bp-page-heading"><div><h1>{t.owned("Your students")}</h1><p>{data.students.length} {t("Students")}</p></div><div className="flex flex-wrap gap-2">{can("importView") && <Link className="bp-button bp-button-secondary" href={root+"/onboarding/import"}><UploadCloud size={18}/>{t.owned("Import students")}</Link>}<button className="bp-button bp-button-primary" disabled={disabled||!can("studentsManage")} onClick={()=>setModal({kind:"student"})}><Plus size={18}/>{t("Add student")}</button></div></div>
+                        <div className="bp-page-heading"><div><h1>{t.owned("Your students")}</h1><p>{data.students.length} {t("Students")}</p></div><div className="flex flex-wrap gap-2">{can("studentsView") && <AdmissionDeskButton access={access} disabled={disabled} onChanged={()=>setRevision(v=>v+1)} /> }{can("importView") && <Link className="bp-button bp-button-secondary" href={root+"/onboarding/import"}><UploadCloud size={18}/>{t.owned("Import students")}</Link>}<button className="bp-button bp-button-primary" disabled={disabled||!can("studentsManage")} onClick={()=>setModal({kind:"student"})}><Plus size={18}/>{t("Add student")}</button></div></div>
                         <div className="bp-list-panel"><label className="bp-search"><Search size={19}/><input aria-label={t.owned("Search students")} placeholder={t.owned("Find a student by name or phone")} value={query} onChange={e=>{setQuery(e.target.value);setLimit(50);}}/></label>
                             {roster.slice(0,limit).map(s=><button className="bp-student-row" key={s.id} onClick={()=>go(root+"/students/"+s.id)}><span className="bp-person"><span className="bp-avatar">{initials(s.name)}</span><span><strong>{s.name}</strong><small className="bp-person-meta"><span className="bp-phone">{s.phone??t.owned("No mobile number")}</span><span>{t.owned(s.status)}</span></small></span></span><span className="bp-roster-seat">{activeAllocations(s).map(a=><small key={a.id}>{a.seat.label} · {a.shift.name}</small>)}{!activeAllocations(s).length&&t.owned("Choose a seat")}</span>{can("paymentsView")&&<span className={"bp-fee-status "+(!balance(s.id)?"is-paid":"")}>{balance(s.id)?money(balance(s.id))+" "+t("Due"):t.owned("No outstanding dues")}</span>}<ChevronRight className="bp-row-chevron" size={18} aria-hidden="true"/></button>)}
                             {!roster.length&&<div className="bp-empty"><Users size={28}/><h2>{t.owned("No students found")}</h2><p>{t.owned("Try another name or add a student.")}</p></div>}
@@ -273,8 +279,9 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                         <button className="bp-button bp-button-secondary" onClick={() => setModal({ kind: "enrollments", id: currentStudent.id })}>{t("Enrollment history")}</button>
                         {can("paymentsView")&&<><FeeDetails fees={studentFees(currentStudent.id)}/><BasicHistory key={currentStudent.id} branchId={access.branchId} studentId={currentStudent.id} revision={revision} onReceipt={receipt=>setModal({kind:"receipt",receipt})}/></>}
                     </>:<div className="bp-empty">{t.owned("Student not found")}</div>)}
-                    {area==="seats"&&<><div className="bp-page-heading"><div><h1>{t.owned("A place to settle in")}</h1><p>{t.owned("Pick a shift, choose a seat, and make it theirs.")}</p></div></div>
-                        <div className="bp-allocation-layout"><BasicSeatMap onAvailability={setAvailability} branchId={access.branchId} shifts={data.shifts} shiftId={activeShift} multiShiftId={sourceAllocation?.multiShiftId??undefined} selected={seat} sourceIds={sourceIds} revision={revision} onShift={id=>{if(!sourceAllocation?.multiShiftId){setShift(id);setSeat("");}}} onSeat={id=>{setSeat(id);markDirty();}}/>
+                    {area==="seats"&&<><div className="bp-page-heading"><div><h1>{t.owned("A place to settle in")}</h1><p>{t.owned("Pick a shift, choose a seat, and make it theirs.")}</p></div>
+                        {can("studentsView") && <Link className="bp-button bp-button-secondary" href={root+"/desk/waiting-list"+(activeShift?"?shift="+encodeURIComponent(activeShift):"")}>{t.owned("Shift waiting list")}</Link>}</div>
+                        <div className="bp-allocation-layout"><BasicSeatMap onAvailability={setAvailability} onRepairChanged={can("seatsManage") && !disabled ? ()=>setRevision(v=>v+1) : undefined} branchId={access.branchId} shifts={data.shifts} shiftId={activeShift} multiShiftId={sourceAllocation?.multiShiftId??undefined} selected={seat} sourceIds={sourceIds} revision={revision} onShift={id=>{if(!sourceAllocation?.multiShiftId){setShift(id);setSeat("");}}} onSeat={id=>{setSeat(id);markDirty();}}/>
                         <aside className="bp-assignment" aria-label={t.owned("Seat assignment")}><h2>{t.owned("Assign a seat")}</h2>
                             <label>{t("Student")}<select aria-label={t("Student")} value={selectedStudent} disabled={disabled||!can("allocationsManage")} onChange={e=>chooseStudent(e.target.value)}><option value="">{t.owned("Choose a student")}</option>{data.allocationStudents.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
                             {selected&&activeAllocations(selected).length>0&&<label>{t.owned("Allocation to change")}<select aria-label={t.owned("Allocation to change")} value={source} disabled={disabled} onChange={e=>chooseSource(e.target.value)}><option value="">{t.owned("Add another shift; keep existing seats")}</option>{activeAllocations(selected).filter((a,i,all)=>!a.multiShiftId||all.findIndex(b=>b.multiShiftId===a.multiShiftId&&b.seatId===a.seatId)===i).map(a=><option key={a.id} value={a.id}>{a.seat.label} · {a.multiShift?.name??a.shift.name}</option>)}</select></label>}
@@ -314,5 +321,5 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
 }
 function FeeDetails({fees}:{fees:BasicData["payments"]}) {
     const t=useTranslation(),{money,feeDate:date}=useBasicFormat();
-    return <details className="bp-fee-details"><summary>{t.owned("Fee balances and waivers")}</summary>{fees.map(p=><div key={p.id}><strong>{p.student?.name} · {t.owned(p.type==="ADMISSION"?"Admission fee":"Monthly fee")}</strong><p>{t("Due date")}: {date(p.dueDate)}{p.periodStart&&p.periodEnd&&<> · {t("Fee period")}: {date(p.periodStart)} – {date(p.periodEnd)}</>}</p><div className="ui-fee-state"><span>{t.owned(p.status)}</span>{p.status==="DUE"&&p.collectedAmount>0&&<span>{t("Partially paid")}</span>}{p.isOverdue&&<span>{t("Overdue")}</span>}</div><p>{t.owned("Billed")}: {money(p.amount)} · {t("Paid")}: {money(p.ledgerBacked?p.collectedAmount:p.status==="PAID"?p.amount:0)} · {t("Waived")}: {money(p.ledgerBacked?p.waivedAmount:p.status==="WAIVED"?p.amount:0)} · {t("Remaining due")}: {money(remainingFee(p))}</p></div>)}</details>;
+    return <details className="bp-fee-details"><summary>{t.owned("Fee balances and waivers")}</summary>{fees.map(p=><div key={p.id}><strong>{p.student?.name} · {t.owned(studentFeeLabel(p.type))}</strong><p>{t("Due date")}: {date(p.dueDate)}{p.periodStart&&p.periodEnd&&<> · {t("Fee period")}: {date(p.periodStart)} – {date(p.periodEnd)}</>}</p><div className="ui-fee-state"><span>{t.owned(p.status)}</span>{p.status==="DUE"&&p.collectedAmount>0&&<span>{t("Partially paid")}</span>}{p.isOverdue&&<span>{t("Overdue")}</span>}</div><p>{t.owned("Billed")}: {money(p.amount)} · {t("Paid")}: {money(p.ledgerBacked?p.collectedAmount:p.status==="PAID"?p.amount:0)} · {t("Waived")}: {money(p.ledgerBacked?p.waivedAmount:p.status==="WAIVED"?p.amount:0)} · {t("Remaining due")}: {money(remainingFee(p))}</p></div>)}</details>;
 }

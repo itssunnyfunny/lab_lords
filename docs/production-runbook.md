@@ -39,6 +39,20 @@ The request sets `store: false`. Project-level data controls also apply.
 Restore `IMPORT_AI_PROVIDER=gemini` and restart the server to switch future
 analyses back. Staged work, confirmed plans and runs use the existing data model.
 
+## Locker rental rollout
+
+Apply `20261201070000_locker_rentals` before deploying readers that join locker information to fees. Regenerate the Prisma client. The migration creates empty inventory and rental tables, composite tenant foreign keys, a partial unique open-rental index and the `LOCKER_RENT` fee type. No backfill, provider setup, environment switch or recurring job is required. Verify a free handover and an itemized paid handover at an approved pilot branch. After rent data exists, keep compatible readers and the financial tables in place during rollback. Disable the issuing workflow or roll forward while keeping fee and receipt history readable.
+
+## Student self check-in
+
+Apply `20261201100000_student_self_attendance` before deploying the matching generated client and app. It adds two initially empty tables and a default-false member check-in marker on visits. Existing check-in and audit history stay valid. Deployment uses the existing Clerk configuration and no new provider, credential, cron or environment key.
+
+Pilot with a writable Standard or Pro branch and a library web address reachable from the test phone. In Attendance, have a manager choose **Link a student**, verify the student at the desk and issue a private invitation. On the phone, sign in and claim the invitation. Open **Show reception QR**, scan it and confirm entry. Verify the arrival time on the phone, then scan again and confirm departure. Review the recording method and both times in the student's recorded visits. Rotate the code, revoke the link and check the previous code and account cannot start a new visit. Retain staff-assisted attendance throughout. To roll back, deploy the prior app and retain the additive migration and evidence. Previously closed visits and received command receipts remain valid. Never log, copy to diagnostics, or publish invitation or reception fragments.
+
+## Branch expense register rollout
+
+Apply `20261201140000_branch_expenses` and generate the matching Prisma client before deploying the expense pages, commands and CSV endpoint. Existing branches begin with an empty expense register and retain dated fee collections. No environment setting or data backfill is required. For rollback, withdraw the new routes and links together and retain the additive table and recorded financial evidence.
+
 ## Independent branch agreements — 25 November 2026
 
 Follow [branch billing operations](billing/independent-branch-rollout.md) for the forward migration, repeatable tenant-scoped initialization, eight authenticated jobs, provider setup and recovery.
@@ -3217,3 +3231,25 @@ fixture is never reset or copied. --ci runs the general Vitest suite; --failed
 rechecks failed integration files from the initial Basic report. Exact targets and
 results are retained as local proof, without credentials. See the
 [integration review](redesign/basic-integration-review.md).
+
+## Enquiry desk rollout
+
+Apply `20261201010000_branch_enquiries` and generate the deployed Prisma client before serving the enquiry route. Existing branches start with empty enquiry and callback tables. No backfill, new environment variable, payment provider or scheduled job is needed. For an opt-in pilot, verify creation, branch assignment, closure and repeated approval with a disposable test database before rollout. Roll back application routes and navigation together, retaining the additive tables and previously admitted students, their fees and callback history. Replay from a matching app revision when recovering an uncertain approval.
+
+## Reviewed QR admission pilot
+
+Apply `20261201020000_qr_admissions` followed by `20261212020000_configurable_qr_admissions` and generate the matching Prisma client before deploying the form settings. Existing links default to required name and mobile and optional preferred shift. The migration preserves their codes. Branches without links can configure and preview a form before publishing. Register the supplied `/api/cron/admissions/daily` schedule with the existing cron bearer secret. The bounded job deletes up to 1,000 expired pending and declined requests per run. Repeat if it reports 1,000 until the backlog drains. Approved application receipts remain durable. Monitor only aggregate counts, status and errors.
+
+Verify a draft preview, a published form with a desk-only mobile, a rejected stale submission, staff completion, link rotation and an occupied seat retry using synthetic records on a disposable database. Before rolling back to the fixed form, revoke the branch link, complete or decline pending applications that lack a name or mobile, and finish outstanding seating. Retain the settings column, application table and receipts, and keep the retention job running.
+
+## Shift waiting lists — local implementation, 30 November 2026
+
+Deploy additive migration `20261201040000_shift_waitlist` before the application. Existing branches start with no new records. To roll back application code, retain all new tables and history. Stop new queue intake at the desk and retain outstanding offers for staff to resolve.
+
+For the pilot, open a primary shift’s queue from Shifts. Add a prospect, make an offer and verify that seating requires a matching active student. Confirm an available seat on the map and check the resulting assignment and queue history.
+
+## Seat repairs — local implementation, 30 November 2026
+
+Deploy additive migration `20261201060000_seat_repairs` before the application. Existing branches start with no new records. To roll back application code, retain all new tables and history. Reopen resolved repairs before returning to an old desk UI. The database rejects writes to blocked seats even from an older app.
+
+On a disposable branch, mark an unallocated seat under repair from Seats. Check the reason on the map or list and verify the seat is unavailable for assignment. Reopen it and check availability again.

@@ -53,4 +53,15 @@ describe("bundle seat-map conflict scope", () => {
             } },
         }));
     });
+
+    it("keeps repair actions off physical seats used by another shift", async () => {
+        mocks.seats.mockResolvedValue([{
+            id: "seat_1", label: "A1", repairRevision: 2, repairReason: null,
+            seatAllocations: [{ shiftId: "boundary", multiShiftId: null, student: { name: "Existing student" } }],
+        }]);
+        const map = await SeatService.getSeatMap("actor", "branch_1", "morning", "bundle", undefined, true);
+        expect(map.seats[0]).toMatchObject({ occupied: false, repairRevision: 2, hasActiveAllocation: true });
+        const moving = await SeatService.getSeatMap("actor", "branch_1", "morning", "bundle", ["source"], true);
+        expect(moving.seats[0]).not.toHaveProperty("repairRevision");
+    });
 });

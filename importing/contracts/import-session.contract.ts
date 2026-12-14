@@ -198,6 +198,7 @@ export type ImportOptions = {
 };
 
 export type ImportBranchContext = {
+    repairSeatLabels?: string[];
     defaultFee: number;
     defaultAdmissionFee: number;
     seats: {

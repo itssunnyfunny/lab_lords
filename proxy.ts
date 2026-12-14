@@ -9,6 +9,7 @@ export const isProtectedRoute = createRouteMatcher([
   "/app(.*)",
   "/branch(.*)",
   "/onboarding(.*)",
+  "/student-attendance/reception(.*)",
   "/org(.*)",
 ]);
 

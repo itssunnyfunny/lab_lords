@@ -1,5 +1,11 @@
 # Tenant relationship coverage
 
+Locker adds a branch and creator reference. LockerRental binds locker and student to the same branch and its optional payment to that student and branch. The two operator references retain issue and return attribution. The database’s unique open-rental index prevents a second handover until a recorded return.
+
+Student self check-in adds five owning relationships to the registry. The student link references student and branch together; the optional linked account and authorizing manager reference global user identities. A reception code belongs to one branch and identifies its issuing user. A unique account prevents simultaneous membership links.
+
+BranchExpense references a single owning branch. The recorder and optional reversal actor are global user references retained as audit evidence. Services recheck current branch access on read and write. The branch, recorder and client request ID fence replay for the same expense.
+
 ## Independent agreements, 25 November 2026
 
 The [schema inventory](../../prisma/relationship-coverage.json) now has 215 owning
@@ -40,9 +46,18 @@ Global User references record actors/owners and do not assert current membership
 | FeeCollectionAllocation.payment (paymentId, studentId, branchId) | Payment (id, studentId, branchId) | Composite student and branch | No |
 | Organization.owner (ownerId) | User (id) | Global identity/configuration; policy checks remain | No |
 | Branch.organization (organizationId) | Organization (id) | Organization ownership chain | No |
+| BranchEnquiry.branch (branchId) | Branch (id) | Private branch enquiry | No |
+| BranchEnquiry.assignee (assigneeId) | User (id) | Current callback eligibility verified on write | No |
+| BranchEnquiry.creator (createdBy) | User (id) | Authenticated creator | No |
+| BranchEnquiry.student (studentId, branchId) | Student (id, branchId) | Same-branch conversion receipt | Yes until conversion |
+| BranchEnquiryCallback.enquiry (branchId, enquiryId) | BranchEnquiry (branchId, id) | Same-branch callback version | No |
+| BranchEnquiryCallback.actor (actorId) | User (id) | Authenticated callback author | No |
 | OnboardingRequest.owner (ownerId) | User (id) | Durable command actor; replay rechecks current ownership | No |
 | OnboardingRequest.organization (organizationId) | Organization (id) | Receipt binds the created organization | No |
 | OnboardingRequest.branch (branchId, organizationId) | Branch (id, organizationId) | Composite organizationId binds the receipt to its created branch | No |
+| AdmissionIntakeLink.branch (branchId) | Branch (id) | Published intake belongs to one branch | No |
+| AdmissionApplication.branch (branchId) | Branch (id) | Pending application ownership | No |
+| AdmissionApplication.student (studentId, branchId) | Student (id, branchId) | Approved student in the same branch | Yes until approval |
 | Student.branch (branchId) | Branch (id) | Single scoped parent chain | No |
 | Student.feeLinkedShift (feeLinkedShiftId, branchId) | Shift (id, branchId) | Composite branchId | Yes; deletion semantics in SQL |
 | Student.feeLinkedMultiShift (feeLinkedMultiShiftId, branchId) | MultiShift (id, branchId) | Composite branchId | Yes; deletion semantics in SQL |

@@ -2,6 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AccessPolicy } from "@/services/accessPolicy.service";
+import { memberAttendanceSchema, type MemberVisitInput } from "@/lib/memberAttendance";
+import { attendanceTransaction, requireAttendanceMember, requireReceptionCode } from "./memberAttendanceAccess";
 import { attendanceCommandSchema, attendanceDay, attendanceHistorySchema, attendanceQuerySchema,
     attendanceTimezone, effectiveAttendance, type AttendanceCommand, type AttendancePage, type AttendanceHistory, type AttendanceAuditFacts } from "@/lib/attendance";
 import { decodeDateIdCursor, pageFromRows } from "@/lib/cursorPagination";
@@ -14,7 +16,7 @@ const stale = () => new AttendanceError("Attendance changed. Refresh before tryi
 const dayDate = (day: string) => new Date(`${day}T00:00:00Z`);
 const actorSelect = { select: { name: true } } as const;
 const markSelect = { date: true, status: true, version: true, note: true, source: true, correctedAt: true, updatedAt: true, actor: actorSelect } as const;
-const visitSelect = { id: true, date: true, timezone: true, checkIn: true, checkOut: true, source: true, version: true, note: true,
+const visitSelect = { id: true, date: true, timezone: true, checkIn: true, checkOut: true, source: true, selfCheckedIn: true, version: true, note: true,
     correctedAt: true, voidedAt: true, actor: actorSelect } as const;
 const json = <T>(value: unknown): T => JSON.parse(JSON.stringify(value));
 
@@ -23,30 +25,46 @@ async function timezoneFor(tx: Prisma.TransactionClient, branchId: string) {
     return attendanceTimezone(branch.organization.timezone);
 }
 async function audit(tx: Prisma.TransactionClient, actorId: string, branchId: string, studentId: string,
-    kind: string, before: unknown, after: unknown, reason: string, key: string) {
+    kind: string, before: unknown, after: unknown, reason: string, key: string, member = false) {
     await tx.auditLog.create({ data: { branchId, studentId, userId: actorId, action: "ATTENDANCE_CHANGED",
-        details: json<Prisma.InputJsonValue>({ kind, before, after, reason, key }) } });
+        details: json<Prisma.InputJsonValue>({ kind, before, after, reason, key, ...(member ? { actorMode: "MEMBER_QR" } : {}) }) } });
 }
 
 export class AttendanceService {
     static async command(actorId: string, branchId: string, input: AttendanceCommand) {
         const data = attendanceCommandSchema.parse(input);
-        for (let attempt = 0; ; attempt++) {
-            try { return await prisma.$transaction(tx => this.commandInTransaction(actorId, branchId, data, tx),
-                { isolationLevel: "Serializable", timeout: 20000 }); }
-            catch (error) {
-                if (attempt < 4 && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") continue;
-                throw error;
-            }
-        }
+        return attendanceTransaction(tx => this.commandInTransaction(actorId, branchId, data, tx));
     }
 
     static async commandInTransaction(actorId: string, branchId: string, input: AttendanceCommand, tx: Prisma.TransactionClient, now = new Date()) {
+        return this.applyCommand(actorId, branchId, input, tx, now);
+    }
+
+    static async memberVisit(actorId: string, input: MemberVisitInput) {
+        const action = memberAttendanceSchema.parse(input);
+        if (action.kind === "CLAIM") throw new AttendanceError("Invalid attendance request");
+        return attendanceTransaction(async tx => {
+            const { studentId, branchId } = await requireAttendanceMember(actorId, tx);
+            const command: AttendanceCommand = action.kind === "CHECK_IN"
+                ? { kind: "CHECK_IN", studentId, key: action.key, source: "QR" }
+                : { kind: "CHECK_OUT", studentId, key: action.key, visitId: action.visitId, version: action.version };
+            return this.applyCommand(actorId, branchId, command, tx, new Date(), action.token);
+        });
+    }
+
+    private static async applyCommand(actorId: string, branchId: string, input: AttendanceCommand, tx: Prisma.TransactionClient,
+        now: Date, memberToken?: string) {
         const data = attendanceCommandSchema.parse(input);
-        await AccessPolicy.authorizeCapability(actorId, branchId, "attendanceRecord", tx);
+        const authorize = async () => {
+            if (!memberToken) return AccessPolicy.authorizeCapability(actorId, branchId, "attendanceRecord", tx);
+            const member = await requireAttendanceMember(actorId, tx);
+            if ((data.kind !== "CHECK_IN" && data.kind !== "CHECK_OUT") ||
+                data.studentId !== member.studentId || branchId !== member.branchId) throw missing();
+        };
+        await authorize();
         await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`attendance:${branchId}:${data.key}`}, 0))`;
         const canonical = data.kind === "MARK" ? { ...data, students: [...data.students].sort((a, b) => a.studentId.localeCompare(b.studentId)) } : data;
-        const requestHash = createHash("sha256").update(JSON.stringify({ actorId, ...canonical })).digest("hex");
+        const requestHash = createHash("sha256").update(JSON.stringify({ actorId, ...canonical, ...(memberToken ? { memberToken } : {}) })).digest("hex");
         const previous = await tx.attendanceCommand.findUnique({ where: { branchId_key: { branchId, key: data.key } } });
         if (previous) {
             if (previous.requestHash !== requestHash) throw new AttendanceError("This retry key belongs to a different attendance request", 409);
@@ -57,7 +75,8 @@ export class AttendanceService {
         const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "Student"
             WHERE "branchId" = ${branchId} AND "id" IN (${Prisma.join(ids)}) ORDER BY "id" FOR UPDATE`);
         if (locked.length !== ids.length) throw missing();
-        await AccessPolicy.authorizeCapability(actorId, branchId, "attendanceRecord", tx);
+        await authorize();
+        if (memberToken) await requireReceptionCode(branchId, memberToken, tx);
         const timezone = await timezoneFor(tx, branchId), today = attendanceDay(now, timezone);
         const students = await tx.student.findMany({ where: { branchId, id: { in: ids } }, select: { id: true, name: true, status: true, joinedAt: true } });
         const validDay = (day: string, joinedAt: Date) => {
@@ -105,8 +124,8 @@ export class AttendanceService {
                     if (await tx.attendanceVisit.count({ where: { branchId, studentId: student.id, date } }) >= 100) throw new AttendanceError("Daily visit limit reached");
                     await this.assertNoOverlap(tx, branchId, student.id, now, null);
                     const visit = await tx.attendanceVisit.create({ data: { branchId, studentId: student.id, date, timezone, checkIn: now,
-                        actorId, source: data.source, note: data.note || null } });
-                    await audit(tx, actorId, branchId, student.id, data.kind, null, visit, "", data.key);
+                        actorId, source: data.source, selfCheckedIn: !!memberToken, note: data.note || null } });
+                    await audit(tx, actorId, branchId, student.id, data.kind, null, visit, "", data.key, !!memberToken);
                     result = { student: { id: student.id, name: student.name }, visitId: visit.id, message: "Checked in", checkIn: visit.checkIn };
                 }
             } else {
@@ -134,7 +153,7 @@ export class AttendanceService {
                     after = await tx.attendanceVisit.update({ where: { id: before.id }, data: { date, checkIn, checkOut,
                         ...(data.kind === "CORRECT_VISIT" ? { correctedAt: now, note: data.note || null } : data.note ? { note: data.note } : {}), version: { increment: 1 } } });
                 }
-                await audit(tx, actorId, branchId, student.id, data.kind, before, after, data.reason, data.key);
+                await audit(tx, actorId, branchId, student.id, data.kind, before, after, data.reason, data.key, !!memberToken);
                 result = { student: { id: student.id, name: student.name }, visitId: after.id,
                     message: data.kind === "CHECK_OUT" ? "Checked out" : data.kind === "VOID_VISIT" ? "Visit voided" : "Visit corrected" };
             }
@@ -227,8 +246,8 @@ export class AttendanceService {
             const auditPage = pageFromRows(audits, 50, 0, a => ({ sort: a.createdAt, id: a.id }));
             const facts = (value: AttendanceAuditFacts | null) => value ? Object.fromEntries(Object.entries(value).filter(([key]) => ["date", "status", "checkIn", "checkOut", "note", "voidedAt"].includes(key))) : null;
             return json<AttendanceHistory>({ student, timezone, today, from, to, marks, visits: page.items, nextCursor: page.nextCursor, qr: credential?.id ?? null,
-                audits: auditPage.items.map(a => { const d = a.details as { kind: string; reason: string; before: AttendanceAuditFacts | null; after: AttendanceAuditFacts | null };
-                    return { id: a.id, createdAt: a.createdAt, actor: a.user.name, kind: d.kind, reason: d.reason, before: facts(d.before), after: facts(d.after) }; }), auditNextCursor: auditPage.nextCursor });
+                audits: auditPage.items.map(a => { const d = a.details as { kind: string; reason: string; actorMode?: string; before: AttendanceAuditFacts | null; after: AttendanceAuditFacts | null };
+                    return { id: a.id, createdAt: a.createdAt, actor: a.user.name, selfRecorded: d.actorMode === "MEMBER_QR", kind: d.kind, reason: d.reason, before: facts(d.before), after: facts(d.after) }; }), auditNextCursor: auditPage.nextCursor });
         }, { isolationLevel: "RepeatableRead" });
     }
 }

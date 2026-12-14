@@ -38,6 +38,7 @@ import { isWhatsAppDeliverySchemaReady } from "@/lib/whatsappSchema";
 import { WhatsAppPaymentReconciliationService } from "@/services/whatsappPaymentReconciliation.service";
 
 const PAYMENT_LIST_INCLUDE = {
+    lockerRental: { select: { locker: { select: { label: true } } } },
     student: {
         select: {
             id: true,

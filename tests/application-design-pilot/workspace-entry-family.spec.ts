@@ -246,6 +246,7 @@ test("create branch keeps validation, seat ranges and retry identity across the 
         seatCount: 4,
         seatNumbering: { mode: "RANGE", ranges: [{ prefix: "A", start: 1, end: 4, separator: "" }] },
         defaultFee: 1900,
+        futurePlan: "STANDARD",
         shifts: [
             { name: "Morning", startTime: "06:00", endTime: "09:59", price: 700 },
             { name: "Afternoon", startTime: "10:00", endTime: "15:59", price: 0 },

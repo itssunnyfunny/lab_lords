@@ -11,6 +11,7 @@ import { getBranchCapabilityDecision } from "@/lib/branchCapabilities";
 import type { BranchAccess } from "@/types";
 import { AttendanceActionDialog } from "./AttendanceActionDialog";
 import { AttendanceQr } from "./AttendanceQr";
+import { MemberInvite } from "./ReceptionTools";
 
 export function VisitFacts({ visit, timezone }: { visit: AttendanceVisitView; timezone: string }) {
     const t = useTranslation();
@@ -18,7 +19,7 @@ export function VisitFacts({ visit, timezone }: { visit: AttendanceVisitView; ti
     return <div className="space-y-1 text-sm leading-6 text-[color:var(--text-secondary)]">
         <p>{t("In: {time}", { time: attendanceTime(visit.checkIn, timezone) })}</p>
         <p>{t("Out: {time}", { time: visit.checkOut ? attendanceTime(visit.checkOut, timezone) : t("Not recorded") })}{duration !== null ? t(" · {minutes} min recorded", { minutes: duration }) : ""}</p>
-        <p className="break-words text-xs text-[color:var(--text-muted)]">{t("{source} · Recorded by {name}", { source: t.owned(visit.source), name: visit.actor.name || t("Staff") })}{visit.correctedAt ? t(" · Corrected") : ""}{visit.voidedAt ? t(" · Voided (excluded from attendance)") : ""}</p>
+        <p className="break-words text-xs text-[color:var(--text-muted)]">{t("{source} · Recorded by {name}", { source: t.owned(visit.selfCheckedIn ? "Reception QR" : visit.source === "QR" ? "Staff scanned student card" : visit.source), name: visit.actor.name || t.owned(visit.selfCheckedIn ? "Student" : "Staff") })}{visit.correctedAt ? t(" · Corrected") : ""}{visit.voidedAt ? t(" · Voided (excluded from attendance)") : ""}</p>
         {visit.note && <p className="whitespace-pre-wrap break-words">{visit.note}</p>}
     </div>;
 }
@@ -80,7 +81,7 @@ export function StudentAttendance({ branchId, studentId, access }: { branchId: s
         </>}
         {!loading && !error && data && <AppPanel density="compact" title={t("Change history · all dates")} contentClassName="space-y-3">
             <p className="text-xs leading-5 text-[color:var(--text-muted)]">{t("Original and corrected evidence is retained. Latest 50 changes per page, independent of the attendance date range.")}</p>
-            {data.audits.map(a => <details key={a.id} className="rounded-[var(--ui-radius-control)] border border-[color:var(--ui-form-surface-border)] p-3 text-sm"><summary className="cursor-pointer break-words font-medium text-[color:var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[color:var(--ui-focus-ring)]">{t.owned(a.kind.toLowerCase().replaceAll("_", " "))} · {a.actor || t("Staff")} · {attendanceTime(a.createdAt, data.timezone)}</summary>
+            {data.audits.map(a => <details key={a.id} className="rounded-[var(--ui-radius-control)] border border-[color:var(--ui-form-surface-border)] p-3 text-sm"><summary className="cursor-pointer break-words font-medium text-[color:var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[color:var(--ui-focus-ring)]">{t.owned(a.kind.toLowerCase().replaceAll("_", " "))} · {a.actor || t.owned(a.selfRecorded ? "Student" : "Staff")}{a.selfRecorded ? " · " + t.owned("Reception QR") : ""} · {attendanceTime(a.createdAt, data.timezone)}</summary>
                 {a.reason && <p className="mt-2 whitespace-pre-wrap break-words text-[color:var(--text-secondary)]">{t("Reason:")} {a.reason}</p>}
                 {(["before", "after"] as const).map(side => <div key={side} className="my-2 text-[color:var(--text-secondary)]"><strong className="text-[color:var(--text-primary)]">{side === "before" ? t("Before") : t("After")}</strong>{a[side] ? <ul className="space-y-1 pt-1">{Object.entries(a[side]!).map(([field, value]) => <li key={field} className="whitespace-pre-wrap break-words">{t.owned(({ date: "Attendance date", status: "Mark", checkIn: "Check in", checkOut: "Check out", note: "Note", voidedAt: "Voided at" } as Record<string, string>)[field] ?? field)}: {value == null ? t("Not recorded") : field === "status" ? t.owned(String(value)) : value}</li>)}</ul> : <p>{t("No previous record")}</p>}</div>)}
             </details>)}
@@ -91,6 +92,8 @@ export function StudentAttendance({ branchId, studentId, access }: { branchId: s
             <div className="flex flex-wrap gap-2">{(["PRESENT", "ABSENT", "NOT_MARKED"] as const).map(status => <AppButton key={status} density="compact" variant="secondary" disabled={loading || !data} onClick={() => void mark(status)}>{status === "NOT_MARKED" ? t("Clear mark") : t(status === "PRESENT" ? "Mark Present" : "Mark Absent")}</AppButton>)}</div>
         </AppPanel>}
         {data?.qr ? <AttendanceQr code={data.qr} name={data.student.name} /> : <AppPanel density="compact"><AppButton density="compact" variant="secondary" disabled={!record.allowed || loading} onClick={() => setCommand({ key: crypto.randomUUID(), kind: "ISSUE_QR", studentId })}>{t("Generate attendance QR")}</AppButton></AppPanel>}
+        {correct.allowed && data?.student.id === studentId && <MemberInvite key={branchId + ":" + studentId}
+            branchId={branchId} studentId={studentId} active={data.student.status === "ACTIVE"} />}
         {command && <AttendanceActionDialog branchId={branchId} title={command.kind === "ISSUE_QR" ? t("Generate student QR") : command.kind === "MARK" ? t("Correct mark · {date}", { date: command.date }) : command.kind === "VOID_VISIT" ? t("Void mistaken visit") : t("Correct visit times")}
             command={command} correction={command.kind !== "ISSUE_QR"} onClose={() => setCommand(null)} onSaved={r => { setNotice(r.message); void load(); }} />}
     </section>;

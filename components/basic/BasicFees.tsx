@@ -1,4 +1,5 @@
 "use client";
+import { receiptFeeLabel, studentFeeLabel } from "@/lib/studentFeeLabel";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { useTranslation } from "@/components/settings/LocalizedText";
@@ -36,7 +37,7 @@ export function BasicPaymentForm({ name, fees, pending, locked, error, onRecord,
         <form onSubmit={submit} onChange={onDirty}>
             <fieldset className="bp-form-fields" disabled={pending || locked}>
                 <div className="bp-fee-selection">{dues.map(p => <label key={p.id}><input type="checkbox" checked={ids.includes(p.id)} onChange={e => setIds(current => e.target.checked ? [...current,p.id] : current.filter(id => id !== p.id))} />
-                    <span>{t.owned(p.type === "ADMISSION" ? "Admission fee" : "Monthly fee")} · {date(p.dueDate)} <strong>{money(remainingFee(p))}</strong></span></label>)}</div>
+                    <span>{t.owned(studentFeeLabel(p.type))} · {date(p.dueDate)} <strong>{money(remainingFee(p))}</strong></span></label>)}</div>
                 <label>{t.owned("Amount received")}<div className="bp-money-input"><span>₹</span><input key={balance} name="amount" aria-label={t.owned("Amount received")} type="number" min="1" max={balance} step="1" defaultValue={balance || ""} required data-dialog-initial-focus /></div><small>{t.owned("A part payment is fine. We’ll keep track of the rest.")}</small></label>
                 <label>{t.owned("Received by")}<select name="method"><option value="CASH">{t("Cash")}</option><option value="UPI">UPI</option><option value="BANK_TRANSFER">{t("Bank transfer")}</option></select></label>
                 <p className="bp-subtle">{t.owned("Record money you have already received.")}</p>
@@ -58,7 +59,7 @@ export function BasicReceipt({ branchId, receipt: initial, onClose }: { branchId
             <p className="bp-receipt-label">{t("Amount collected")}</p><p className="bp-receipt-amount">{money(receipt.amount)}</p><strong>{snap.studentName}</strong>
             <p>{snap.organizationName} · {snap.branchName}</p>
             <dl><div><dt>{t("Receipt")}</dt><dd>{receipt.receiptNumber}</dd></div><div><dt>{t("Collection date")}</dt><dd>{receiptCollectedAt(snap.collectedAt, interfaceLanguage)}</dd></div><div><dt>{t.owned("Paid by")}</dt><dd>{t.owned(receipt.method.replaceAll("_"," "))}</dd></div>
-                {snap.allocations.map(row => <div key={row.paymentId}><dt>{t.owned(row.type === "ADMISSION" ? "Admission fee" : "Monthly fee")}<small>{receiptPeriodDate(row.periodStart, interfaceLanguage)} – {receiptPeriodDate(row.periodEnd, interfaceLanguage)}</small></dt><dd>{money(row.amount)}</dd></div>)}</dl>
+                {snap.allocations.map(row => <div key={row.paymentId}><dt>{row.type === "LOCKER_RENT" ? receiptFeeLabel(row.type, row.lockerLabel, t.owned) : t.owned(studentFeeLabel(row.type))}<small>{receiptPeriodDate(row.periodStart, interfaceLanguage)} – {receiptPeriodDate(row.periodEnd, interfaceLanguage)}</small></dt><dd>{money(row.amount)}</dd></div>)}</dl>
             <p className="bp-receipt-balance">{t.owned("Balance when recorded")}: {money(snap.remainingBalance)}</p>
             {receipt.voidedAt && <p className="bp-warning">{t.owned("Voided receipt")} · {receiptCollectedAt(receipt.voidedAt, interfaceLanguage)} · {receipt.voidReason}</p>}
         </div>{error&&<p role="alert" className="bp-error">{t.owned(error)}</p>}<footer className="bp-dialog-footer"><button disabled={busy} className="bp-button bp-button-quiet" onClick={()=>void download()}>{t.owned("Download PDF")}</button><button className="bp-button bp-button-primary" onClick={onClose}>{t("Done")}</button></footer>
