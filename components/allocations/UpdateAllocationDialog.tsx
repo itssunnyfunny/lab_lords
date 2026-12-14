@@ -110,9 +110,9 @@ export function UpdateAllocationDialog({
     }, [isOpen, currentShiftIds, currentMultiShiftId, resetFieldErrors]);
 
     const feeLinkLabel = selectedMultiShiftId
-        ? "selected multi-shift"
+        ? t("selected multi-shift")
         : selectedShiftIds.length === 1
-            ? "selected shift"
+            ? t("selected shift")
             : null;
 
     useEffect(() => {
@@ -139,16 +139,14 @@ export function UpdateAllocationDialog({
         } else {
             setSelectedMultiShiftId(null);
             setSelectedMultiShiftName(null);
-            setSelectedShiftIds(prev => {
-                const exists = prev.includes(shift.shiftId);
-                if (exists) {
-                    setSelectedShiftNames(names => names.filter(n => n !== shift.name));
-                    return prev.filter(id => id !== shift.shiftId);
-                }
-
-                setSelectedShiftNames(names => [...names, shift.name]);
-                return [...prev, shift.shiftId];
-            });
+            const names = selectedMultiShiftId ? [] : selectedShiftNames;
+            if (selectedShiftIds.includes(shift.shiftId)) {
+                setSelectedShiftIds(selectedShiftIds.filter(id => id !== shift.shiftId));
+                setSelectedShiftNames(names.filter(name => name !== shift.name));
+            } else {
+                setSelectedShiftIds([...selectedShiftIds, shift.shiftId]);
+                setSelectedShiftNames([...names, shift.name]);
+            }
         }
     };
 
@@ -270,21 +268,17 @@ export function UpdateAllocationDialog({
 
     if (!isOpen) return null;
 
-    const confirmLabel = selectedMultiShiftName
-        ? `Update (${selectedMultiShiftName})`
-        : selectedShiftIds.length > 1
-            ? `Update (${selectedShiftIds.length} shifts)`
-            : "Update";
+    const shiftSummary = selectedMultiShiftName || (selectedShiftNames.length === selectedShiftIds.length ? selectedShiftNames.join(", ") : "");
 
     return (
         <Dialog
             open={isOpen}
             onClose={onClose}
             title={t("Change seat or shift")}
-            description={`Update the allocation for ${studentName}${selectedShiftNames.length > 0 ? ` / ${selectedShiftNames.join(", ")}` : ""}.`}
+            description={<><strong>{studentName}</strong>{shiftSummary && <> · {shiftSummary}</>}</>}
             closeLabel={t("Close change allocation dialog")}
             closeDisabled={submitting}
-            className="max-w-2xl"
+            className="max-w-2xl ui-mobile-form ui-seat-flow"
             density="compact"
             languagePlacement="header"
             icon={<ArrowRightLeft size={18} className="text-[color:var(--ui-badge-cyan-text)]" aria-hidden="true" />}
@@ -296,7 +290,7 @@ export function UpdateAllocationDialog({
                         {submitting
                             ? <><Loader2 size={12} className="mr-1.5 animate-spin" aria-hidden="true" />  {t("Updating...")}</>
                             : moveUncertain ? t("Check seat change")
-                                : allocationUpdated ? t(pendingFeeBody.current ? "Retry fee update" : "Close") : confirmLabel
+                                : allocationUpdated ? t(pendingFeeBody.current ? "Retry fee update" : "Close") : t("Save changes")
                         }
                     </Button>
                 </>
@@ -330,7 +324,7 @@ export function UpdateAllocationDialog({
                     <FieldError id="update-allocation-selection-error" error={selectionError} />
 
                     {canManageStudentFees && feeLinkLabel && (
-                        <div className={cn("mt-5 space-y-3 p-4", formSurfaceClass)}>
+                        <div className={cn("ui-seat-fee-edit mt-5 space-y-3 p-4", formSurfaceClass)}>
                             <div className="flex items-center gap-3">
                                 <label htmlFor="update-allocation-fee" className={cn("whitespace-nowrap text-xs", formHelpTextClass)}>
                                     {t("Monthly fee:")}{" "}
@@ -359,7 +353,7 @@ export function UpdateAllocationDialog({
                             </div>
                             <FieldError id="update-allocation-fee-error" error={feeError} />
 
-                            <label className="group flex w-max cursor-pointer items-center gap-3">
+                            <label className="ui-seat-fee-link group flex w-max cursor-pointer items-center gap-3">
                                 <input
                                     type="checkbox"
                                     checked={linkFeeToSelection}

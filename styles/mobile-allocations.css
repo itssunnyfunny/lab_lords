@@ -1,0 +1,169 @@
+/* Seat assignment, seat creation and shift management. */
+.ui-seat-find { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ui-seat-find input { flex: 1 1 125px; min-width: 0; width: auto; min-height: 44px; padding: 8px 10px; }
+.ui-seat-find button {
+    flex: 0 1 auto; min-height: 44px; padding: 8px 10px;
+    border: 1px solid var(--ui-form-input-border); border-radius: var(--ui-radius-control);
+    font-size: 14px; font-weight: 500; color: var(--text-secondary);
+}
+.ui-seat-find button[aria-pressed="true"] {
+    color: var(--ui-button-primary-text); background: var(--ui-button-primary-bg);
+}
+.ui-seat-find [role="status"] { flex-basis: 100%; font-size: 14px; overflow-wrap: anywhere; }
+
+.ui-allocation-student {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    overflow-wrap: anywhere;
+}
+
+@media screen and (max-width: 639px) {
+    .ui-seat-flow, .ui-shift-impact { overflow-wrap: anywhere; }
+    .ui-seat-flow fieldset { min-width: 0; }
+    .ui-seat-flow [aria-labelledby="allocate-seat-student-label"] { margin-bottom: 0; }
+    .ui-allocation-students, .ui-shift-components { max-height: none; overflow: visible; padding-right: 0; }
+    .ui-allocation-student button { flex: none; }
+    .ui-seat-flow button, .ui-shift-impact button, .ui-shift-actions-menu [role="menuitem"],
+    .ui-allocation-shift-menu [role="option"] { min-height: 44px; }
+
+    /* Shift type already labels each group. Leave room for times and capacity. */
+    .ui-seat-step { flex-wrap: wrap; gap: 4px; font-size: 13px; }
+    .ui-seat-step > div { font-size: 12px; }
+    .ui-seat-step > p, .ui-shift-kind, .ui-shift-types button p + p, .ui-allocation-summary p:first-child {
+        font-size: 13px;
+        text-transform: none;
+        letter-spacing: normal;
+        line-height: 1.4;
+    }
+    .ui-seat-step > p { font-size: 15px; font-weight: 600; color: var(--text-primary); }
+    .ui-seat-picker .ui-shift-choice { padding: 10px; overflow-wrap: anywhere; }
+    .ui-shift-choice .ui-shift-choice-badge { display: none; }
+    .ui-shift-choice-info { gap: 4px; flex-wrap: wrap; }
+    .ui-shift-choice-info > div:last-child { margin: 0; }
+    .ui-shift-choice-info :is(p + p, span) { font-size: 13px; line-height: 1.4; }
+    .ui-seat-choices { grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; }
+    .ui-seat-choices button { min-height: 46px; height: 100%; aspect-ratio: auto; padding: 4px 0; }
+    .ui-seat-choices button span {
+        white-space: normal;
+        overflow: visible;
+        overflow-wrap: anywhere;
+        max-width: 100%;
+        font-size: 11px;
+        line-height: 1.3;
+        text-transform: none;
+        letter-spacing: normal;
+    }
+    .ui-seat-choices button .ui-seat-choice-label { font-size: 14px; }
+    .ui-seat-fee-edit, .ui-seat-fee-link { padding: 10px; }
+    .ui-seat-fee-edit > div:first-child { display: grid; gap: 6px; }
+    .ui-seat-fee-edit > label, .ui-seat-fee-link { width: 100%; min-height: 44px; }
+    .ui-seat-flow input[type="checkbox"] { flex: none; width: 20px; height: 20px; }
+    .ui-seat-modes button { flex: 1 1 0; padding-inline: 6px; justify-content: center; gap: 4px; }
+    .ui-seat-modes { margin-bottom: 12px; }
+
+    .ui-allocations-page .ui-record-header, .ui-shifts-page .ui-record-header {
+        flex-flow: row wrap;
+        gap: 8px;
+        align-items: center;
+    }
+    :is(.ui-allocations-page, .ui-shifts-page) .ui-record-header h1 {
+        white-space: normal;
+        font-size: clamp(22px, 6.4vw, 26px);
+    }
+    :is(.ui-allocations-page, .ui-shifts-page) .ui-record-header button { min-height: 44px; }
+
+    /* Active and ended totals are already present on the status filters. */
+    .ui-inline-summary.ui-allocation-summary { padding: 4px 0; }
+    .ui-allocation-summary > div:nth-child(-n+2),
+    .ui-allocation-summary > div > div:first-child,
+    .ui-allocation-summary p:last-child { display: none; }
+    .ui-allocation-summary > div > div:last-child { display: flex; align-items: center; gap: 8px; }
+    .ui-allocation-summary p { margin: 0; }
+    .ui-allocation-filters { padding: 8px; gap: 8px; }
+    .ui-allocation-filters > [role="group"] {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        overflow: visible;
+        gap: 4px;
+    }
+    .ui-allocation-filters button { min-height: 44px; white-space: normal; }
+    .ui-allocation-filters [aria-pressed] { padding: 6px 4px; justify-content: center; gap: 4px; }
+    .ui-allocation-shift { min-width: 0; width: 100%; }
+    .ui-allocation-shift .truncate { white-space: normal; overflow-wrap: anywhere; }
+
+    .ui-shifts-page .ui-record-header > div:first-child p { display: none; }
+    .ui-shifts-page .ui-record-header > div:last-child { display: contents; }
+    .ui-shifts-page .ui-record-header > div:last-child > span { order: 1; flex-basis: 100%; }
+    .ui-shift-types .ui-dialog-body button { flex-direction: row; padding: 12px; }
+    .ui-shift-types .ui-dialog-body button > div:first-child { flex: none; }
+    .ui-shift-types .ui-dialog-body button > div + div { text-align: start; }
+    .ui-shift-review fieldset { min-width: 0; }
+    .ui-shift-review [role="combobox"], .ui-shift-target-menu [role="option"] {
+        min-height: 44px;
+        height: auto;
+        font-size: 15px;
+    }
+    .ui-shift-review [role="combobox"] .truncate, .ui-shift-target-menu [role="option"] .truncate {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .ui-shift-review .text-sm { line-height: 1.4; }
+    .ui-shift-review button > span > span + span { font-size: 13px; }
+    .ui-shift-impact .ui-dialog-footer > button:only-child { width: 100%; }
+    .ui-shift-components button > div:first-child span:last-child { font: inherit; font-size: 13px; opacity: 1; }
+    .ui-shift-times input { min-width: 0; padding-inline: 6px; }
+
+    /* Keep the track compact inside a full-height switch target. */
+    .ui-shift-form .ui-shift-reserved { flex: none; width: 44px; height: 44px; background: transparent; }
+    .ui-shift-reserved::before {
+        content: "";
+        position: absolute;
+        inset: 10px 0;
+        border-radius: inherit;
+        background: var(--ui-form-toggle-bg);
+    }
+    .ui-shift-reserved[aria-checked="true"]::before { background: var(--ui-form-toggle-checked-bg); }
+    .ui-shift-reserved > div { top: 14px; left: 3px; }
+}
+
+@media screen and (min-width: 375px) and (max-width: 639px) {
+    .ui-shift-times { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* The seat inspector uses a drawer up to the tablet breakpoint. */
+@media screen and (max-width: 1023px) {
+    .ui-seat-inspector, .ui-seat-release-summary { overflow-wrap: anywhere; }
+    .ui-seat-inspector .ui-seat-inspector-metrics { display: none; }
+    .ui-seat-inspector-status > span {
+        font-size: 13px;
+        line-height: 1.45;
+        letter-spacing: normal;
+        text-transform: none;
+        white-space: normal;
+    }
+    .ui-seat-assignment-list > summary {
+        padding-block: 12px;
+        min-height: 44px;
+        cursor: pointer;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text-primary);
+    }
+    .ui-seat-assignment { padding: 12px; }
+    .ui-seat-assignment > div { flex-wrap: wrap; gap: 8px; }
+    .ui-seat-assignment > div > div:first-child { flex-basis: 100%; }
+    .ui-seat-assignment .truncate { white-space: normal; }
+    .ui-seat-assignment .text-xs { font-size: 14px; line-height: 1.4; }
+    .ui-seat-assignment svg { flex: none; }
+    .ui-seat-assignment button, .ui-seat-inspector .ui-dialog-footer button {
+        min-height: 44px;
+        height: auto;
+        flex: 1 1 auto;
+        font-size: 14px;
+        padding: 8px;
+    }
+    .ui-seat-inspector .ui-dialog-body, .ui-seat-inspector .ui-dialog-footer { margin-top: 14px; }
+    .ui-seat-release-summary strong { color: var(--text-primary); font-size: 16px; }
+}
