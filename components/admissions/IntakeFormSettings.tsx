@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { AppButton } from "@/components/ui/AppButton";
+import { AppSelect } from "@/components/ui/AppSelect";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { intakeFieldKeys, intakeFieldLabels, intakeFields, readApplicantFields, type IntakeFields } from "@/lib/admissionIntake";
-import { IntakeApplicantFields, intakeControl } from "./IntakeApplicantFields";
+import { IntakeApplicantFields } from "./IntakeApplicantFields";
 
 export function IntakeFormSettings({ saved, branchName, locked, onSave }: {
     saved: IntakeFields; branchName: string; locked: boolean; onSave: (fields: IntakeFields) => void;
@@ -15,16 +16,17 @@ export function IntakeFormSettings({ saved, branchName, locked, onSave }: {
     const valid = intakeFields.safeParse(draft).success;
     return <div className="mt-3 space-y-3">
             <p>{t("Choose what students fill in after scanning. Staff confirm the fees and seat at the desk.")}</p>
-            {intakeFieldKeys.map(key => <label key={key} className="block">{t(intakeFieldLabels[key])}
-                <select className={intakeControl} value={draft[key]} disabled={locked} onChange={e => {
-                    setDraft({ ...draft, [key]: e.target.value as IntakeFields[typeof key] }); setPreviewResult("");
-                }}>
-                    <option value="required">{t("Student must fill")}</option>
-                    <option value="optional">{t("Student may skip")}</option>
-                    <option value="desk">{t("Staff fill at the desk")}</option>
-                </select></label>)}
+            {intakeFieldKeys.map(key => <AppSelect key={key} label={t(intakeFieldLabels[key])} value={draft[key]} disabled={locked}
+                onValueChange={value => {
+                    setDraft({ ...draft, [key]: value as IntakeFields[typeof key] }); setPreviewResult("");
+                }}
+                options={[
+                    { value: "required", label: t("Student must fill") },
+                    { value: "optional", label: t("Student may skip") },
+                    { value: "desk", label: t("Staff fill at the desk") },
+                ]} />)}
             {!valid && <p role="alert">{t("Require a name or mobile number so the desk can identify the applicant.")}</p>}
-            <div className="flex flex-wrap gap-2">
+            <div className="ui-admission-actions">
                 <AppButton disabled={locked || !valid || intakeFieldKeys.every(key => draft[key] === saved[key])}
                     onClick={() => onSave(draft)}>{t("Save form settings")}</AppButton>
                 <AppButton variant="secondary" aria-expanded={preview} onClick={() => { setPreview(!preview); setPreviewResult(""); }}>
