@@ -35,11 +35,11 @@ export function StudentEnrollmentHistory({ branchId, studentId }: { branchId: st
     const loadPage = (cursor?: string) => setRequest(previous => ({ cursor, sequence: previous.sequence + 1 }));
 
     return (
-        <div className="space-y-3 text-sm">
+        <div className="ui-student-enrollments space-y-3 text-sm">
             {history && <>
                 <p>{t("Original joining date is {date}.", { date: date(history.originalJoinedAt) })}</p>
                 <ul className="space-y-2">
-                    {history.current && <li className={cn(formSurfaceClass, "p-3")}>
+                    {history.current && <li className={cn(formSurfaceClass, "ui-current-enrollment p-3")}>
                         <p>{t("Current enrollment started {date}.", { date: date(history.current.startedAt) })}</p>
                         {history.current.billingStartAt && <p className={formHelpTextClass}>{t("Billing cycles count from {date}.", { date: date(history.current.billingStartAt) })}</p>}
                     </li>}

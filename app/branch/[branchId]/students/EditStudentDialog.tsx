@@ -100,6 +100,8 @@ export function EditStudentDialog({
         setError(null);
         const result = validateForm();
         if (Object.values(result.errors).some(Boolean) || !result.values) {
+            const field = result.errors.name ? "name" : result.errors.phone ? "phone" : "monthly-fee";
+            globalThis.document?.getElementById(`edit-student-${field}`)?.focus();
             return;
         }
         const { nameResult, phoneResult, monthlyFeeResult } = result.values;
@@ -147,7 +149,7 @@ export function EditStudentDialog({
             description={t("Update profile details.")}
             closeLabel={t("Close edit student dialog")}
             closeDisabled={loading}
-            className="max-w-sm"
+            className="ui-mobile-form ui-student-editor max-w-sm"
             footer={(
                 <>
                     <Button variant="secondary" onClick={handleClose} disabled={loading} className="h-11 px-3 text-sm lg:h-8">

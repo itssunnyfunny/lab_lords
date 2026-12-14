@@ -178,6 +178,9 @@ export function AddStudentDialog({
 
         const result = validateForm();
         if (Object.values(result.errors).some(Boolean)) {
+            const { name, phone, monthlyFee, admissionFee } = result.errors;
+            const field = name ? "name" : phone ? "phone" : monthlyFee ? "monthly-fee" : admissionFee ? "admission-fee" : "allocation";
+            globalThis.document?.getElementById(`add-student-${field}`)?.focus();
             return;
         }
         const payload = result.payload;
@@ -260,7 +263,7 @@ export function AddStudentDialog({
                 : t("Create the student profile and optionally allocate a seat.")}
             closeLabel={t("Close add student dialog")}
             closeDisabled={isLoading}
-            className="max-w-2xl"
+            className="ui-mobile-form ui-student-editor max-w-2xl"
             footer={(
                 <>
                     <Button type="button" variant="ghost" onClick={onClose} disabled={isLoading}>
@@ -279,6 +282,7 @@ export function AddStudentDialog({
         >
                     <form
                         id="add-student-form"
+                        autoComplete="off"
                         onSubmit={handleSubmit}
                         noValidate
                         aria-describedby={error ? "add-student-submit-error" : undefined}
@@ -290,7 +294,7 @@ export function AddStudentDialog({
                             </div>
                         )}
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="ui-admission-fields grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <label htmlFor="add-student-name" className={formLabelClass}>
                                     {t("Full Name")} <span className={formRequiredClass}>*</span>
@@ -337,7 +341,7 @@ export function AddStudentDialog({
 
                             <div className="space-y-2">
                                 <label htmlFor="add-student-monthly-fee" className={formLabelClass}>
-                                    {t("Monthly Fee")}</label>
+                                    {t("Monthly Fee")} <span aria-hidden="true" className="sm:hidden">₹</span></label>
                                 <input
                                     id="add-student-monthly-fee"
                                     type="number"
@@ -364,7 +368,7 @@ export function AddStudentDialog({
 
                             <div className="space-y-2">
                                 <label htmlFor="add-student-admission-fee" className={formLabelClass}>
-                                    {t("Admission Fee")}</label>
+                                    {t("Admission Fee")} <span aria-hidden="true" className="sm:hidden">₹</span></label>
                                 <input
                                     id="add-student-admission-fee"
                                     type="number"
@@ -403,6 +407,8 @@ export function AddStudentDialog({
                                     {allocationDecision.allowed ? (
                                         <label className="group flex w-max cursor-pointer items-center gap-3">
                                             <input
+                                                id="add-student-allocation"
+                                                {...fieldErrorProps("add-student-allocation-error", allocationError)}
                                                 type="checkbox"
                                                 checked={wantsAllocation}
                                                 onChange={(e) => { setWantsAllocation(e.target.checked); markTouched("allocation"); }}
