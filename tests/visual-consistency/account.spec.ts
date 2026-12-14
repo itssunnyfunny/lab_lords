@@ -65,7 +65,10 @@ test("Basic Standard and Pro share the Account footer and retain their workspace
         await page.goto(`/branch/pilot/students?mode=after&lang=en&plan=${plan}&legacy=1`);
         await expect(page.getByRole("button", { name: "Add student", exact: true })).toBeVisible();
         await expect(page.locator("header select[id$=interfaceLanguage]")).toHaveCount(0);
-        if (!await page.getByRole("link", { name: "Account", exact: true }).isVisible()) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+        if (!await page.getByRole("link", { name: "Account", exact: true }).isVisible()) {
+            const dailyMenu = info.project.name.startsWith("mobile") && plan !== "BASIC";
+            await page.getByRole("button", { name: dailyMenu ? "More navigation" : "Open navigation", exact: true }).click();
+        }
         const account = page.getByRole("link", { name: "Account", exact: true });
         await expect(account).toHaveAttribute("href", /account(?:\/profile)?\?.*returnTo=/);
         if (plan === "BASIC") {

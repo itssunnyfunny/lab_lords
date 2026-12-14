@@ -158,7 +158,7 @@ export default function OrgAnalyticsPage({ params }: { params: Promise<{ orgId: 
     const branchCount = snapshot.organization.totalBranches;
 
     return (
-        <PageShell className="ui-record-page">
+        <PageShell className="ui-record-page ui-org-analytics">
             <header className="ui-record-header">
                 <div className="min-w-0">
                     <p className="ui-record-eyebrow">{t("Organization analytics")}</p>
@@ -194,7 +194,7 @@ export default function OrgAnalyticsPage({ params }: { params: Promise<{ orgId: 
                 </div>
             )}
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <div className="ui-org-totals grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <StatCard
                     icon={Building2}
                     title={t("Branches")}

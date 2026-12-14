@@ -1,4 +1,5 @@
 "use client";
+import { DateField, type DateFieldProps } from "@/components/ui/DateField";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
 import { ReactNode, createContext, useContext, useEffect, useId, useRef } from "react";
@@ -34,6 +35,7 @@ export function SettingsWorkspace({
     activeSection,
     onSectionChange,
     actions,
+    beforeNavigation,
     children,
     navigation = "sidebar",
     headingLevel = 1,
@@ -46,6 +48,7 @@ export function SettingsWorkspace({
     activeSection: string;
     onSectionChange: (section: string) => void;
     actions?: ReactNode;
+    beforeNavigation?: ReactNode;
     children: ReactNode;
 }) {
     const t = useTranslation();
@@ -94,7 +97,7 @@ export function SettingsWorkspace({
 
     return (
         <div>
-            <PageShell className="ui-record-page">
+            <PageShell className="ui-record-page ui-settings-workspace">
             <header className="ui-record-header">
                 <div className="min-w-0">
                     <Heading className={headingLevel === 2 ? "text-xl font-semibold" : undefined}>{t.owned(title)}</Heading>
@@ -102,6 +105,7 @@ export function SettingsWorkspace({
                 </div>
                 {actions ? <div className="ui-record-actions">{actions}</div> : null}
             </header>
+            {beforeNavigation}
 
             <div className={cn("grid gap-4", navigation === "sidebar" && "lg:grid-cols-[210px_minmax(0,1fr)]")}>
                 {navigation !== "none" && <><div className="ui-settings-mobile-navigation"><AppSelect label={t("Go to section")} value={activeSection} onValueChange={handleSectionClick} options={sections.map(section=>({value:section.id,label:t.owned(section.label)}))} /></div><nav className={cn("ui-settings-navigation ui-panel--compact h-max p-1.5", navigation === "sidebar" ? "lg:sticky lg:top-6" : "flex flex-wrap gap-1", pageFilterShellClass)} aria-label={t("Settings")}>
@@ -164,7 +168,7 @@ export function SettingsPanel({
 }) {
     const t = useTranslation();
     return (
-        <section id={id} aria-labelledby={`${id}-heading`} className="ui-panel--compact scroll-mt-28 overflow-hidden">
+        <section id={id} aria-labelledby={`${id}-heading`} className="ui-settings-panel ui-panel--compact scroll-mt-28 overflow-hidden">
             <div className="flex items-start gap-3 border-b border-[color:var(--ui-panel-header-border)] bg-[color:var(--ui-form-muted-surface-bg)] px-4 py-3">
                 <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--ui-radius-control)] border border-[color:var(--ui-form-surface-border)] bg-[color:var(--ui-form-surface-bg)] text-[color:var(--ui-form-accent)]">
                     <Icon size={16} />
@@ -201,7 +205,7 @@ export function SettingsField({
     const describedBy = mergeDescribedBy(descriptionId, error ? resolvedErrorId : undefined);
 
     return (
-        <div className="grid gap-3 px-4 py-3 md:grid-cols-[minmax(160px,210px)_minmax(0,1fr)] md:items-center">
+        <div className="ui-settings-field grid gap-3 px-4 py-3 md:grid-cols-[minmax(160px,210px)_minmax(0,1fr)] md:items-center">
             <div>
                 <label id={labelId} htmlFor={controlId} className={formLabelClass}>{t.owned(label)}</label>
                 {description && <p id={descriptionId} className={cn("mt-1 text-xs leading-relaxed", formHelpTextClass)}>{t.owned(description)}</p>}
@@ -214,6 +218,12 @@ export function SettingsField({
             </div>
         </div>
     );
+}
+
+export function SettingsDateField(props: DateFieldProps) {
+    const field = useContext(SettingsFieldContext);
+    return <DateField {...props} id={props.id ?? field?.controlId}
+        aria-describedby={mergeDescribedBy(props["aria-describedby"], field?.describedBy)} />;
 }
 
 export function SettingsInput({
@@ -342,7 +352,7 @@ export function SegmentedControl<T extends string>({
 export function ReadOnlyRow({ label, value }: { label: string; value: ReactNode }) {
     const t = useTranslation();
     return (
-        <div className="flex flex-col items-start justify-between gap-2 px-5 py-3 text-sm sm:flex-row sm:gap-4">
+        <div className="ui-settings-value flex flex-col items-start justify-between gap-2 px-5 py-3 text-sm sm:flex-row sm:gap-4">
             <span className={formHelpTextClass}>{t.owned(label)}</span>
             <span className="min-w-0 max-w-full break-words text-left font-medium text-[color:var(--ui-form-label)] sm:text-right">{value}</span>
         </div>
@@ -416,7 +426,7 @@ export function SettingsSaveBar({
 
     return (
         <div
-            className="fixed left-1/2 z-50 w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 rounded-[var(--ui-radius-panel)] border border-[color:var(--ui-form-surface-border)] bg-[color:var(--ui-form-savebar-bg)] p-3 [bottom:max(1.25rem,env(safe-area-inset-bottom))] shadow-[var(--ui-form-dialog-shadow)] backdrop-blur"
+            className="ui-settings-save fixed left-1/2 z-50 w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 rounded-[var(--ui-radius-panel)] border border-[color:var(--ui-form-surface-border)] bg-[color:var(--ui-form-savebar-bg)] p-3 [bottom:max(1.25rem,env(safe-area-inset-bottom))] shadow-[var(--ui-form-dialog-shadow)] backdrop-blur"
             role={status === "error" ? "alert" : "status"}
             aria-live={status === "error" ? "assertive" : "polite"}
         >

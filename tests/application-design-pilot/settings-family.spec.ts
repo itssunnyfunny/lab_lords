@@ -45,7 +45,7 @@ test("expectations and terms retain their original commands and mobile cards", a
     await page.getByRole("button", { name: "Membership terms" }).click();
     await expect(page.locator("[data-membership-student]:visible")).toHaveCount(1);
     await page.locator("button:visible").filter({ hasText: "Renew term" }).first().click();
-    await page.getByLabel("End date").fill("2026-12-31");
+    await page.getByLabel("End date", { exact: true }).fill("2026-12-31");
     await page.getByRole("button", { name: "Save membership term" }).click();
     expect(commands.at(-1)).toEqual({ path: "/api/branches/pilot/dashboard/terms", body: { studentId: "student-aarav", label: "Quarterly", startDate: "2026-10-01", endDate: "2026-12-31" } });
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);

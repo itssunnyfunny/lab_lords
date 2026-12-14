@@ -298,7 +298,7 @@ function AccountSettingsForm({ section, ownerKey }: { section: "profile" | "pref
     }
 
     return (
-        <div className={isEditing || saveStatus !== "idle" ? "pb-36 sm:pb-28" : undefined}>
+        <div className={isEditing || saveStatus !== "idle" ? "sm:pb-28" : undefined}>
             <SettingsWorkspace
                 title={t.owned(section === "profile" ? "Workspace details" : "Preferences")}
                 subtitle={t.owned(section === "profile" ? "Your name and contact details used in Lab Lords." : "Your personal language, display and workspace defaults.")}

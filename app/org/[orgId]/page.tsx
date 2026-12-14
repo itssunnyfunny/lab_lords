@@ -203,7 +203,7 @@ export default function OrgDashboardPage({ params }: { params: Promise<{ orgId: 
     }
 
     return (
-        <PageShell className="ui-record-page">
+        <PageShell className="ui-record-page ui-org-home">
             {error && (
                 <div className={cn(formErrorBannerClass, "flex items-center gap-3 px-4 py-3 text-sm")}>
                     <AlertCircle size={16} className="shrink-0" />
@@ -335,7 +335,7 @@ export default function OrgDashboardPage({ params }: { params: Promise<{ orgId: 
                                             </Badge>
                                         </div>
 
-                                        <div className="grid grid-cols-3 gap-3">
+                                        <div className="ui-branch-facts grid grid-cols-3 gap-3">
                                             <div className="py-1">
                                                 <p className={cn(pageSubtleTextClass, "text-xs")}>{t("Students")}</p>
                                                 <p className="mt-1 text-lg font-semibold text-[color:var(--text-primary)]">{formatNumber(activeStudents)}</p>
@@ -375,7 +375,7 @@ export default function OrgDashboardPage({ params }: { params: Promise<{ orgId: 
                     <h2 className={pageSectionTitleClass}>{t("Organization snapshot")}</h2>
                     <p className={pageSectionDescriptionClass}>{t("Current totals across your branches.")}</p>
                 </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="ui-org-totals grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     <StatCard
                         title={t("Branches")}
                         value={formatNumber(totals.branches)}
