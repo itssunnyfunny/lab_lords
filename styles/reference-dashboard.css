@@ -224,3 +224,103 @@ html[lang="hi-IN"] .rd-heading h1 { font-size: 29px; }
  .reference-dashboard .rd-meta button { font-size:11px; }
  .ui-context-help > summary { min-height:44px; display:list-item; padding-block:12px; }
 }
+
+.rd-phone-title { display:none; }
+@media (max-width: 639px) {
+    /* Put the next action before the read-only totals. Tab order stays the same. */
+    .reference-dashboard { display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; }
+    .reference-dashboard > * { min-width: 0; margin-block: 0; }
+    .reference-dashboard > :is(.rd-heading, .rd-error, .rd-action-center) { order: -1; }
+    /* The switcher already shows the branch. Keep the page, link and table names accessible. */
+    .rd-branch-name, .rd-attention-list article > a span, .rd-worklists thead {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap; clip-path: inset(50%);
+    }
+    .reference-dashboard .rd-heading { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0; }
+    .reference-dashboard .rd-heading-main { display:flex; gap:8px; justify-content:space-between; align-items:center; }
+    .rd-phone-title { display:block; font-size:clamp(22px, 6.4vw, 26px); color:var(--text-primary); }
+    .reference-dashboard .rd-meta { margin: 0; max-width:56%; }
+    .reference-dashboard .rd-meta > span { display:none; }
+    .reference-dashboard .rd-meta button { min-height:44px; text-align:end; font-size:12px; }
+    .reference-dashboard .rd-meta button span { text-wrap:balance; }
+    .reference-dashboard .rd-meta button svg { flex: none; width: 16px; height: 16px; }
+    .reference-dashboard .rd-heading-aside:not(:has(a)) { display: none; }
+    .reference-dashboard .rd-primary-actions { flex-wrap: nowrap; gap: 8px; }
+    .reference-dashboard .rd-button { flex: 1; gap: 6px; white-space: normal; padding: 8px 6px; font-size: 14px; text-align: center; }
+    .reference-dashboard .rd-button svg { width: 17px; }
+
+    /* Successful rows have a single link. Source warnings and Retry remain independent. */
+    .reference-dashboard .rd-action-center { padding: 4px 12px; }
+    .reference-dashboard .rd-panel-heading { gap: 8px; }
+    .reference-dashboard .rd-panel-heading > a { min-height: 44px; max-width: 42%; justify-content: end; font-size: 13px; }
+    .reference-dashboard .rd-action-center > .rd-panel-heading { margin: 0; }
+    .rd-action-center .rd-panel-heading > div > svg { display: none; }
+    .rd-action-center .rd-count {
+        display: grid; place-items: center; flex: none; height: 22px; min-width: 22px; font-size: 12px;
+        background: var(--ui-tone-warning-subtle); color: var(--ui-tone-warning-emphasis);
+    }
+    .rd-attention-list article {
+        position: relative; grid-template-columns: 18px minmax(0, 1fr) fit-content(42%);
+        min-height: 60px; padding-block: 10px; gap: 2px 8px;
+    }
+    .rd-attention-list article:has(> a) { padding-right: 24px; }
+    .rd-attention-list h3 { font-size: 14px; }
+    .rd-attention-list p { font-size: 12px; margin: 2px 0 0; }
+    .rd-attention-list strong { white-space: normal; text-align: end; }
+    .reference-dashboard .rd-attention-list article > a {
+        position: absolute; inset: 0; grid-column: auto; justify-self: stretch; border-radius: var(--ui-radius-control);
+    }
+    .rd-attention-list article > a svg { width: 18px; height: 18px; }
+    .rd-attention-list article > .rd-source { min-height: 0; padding: 0; }
+    [data-reference-dashboard] .rd-source { font-size: 13px; }
+    [data-reference-dashboard] .rd-source button { display: flex; min-height: 44px; min-width: 44px; }
+    .reference-dashboard .rd-capacity-advisory { padding-block: 6px; }
+    .reference-dashboard .rd-capacity-advisory a { min-height: 44px; }
+    .reference-dashboard .rd-metrics article { padding: 10px; }
+    .reference-dashboard .rd-metrics strong { font-size: clamp(19px, 5.6vw, 23px); }
+    .reference-dashboard .rd-metrics h2 { font-size: 13px; font-weight: 600; margin: 4px 0 2px; }
+    .reference-dashboard .rd-metrics p { font-size: 12px; }
+
+    /* Keep the chart controls, totals and secondary views readable on a narrow phone. */
+    .reference-dashboard .rd-grid, .reference-dashboard .rd-worklists { gap: 12px; }
+    .reference-dashboard .rd-grid .rd-panel { padding: 12px; min-height: 0; }
+    .reference-dashboard .rd-collections .rd-panel-heading { flex-wrap: wrap; margin-bottom: 10px; }
+    .reference-dashboard .rd-collections .rd-panel-heading > div { flex: 1 1 190px; }
+    .reference-dashboard .rd-period select { height: 44px; font-size: 16px; }
+    .reference-dashboard .rd-legend, .rd-rate, .rd-chart-details, .rd-chart-details summary,
+    .reference-dashboard .rd-panel-heading p, .rd-matrix-legend, .rd-cell-detail,
+    .rd-today-matrix span, .rd-seat-map button, .rd-activity-row time, .rd-empty small { font-size: 12px; }
+    .rd-chart-details { overflow-x: auto; }
+    .rd-chart-details table { white-space: nowrap; }
+    .rd-chart-details :is(th, td) { padding: 4px; text-align: end; }
+    .rd-chart-summary, .rd-seating-summary { grid-template-columns: minmax(0, 1fr); padding: 4px 10px; }
+    .rd-chart-summary > div, .rd-seating-summary > div {
+        display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between;
+        gap: 8px; padding-block: 5px; text-align: start;
+    }
+    .rd-chart-summary > div + div, .rd-seating-summary > div + div { border-left: 0; padding-left: 0; }
+    .rd-chart-summary dt, .rd-seating-summary dt { font-size: 13px; }
+    .rd-chart-summary dd, .rd-seating-summary dd { font-size: 16px; margin: 0; text-align: end; }
+    .rd-tabs { width: 100%; }
+    .rd-tabs button, .rd-seat-map > a { font-size: 13px; }
+    .rd-seating-visual { scroll-padding-inline-start: 92px; }
+    .rd-heatmap { min-width: 450px; }
+    .rd-heatmap th { font-size: 12px; }
+    .rd-heatmap th:first-child { position: sticky; left: 0; width: 88px; background: var(--ui-panel-bg); }
+    .rd-heatmap small, .rd-today-matrix small { font-size: 11px; }
+    .reference-dashboard .rd-activity-row { display: grid; padding-block: 6px; }
+    .rd-activity-row strong { font-size: 14px; }
+    .rd-activity-row > span > span { font-size: 13px; }
+
+    /* Keep each student, schedule, status and Review link together without a sideways swipe. */
+    .rd-worklists table { table-layout: fixed; white-space: normal; }
+    .rd-worklists tbody tr {
+        display: grid; grid-template-columns: minmax(0, 1fr) fit-content(40%); gap: 2px 10px;
+        padding: 10px 4px; border-top: 1px solid var(--rd-line);
+    }
+    .rd-worklists td { grid-column: 1; border: 0; padding: 0; }
+    .rd-worklists td:first-child { font-size: 14px; }
+    .rd-worklists td:nth-last-child(2) { grid-column: 2; grid-row: 1; justify-self: end; }
+    .rd-worklists td:last-child { grid-column: 2; grid-row: 2 / span 2; align-self: center; justify-self: end; }
+    .rd-worklists .rd-badge { display: block; padding: 2px 6px; }
+    .reference-dashboard .rd-table-action { padding-inline: 12px; font-size: 13px; font-weight: 600; text-align: center; }
+}

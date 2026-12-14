@@ -11,7 +11,8 @@ mkdirSync(output, { recursive: true });
 const original = execFileSync("git", ["show", "HEAD:styles/reference-dashboard.css"], { encoding: "utf8", windowsHide: true });
 const baseline = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", windowsHide: true }).trim();
 const current = readFileSync("styles/reference-dashboard.css", "utf8").replaceAll("\r\n", "\n");
-if (!current.startsWith(original.replaceAll("\r\n", "\n").trimEnd())) throw new Error("Desktop CSS changed outside the appended responsive rules");
+const previous = original.replaceAll("\r\n", "\n").trimEnd();
+if (!current.startsWith(previous)) throw new Error("Desktop CSS changed outside the appended responsive rules");
 const browser = await chromium.launch({ channel: "chrome", args: ["--disable-gpu"] });
 try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1024 }, locale: "en-IN", timezoneId: "Asia/Kolkata", reducedMotion: "reduce" });
@@ -19,6 +20,20 @@ try {
     await page.clock.setFixedTime(new Date("2026-09-22T10:11:00+05:30"));
     await page.goto(`${origin}/branch/pilot?mode=after&lang=en`);
     await page.locator(".rd-heatmap button").first().waitFor();
+    await page.locator(".rd-phone-title").evaluate(title => {
+        if (getComputedStyle(title).display !== "none") throw new Error("Phone title visible on desktop");
+    });
+    // Both captures keep the desktop fallback for the new title. Check any
+    // appended CSS separately so a global change cannot pass in both images.
+    await page.evaluate(css => {
+        const appended = new CSSStyleSheet();
+        appended.replaceSync(css);
+        for (const rule of appended.cssRules) {
+            if (rule instanceof CSSMediaRule && !matchMedia(rule.conditionText).matches) continue;
+            if (rule instanceof CSSStyleRule && rule.selectorText === ".rd-phone-title" && rule.style.cssText === "display: none;") continue;
+            throw new Error("Unexpected desktop rule in responsive changes: " + rule.cssText.slice(0, 120));
+        }
+    }, current.slice(previous.length));
     await page.evaluate(() => document.fonts.ready);
     // Fonts alone do not prove that decorative images have decoded and painted.
     // Require two identical captures, as screenshot assertions do, before comparing.
@@ -34,23 +49,34 @@ try {
         throw new Error("Dashboard pixels did not settle before comparison");
     }
     const after = await settledCapture("after.png");
+    // Identify each dashboard rule by its own selector. Other mobile surfaces
+    // also wrap text at 639px and must stay in the comparison.
     const removed = await page.evaluate(() => {
-        let count = 0;
+        const matched = [];
         const visit = owner => {
             for (let i = owner.cssRules.length - 1; i >= 0; i--) {
                 const rule = owner.cssRules[i];
-                if (rule instanceof CSSMediaRule && ((rule.cssText.includes("summary, select") && rule.cssText.includes("min-width: 400px"))
-                    || (rule.conditionText.includes("641px") && rule.conditionText.includes("1350px") && rule.cssText.includes(".rd-heading-main"))
-                    || (rule.conditionText.includes("639px") && rule.cssText.includes("overflow-wrap: anywhere")))) {
+                if (rule instanceof CSSMediaRule) {
+                    const css = rule.cssText;
+                    const condition = rule.conditionText;
+                    const name = condition.includes("640px") && css.includes(".rd-heatmap") && css.includes("min-width: 400px") ? "touch"
+                        : condition.includes("641px") && condition.includes("1350px") && css.includes(".rd-heading-main") ? "heading"
+                        : condition.includes("639px") && css.includes(".reference-topbar .reference-workspace-switcher > div > span") ? "switcher"
+                        : condition.includes("639px") && css.includes(".rd-phone-title") ? "phone"
+                        : null;
+                    if (!name) continue;
                     if (matchMedia(rule.conditionText).matches) throw new Error("Responsive audit rule unexpectedly applies at desktop width");
-                    owner.deleteRule(i); count++;
+                    owner.deleteRule(i);
+                    matched.push(name);
                 } else if (rule.cssRules) visit(rule);
             }
         };
         for (const sheet of document.styleSheets) visit(sheet);
-        return count;
+        return matched.sort();
     });
-    if (removed !== 3) throw new Error("Could not isolate all three appended responsive rules in the bundled stylesheet");
+    if (removed.join(",") !== "heading,phone,switcher,touch") {
+        throw new Error("Unexpected responsive dashboard rules found: " + removed.join(", "));
+    }
     const before = await settledCapture("before.png");
     const a = PNG.sync.read(after), b = PNG.sync.read(before);
     let differentPixels = 0, maxChannelDifference = 0, pixelsBeyondTolerance = 0;

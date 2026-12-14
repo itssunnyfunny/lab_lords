@@ -81,7 +81,16 @@ export function ReferenceDashboard({ branchId }: { branchId: string }) {
     ];
     return <PageShell data-reference-dashboard="true" className="reference-dashboard" aria-busy={refreshing}>
         <header className="rd-heading">
-            <div className="rd-heading-main"><h1>{access.branchName}</h1><div className="rd-meta"><span><MapPin size={12} />{t("Branch overview")}</span><i /><button type="button" onClick={refresh} title={t("Refresh")}><RefreshCw size={11} className={refreshing ? "rd-spinning" : ""} />{t("Updated {time}", { time: formatDateTime(data.updatedAt) })}</button></div></div>
+            <div className="rd-heading-main">
+                <h1><span className="rd-branch-name">{access.branchName}</span><span className="rd-phone-title" aria-hidden="true">{t("Overview")}</span></h1>
+                <div className="rd-meta">
+                    <span><MapPin size={12} />{t("Branch overview")}</span><i />
+                    <button type="button" onClick={refresh} title={t("Refresh")}>
+                        <RefreshCw size={11} className={refreshing ? "rd-spinning" : ""} />
+                        <span>{t("Updated {time}", { time: formatDateTime(data.updatedAt) })}</span>
+                    </button>
+                </div>
+            </div>
             <div className="rd-heading-aside"><div className="rd-primary-actions">
                 {getBranchCapabilityDecision(access, "studentsManage").allowed && <Link className={`rd-button rd-primary ${appActionClassName("primary")}`} href={`${base}/students?action=add`}><Plus size={17} />{t("Add student")}</Link>}
                 {getBranchCapabilityDecision(access, "paymentsRecord").allowed && <Link className={`rd-button ${appActionClassName()}`} href={`${base}/payments?action=collect`}><CreditCard size={16} />{t.owned("Record payment")}</Link>}
