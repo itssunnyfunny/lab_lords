@@ -7,6 +7,32 @@ import { admissionDesk, reviewApplication, submitApplication } from "@/services/
 describe("QR admission and seat receipts in disposable PostgreSQL", () => {
     beforeEach(resetDatabase);
     afterAll(disconnectDatabase);
+    it("keeps one application when a lost response is retried with a corrected mobile number", async () => {
+        const { branch, user } = await createTestWorld();
+        await reviewApplication(user.id, branch.id, { action: "publish", revision: 0 });
+        const link = (await admissionDesk(user.id, branch.id)).link!;
+        const original = { code: link.code!, revision: link.revision, requestKey: randomUUID(),
+            name: "Synthetic Applicant", phone: "+91 98765 43210" };
+        // The first write commits, but the applicant never sees its response.
+        await submitApplication(original);
+        await expect(submitApplication({ ...original, phone: "+91 98765 43211" })).rejects.toMatchObject({ status: 409 });
+        await submitApplication(original);
+        expect(await db.admissionApplication.findMany({ where: { branchId: branch.id }, select: { phone: true } }))
+            .toEqual([{ phone: original.phone }]);
+    });
+    it("accepts exactly one of two simultaneous submissions with different details under the same key", async () => {
+        const { branch, user } = await createTestWorld();
+        await reviewApplication(user.id, branch.id, { action: "publish", revision: 0 });
+        const link = (await admissionDesk(user.id, branch.id)).link!;
+        const input = { code: link.code!, revision: link.revision, requestKey: randomUUID(), name: "Synthetic Applicant" };
+        const attempts = ["+91 98765 43210", "+91 98765 43211"].map(phone => ({ ...input, phone }));
+        const results = await Promise.allSettled(attempts.map(submitApplication));
+        expect(results.filter(r => r.status === "rejected")).toMatchObject([{ reason: { status: 409 } }]);
+        const winner = attempts[results.findIndex(r => r.status === "fulfilled")];
+        await submitApplication(winner);
+        expect(await db.admissionApplication.findMany({ where: { branchId: branch.id }, select: { phone: true } }))
+            .toEqual([{ phone: winner.phone }]);
+    });
     it("publishes an owner-designed form and admits one partially completed application exactly once", async () => {
         const { branch, user } = await createTestWorld();
         const fields = { name: "required", phone: "desk", preference: "required" } as const;

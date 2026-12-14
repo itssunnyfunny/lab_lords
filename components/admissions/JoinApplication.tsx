@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { translateOwnedText } from "@/lib/i18n";
 import { LANGUAGE_OPTIONS, normalizeLanguage, type InterfaceLanguage } from "@/lib/i18n/language";
-import { intakeFields, readApplicantFields, type IntakeFields } from "@/lib/admissionIntake";
+import { changedApplication, changedIntakeForm, intakeFields, readApplicantFields, type IntakeFields } from "@/lib/admissionIntake";
 import { IntakeApplicantFields } from "./IntakeApplicantFields";
 import { AppPanel } from "@/components/ui/AppPanel";
 import { AppButton } from "@/components/ui/AppButton";
@@ -11,7 +11,8 @@ import { AppButton } from "@/components/ui/AppButton";
 export function JoinApplication() {
     const [language, setLanguage] = useState<InterfaceLanguage>("en");
     const [busy, setBusy] = useState(false), [sent, setSent] = useState(false), [error, setError] = useState("");
-    const [key, setKey] = useState("");
+    const [retryBody, setRetryBody] = useState<string | null>(null);
+    const submitting = useRef(false);
     const [branch, setBranch] = useState<{ name: string; code: string; fields: IntakeFields; revision: number } | null | undefined>(undefined);
     useEffect(() => {
         const controller = new AbortController();
@@ -35,25 +36,42 @@ export function JoinApplication() {
     const t = (s: string) => translateOwnedText(language, s);
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (busy) return;
-        const form = new FormData(event.currentTarget);
+        if (submitting.current || sent || error === changedApplication || error === changedIntakeForm) return;
         if (!branch) { setError("Scan the branch QR or ask the desk for its current link."); return; }
-        const checked = readApplicantFields(form, branch.fields);
-        if (!checked.ok) { setError(checked.error); return; }
-        const requestKey = key || crypto.randomUUID();
-        setKey(requestKey); setError(""); setBusy(true);
+        // Keep the key and answers together in memory. A lost response may follow a successful write.
+        let body = retryBody;
+        if (!body) {
+            const checked = readApplicantFields(new FormData(event.currentTarget), branch.fields);
+            if (!checked.ok) { setError(checked.error); return; }
+            body = JSON.stringify({ code: branch.code, requestKey: crypto.randomUUID(), revision: branch.revision, ...checked.values });
+        }
+        submitting.current = true;
+        setError(""); setBusy(true);
         try {
-            const response = await fetch("/api/join", { method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ code: branch.code, requestKey, revision: branch.revision, ...checked.values }) });
-            if (!response.ok) {
-                setError(response.status === 409 ? "The branch updated its form. Reload it before submitting."
-                    : response.status === 429 ? "The desk is busy. Please try again later." : "Could not submit. Please try again.");
+            const response = await fetch("/api/join", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+            if (response.status === 409) {
+                const result = await response.json();
+                setError(result?.error === changedIntakeForm ? changedIntakeForm : changedApplication);
                 return;
             }
+            if (response.status === 400 || response.status === 429) {
+                setError(response.status === 429 ? "The desk is busy. Please try again later." : "Check the form values and try again.");
+                return;
+            }
+            if (response.status !== 202 || (await response.json())?.received !== true) {
+                setRetryBody(body);
+                return;
+            }
+            setRetryBody(null);
             setSent(true);
-        } catch { setError("Could not submit. Please try again."); }
-        finally { setBusy(false); }
+        } catch {
+            setRetryBody(body);
+        } finally {
+            submitting.current = false;
+            setBusy(false);
+        }
     }
+    const blocked = error === changedApplication || error === changedIntakeForm;
     return <main data-app-design-pilot="workspace" className="min-h-dvh bg-app px-4 py-6 text-textPrimary sm:py-12">
       <div className="mx-auto max-w-lg">
         <AppPanel density="compact" contentClassName="grid gap-5 p-2">
@@ -68,11 +86,14 @@ export function JoinApplication() {
         : sent ? <p role="status">{t("If this intake link is active, the desk will review your application. Contact the branch to confirm your seat and fee.")}</p>
         : <form onSubmit={submit} className="space-y-4">
             <p className="text-sm text-textSecondary">{t("The branch uses these details to review your application. Staff confirm the seat and fees separately.")}</p>
-            <IntakeApplicantFields fields={branch.fields} t={t} />
+            <IntakeApplicantFields fields={branch.fields} t={t} readOnly={busy || !!retryBody || blocked} />
             {error && <p role="alert">{t(error)}</p>}
-            {error === "The branch updated its form. Reload it before submitting." &&
+            {retryBody && !blocked && <p role="alert">{t("We couldn't confirm receipt. Retry with the same details. For corrections, contact the desk.")}</p>}
+            {error === changedIntakeForm &&
                 <AppButton type="button" variant="secondary" onClick={() => window.location.reload()}>{t("Reload form")}</AppButton>}
-            <AppButton type="submit" variant="primary" className="w-full" isLoading={busy}>{t("Submit application")}</AppButton>
+            {!blocked && <AppButton type="submit" variant="primary" className="w-full" isLoading={busy}>
+                {t(retryBody ? "Retry same application" : "Submit application")}
+            </AppButton>}
         </form>}
         </AppPanel>
       </div>

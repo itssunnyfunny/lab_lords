@@ -871,3 +871,12 @@ The queue retains a seat action on each active row after another applicant is se
 Students groups callbacks and the configurable QR application desk. The shared record list, button, dialog and toast components handle callbacks and expenses. The shift waiting list opens the allocation picker from an offer. Repair and reopen actions live on the seat itself. The earlier repair desk remains reachable by direct link. The locker picker shows student, seat and shift before the handover. Attendance separates staff card scans, personal account invitations and the rotating reception display.
 
 The combined and standalone implementations are staged for local review. Owner review, a physical scan with a second device and production release remain pending.
+
+## Waiting-list and QR application retries · 14 December 2026
+
+Local checks on the combined worktree use synthetic applicants. The second operator sees **Refresh** when another operator confirms a different seat. The QR form keeps the original details readable after a lost response. **Retry same application** sends the unchanged request. A rejected form remains editable, and a stale form revision offers a reload.
+
+- `pnpm exec playwright test --config=tests/visual-consistency/playwright.config.ts --workers=2 --reporter=list --output=test-results/pr-review/retries waiting-list-retry.spec.ts join-retry.spec.ts` passed 16 checks across 320, 390, 834 and 1440px. The two-tab dialog test uses a synthetic action result. The QR test checks English, Hindi and Hinglish.
+- `pnpm test:unit tests/unit/services/admission-intake.test.ts tests/unit/pages/waiting-list-actions.test.tsx tests/unit/lib/localization.test.ts tests/unit/lib/application-design-pilot.test.ts` passed 58 tests. `node tests/shared-system/check-presentation.mjs 04088c8e` passed.
+- `pnpm exec vitest run tests/integration/services/shift-waitlist.test.ts tests/integration/services/admission-intake.test.ts tests/integration/services/library-features-combined.test.ts tests/unit/services/admission-intake.test.ts tests/unit/pages/waiting-list-actions.test.tsx` passed 30 tests on disposable PostgreSQL. The service checks cover competing confirmations, moving a student away and back, concurrent submissions and unchanged retries. The two unit files overlap with the isolated unit run.
+- `pnpm lint`, `node scripts/verify-offline-build.mjs` and `git diff --check` passed. Home, Features, Pricing and FAQ need no copy changes because these fixes only affect recovery during existing workflows. Owner review and deployment remain pending.

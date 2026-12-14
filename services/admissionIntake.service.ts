@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { runSerializableTransaction } from "@/lib/serializableTransaction";
 import { decodeDateIdCursor, encodeDateIdCursor } from "@/lib/cursorPagination";
 import { validateRequiredPhone } from "@/lib/formValidation";
-import { defaultIntakeFields, intakeFieldKeys, intakeFields, reviewedContact,
+import { changedApplication, changedIntakeForm, defaultIntakeFields, intakeFieldKeys, intakeFields, reviewedContact,
     type ApplicationInput, type IntakeCommand, type IntakeDesk, type ApplicationRow } from "@/lib/admissionIntake";
 import { AccessPolicy } from "@/services/accessPolicy.service";
 import { EntitlementService } from "@/services/entitlement.service";
@@ -34,10 +34,22 @@ export async function submitApplication(input: ApplicationInput) {
         if (!(await EntitlementService.getBranchProfile(branchId, tx)).canWrite) return;
         const now = Date.now();
         const key = { branchId_requestKey: { branchId, requestKey: input.requestKey } };
-        if (await tx.admissionApplication.findUnique({ where: key, select: { id: true } })) return;
+        const details = { name: input.name ?? null, phone: input.phone ?? null, preference: input.preference || null };
+        async function alreadySubmitted() {
+            const saved = await tx.admissionApplication.findUnique({
+                where: key, select: { status: true, name: true, phone: true, preference: true },
+            });
+            if (!saved) return false;
+            // Review erases contact details. Never expose that decision or look up a student's private data here.
+            if (saved.status === "PENDING" && intakeFieldKeys.some(field => saved[field] !== details[field])) {
+                throw new AdmissionDeskError(409, changedApplication);
+            }
+            return true;
+        }
+        if (await alreadySubmitted()) return;
         const fields = intakeFields.parse(link.formFields ?? defaultIntakeFields);
         if (input.revision !== undefined && input.revision !== link.revision) {
-            throw new AdmissionDeskError(409, "The branch updated its form. Reload it before submitting.");
+            throw new AdmissionDeskError(409, changedIntakeForm);
         }
         for (const field of intakeFieldKeys) {
             if ((fields[field] === "desk" && input[field] !== undefined) || (fields[field] === "required" && !input[field])) {
@@ -51,8 +63,10 @@ export async function submitApplication(input: ApplicationInput) {
         const recent = await tx.admissionApplication.count({ where: { branchId, createdAt: { gt: new Date(now - HOUR) } } });
         const open = await tx.admissionApplication.count({ where: { branchId, status: "PENDING", createdAt: { gt: pendingSince(now) } } });
         if (recent >= 60 || open >= 200) throw new AdmissionDeskError(429, "The desk is busy. Please try again later.");
-        await tx.admissionApplication.createMany({ data: { branchId, requestKey: input.requestKey,
-            name: input.name ?? null, phone: input.phone ?? null, preference: input.preference || null }, skipDuplicates: true });
+        const inserted = await tx.admissionApplication.createMany({
+            data: { branchId, requestKey: input.requestKey, ...details }, skipDuplicates: true,
+        });
+        if (!inserted.count && !(await alreadySubmitted())) throw new AdmissionDeskError(409, changedApplication);
     });
 }
 

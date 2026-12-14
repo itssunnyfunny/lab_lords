@@ -2128,6 +2128,8 @@ The Students screen in both workspace layouts includes **QR applications**. Unde
 
 The form at `/join` reads its code from the fragment, shows the branch name and configured fields, and submits a pending application. An open form prompts a reload if the owner changes its settings. Staff confirm the full name and mobile, fees and seating decision. Completing a partial application uses the normal student and fee transaction. See [the proposed boundary](../decisions/0012-reviewed-qr-admissions.md) and [the intake service](../../services/admissionIntake.service.ts).
 
+If receipt is uncertain, the open form keeps the original submission ID and answers together in memory. The applicant can retry those answers or ask the desk to correct them. A different payload under the same ID conflicts while the application is pending. The public endpoint keeps a generic response after staff review removes the contact details.
+
 ## Shift waiting lists — local implementation, 30 November 2026
 
 Each active queue entry has its own **Confirm a seat** action for staff with write and allocation access. It prompts for a dated offer if needed. An unmatched applicant can be registered in a separate Students tab and checked again without losing the queue position. Only a successful assignment moves that person to History. If the seat was just taken, the offer stays open for another choice.

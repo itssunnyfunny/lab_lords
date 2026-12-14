@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from "vitest";
-import { intakeCommand, intakeFields, publicApplication, readApplicantFields } from "@/lib/admissionIntake";
+import { changedApplication, intakeCommand, intakeFields, publicApplication, readApplicantFields } from "@/lib/admissionIntake";
 import { reviewApplication, submitApplication } from "@/services/admissionIntake.service";
 
 const { tx, access, writable, admit, seat } = vi.hoisted(() => ({
@@ -27,6 +27,7 @@ beforeEach(() => {
     writable.mockResolvedValue({ canWrite: true });
     tx.admissionIntakeLink.findUnique.mockResolvedValue({ branchId: "branch" });
     tx.admissionApplication.count.mockResolvedValue(0);
+    tx.admissionApplication.createMany.mockResolvedValue({ count: 1 });
     tx.admissionApplication.findFirst.mockResolvedValue(pending);
     tx.shift.count.mockResolvedValue(1);
     admit.mockResolvedValue({ id: "student" });
@@ -58,10 +59,26 @@ describe("QR admission boundary", () => {
         await submitApplication(parsed);
         expect(tx.admissionApplication.createMany).toHaveBeenCalledWith({ data: { branchId: "branch", requestKey: parsed.requestKey,
             name: parsed.name, phone: parsed.phone, preference: parsed.preference }, skipDuplicates: true });
-        tx.admissionApplication.findUnique.mockResolvedValue({ id: "existing" });
+        tx.admissionApplication.findUnique.mockResolvedValue({ ...pending, phone: parsed.phone });
         await submitApplication(parsed);
         expect(tx.admissionApplication.createMany).toHaveBeenCalledTimes(1);
         expect(admit).not.toHaveBeenCalled();
+    });
+    it("binds pending retries to normalized values including omitted fields", async () => {
+        const parsed = publicApplication.parse({ ...input, preference: "" });
+        tx.admissionApplication.findUnique.mockResolvedValue({ ...pending, phone: parsed.phone, preference: null });
+        await submitApplication(publicApplication.parse({ ...input, phone: parsed.phone, preference: undefined }));
+        for (const edit of [{ phone: "+91 98765 43211" }, { name: "Someone else" }, { preference: "Morning" }]) {
+            await expect(submitApplication({ ...parsed, ...edit })).rejects.toMatchObject({ status: 409, message: changedApplication });
+        }
+        expect(tx.admissionApplication.createMany).not.toHaveBeenCalled();
+    });
+    it("checks the winning details if the insert skipped a duplicate key", async () => {
+        const parsed = publicApplication.parse(input);
+        tx.admissionApplication.findFirst.mockResolvedValue(null);
+        tx.admissionApplication.createMany.mockResolvedValue({ count: 0 });
+        tx.admissionApplication.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...pending, phone: "+91 98765 43211" });
+        await expect(submitApplication(parsed)).rejects.toMatchObject({ status: 409, message: changedApplication });
     });
     it("drops revoked or read-only intake and enforces the shared database quota", async () => {
         const parsed = publicApplication.parse(input);

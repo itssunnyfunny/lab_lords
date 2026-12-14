@@ -10,6 +10,8 @@ const phone = z.string().max(26).transform((value, ctx) => {
 });
 export const intakeCode = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const intakeFieldKeys = ["name", "phone", "preference"] as const;
+export const changedApplication = "Your changes were not sent. Contact the desk to correct your application.";
+export const changedIntakeForm = "The branch updated its form. Reload it before submitting.";
 export const intakeFieldLabels = { name: "Student name", phone: "Mobile number", preference: "Preferred shift" } as const;
 const fieldMode = z.enum(["required", "optional", "desk"]);
 export const intakeFields = z.strictObject({ name: fieldMode, phone: fieldMode, preference: fieldMode })
