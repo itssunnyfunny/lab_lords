@@ -250,7 +250,7 @@ function ShiftDialog({ isOpen, mode, initial, branchId, existingShifts, onClose,
             title={mode === "add" ? t("Add shift") : t("Edit shift")}
             description={mode === "add" ? t("Create a new time window.") : t("Update this shift's details.")}
             closeDisabled={loading}
-            className="max-w-sm"
+            className="max-w-sm ui-mobile-form ui-seat-flow ui-shift-form"
             density="compact"
             languagePlacement="header"
             footer={(
@@ -288,7 +288,7 @@ function ShiftDialog({ isOpen, mode, initial, branchId, existingShifts, onClose,
                         <FieldError id="shift-name-error" error={nameError} />
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="ui-shift-times grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div className="space-y-1.5">
                             <label htmlFor="shift-start-time" className={formCompactLabelClass}>{t("Start time")}</label>
                             <input
@@ -352,7 +352,7 @@ function ShiftDialog({ isOpen, mode, initial, branchId, existingShifts, onClose,
                             aria-describedby="shift-reserved-help"
                             onClick={() => setIsReserved(v => !v)}
                             className={cn(
-                                "w-10 h-5 rounded-full relative transition-colors",
+                                "ui-shift-reserved w-10 h-5 rounded-full relative transition-colors",
                                 isReserved ? "bg-[color:var(--ui-form-toggle-checked-bg)]" : "bg-[color:var(--ui-form-toggle-bg)]"
                             )}
                         >
@@ -966,7 +966,7 @@ function TypePickerDialog({ isOpen, onClose, onSelect }: TypePickerDialogProps) 
             onClose={onClose}
             title={t("What type of shift?")}
             description={t("Select the kind of allocation window to create.")}
-            className="max-w-md"
+            className="max-w-md ui-shift-types"
             density="compact"
             languagePlacement="header"
         >
@@ -1126,7 +1126,7 @@ function MultiShiftDialog({ isOpen, mode, initial, branchId, primaryShifts, exis
             title={mode === "add" ? t("Add multi-shift") : t("Edit multi-shift")}
             description={t("Bundle two or more primary shifts under one monthly price.")}
             closeDisabled={loading}
-            className="max-w-md"
+            className="max-w-md ui-mobile-form ui-seat-flow ui-shift-form"
             density="compact"
             languagePlacement="header"
             footer={(
@@ -1183,7 +1183,7 @@ function MultiShiftDialog({ isOpen, mode, initial, branchId, primaryShifts, exis
 
                     <div role="group" aria-labelledby="multi-shift-components-label" aria-describedby={componentsError ? "multi-shift-components-error" : undefined} className="space-y-2.5">
                         <p id="multi-shift-components-label" className={cn("block", formCompactLabelClass)}>{t("Component shifts *")}</p>
-                        <div className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto pr-1">
+                        <div className="ui-shift-components grid max-h-48 grid-cols-1 gap-2 overflow-y-auto pr-1">
                             {primaryShifts.map(s => (
                                 <button
                                     key={s.id}
