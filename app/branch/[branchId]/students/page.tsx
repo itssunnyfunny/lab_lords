@@ -1,5 +1,5 @@
 "use client";
-import { AdmissionDeskButton } from "@/components/admissions/AdmissionDesk";
+import { AdmissionDesk } from "@/components/admissions/AdmissionDesk";
 import { studentFeeLabel } from "@/lib/studentFeeLabel";
 import { appActionClassName } from "@/components/ui/AppButton";
 import { RecordListPage, RecordListSurface, RecordListState } from "@/components/ui/RecordList";
@@ -13,14 +13,14 @@ import { remainingFee, reviewFee, type ReviewedFee } from "@/lib/feeBalance";
 import { DataTable } from "@/components/tables/DataTable";
 import { ViewToggle } from "@/components/tables/ViewToggle";
 import { Badge } from "@/components/ui/Badge";
-import { Avatar } from "@/components/ui/Avatar";
+import { StudentMark } from "@/components/ui/StudentMark";
 import { AppButton, AppSelect, Dialog, Drawer, useToast } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { BranchAccessGuard } from "@/components/auth/BranchAccessGuard";
 import {
     KeyRound, PhoneCall, Eye, Pencil, PowerOff, Power,
     AlertTriangle, CheckCircle2, MinusCircle, Clock, ArrowRightLeft, Armchair, Download, Search, UserPlus, MessageCircle,
-    Users,
+    Users, Upload, QrCode, X,
 } from "lucide-react";
 import { useCallback, useEffect, useState, use, useMemo, useRef } from "react";
 import { students, type StudentListItem } from "@/lib/api/students";
@@ -53,6 +53,7 @@ import { cn } from "@/lib/utils";
 import { BRANCH_PAGE_ACCESS } from "@/lib/branchPageAccess";
 import { getPermissionHelpText } from "@/lib/permissionMessages";
 import { useDataViewMode } from "@/hooks/useDataViewMode";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { RowActionsMenu, type RowActionsMenuItem } from "@/components/ui/RowActionsMenu";
 import { getBranchCapabilityDecision } from "@/lib/branchCapabilities";
 import type { CapabilityDecision, MultiShiftSummary, ShiftScope } from "@/types";
@@ -164,6 +165,48 @@ function RowActions({ actions }: { actions: ActionItem[] }) {
     return <RowActionsMenu actions={actions} />;
 }
 
+function StudentRosterTools({ importHref, actions, access, onChanged }: {
+    importHref: string; actions: ActionItem[]; access: BranchAccess; onChanged: () => void;
+}) {
+    const phone = useMediaQuery("(max-width: 639px)");
+    const [reviewing, setReviewing] = useState(false);
+    const router = useRouter();
+    const t = useTranslation();
+    return <>
+        {!phone && <AppButton density="compact" variant="secondary" onClick={() => setReviewing(true)}>{t("QR applications")}</AppButton>}
+        {!phone && <Link className={appActionClassName("secondary")} href={importHref}>{t("Import")}</Link>}
+        <RowActionsMenu
+            buttonLabel="Tools"
+            showButtonLabel
+            menuWidthClassName="w-60"
+            actions={phone ? [
+                { label: "QR applications", icon: QrCode, onClick: () => setReviewing(true) },
+                { label: "Import", icon: Upload, onClick: () => router.push(importHref) },
+                ...actions,
+            ] : actions}
+        />
+        {reviewing && <AdmissionDesk access={access} onChanged={onChanged} onClose={() => setReviewing(false)} />}
+    </>;
+}
+
+function StudentShiftFilter({ scope, options, onChange }: {
+    scope: ShiftScope;
+    options: { value: string; label: string }[];
+    onChange: (scope: ShiftScope) => void;
+}) {
+    const t = useTranslation();
+    return <AppSelect
+        id="student-shift-filter"
+        aria-label={t("Filter students by shift")}
+        containerClassName="ui-student-shift"
+        menuClassName="ui-student-shift-menu"
+        className={scope.kind !== "all" ? "ui-student-shift-active" : undefined}
+        value={shiftScopeValue(scope)}
+        options={options}
+        onValueChange={next => onChange(shiftScopeFromValue(next))}
+    />;
+}
+
 function StudentTabButton({
     tab,
     active,
@@ -263,12 +306,13 @@ function InactivateDialog({ student, duePayments, canRecordFees, canWaiveFees, o
         <Dialog
             open={Boolean(student)}
             onClose={onCancel}
-            title={`Deactivate ${student?.name ?? "student"}?`}
+            title={student ? t("Deactivate {name}?", { name: student.name }) : t("Deactivate")}
+            languagePlacement="header"
             description={t("Their active seat allocation will be ended immediately.")}
             icon={<span className="flex h-10 w-10 items-center justify-center rounded-full bg-[color:var(--ui-dialog-icon-danger-bg)] text-[color:var(--ui-dialog-icon-danger-text)]"><AlertTriangle size={18} /></span>}
             role="alertdialog"
             closeDisabled={loading}
-            className="max-w-md"
+            className="ui-mobile-form ui-student-deactivate max-w-md"
             footer={(
                 <>
                     <Button variant="outline" onClick={onCancel} disabled={loading} data-dialog-initial-focus>
@@ -289,7 +333,7 @@ function InactivateDialog({ student, duePayments, canRecordFees, canWaiveFees, o
             <div>
                 {/* Due payments summary */}
                 {hasDues ? (
-                    <div className={cn("mb-5 p-4", formWarningBannerClass)}>
+                    <div className={cn("ui-deactivation-review mb-5 p-4", formWarningBannerClass)}>
                         <p className="text-[color:var(--ui-tone-warning-text)] text-sm font-medium mb-1">{t("{count} unpaid billing cycle(s) - {formatCurrency} total", { count: duePayments.length, formatCurrency: formatCurrency(totalDue) })}</p>
                         <ul className="my-2 max-h-32 space-y-1 overflow-y-auto text-sm">
                             {duePayments.map(payment => <li key={payment.id} className="flex justify-between gap-3">
@@ -297,9 +341,8 @@ function InactivateDialog({ student, duePayments, canRecordFees, canWaiveFees, o
                                 <span>{formatCurrency(remainingFee(payment))}</span>
                             </li>)}
                         </ul>
-                        <p className="text-[color:var(--ui-tone-warning-text)] text-xs">{t("How should these be resolved?")}</p>
-
-                        <div className="mt-3 space-y-2">
+                        <fieldset className="min-w-0 space-y-2">
+                            <legend className="pb-2 text-xs text-[color:var(--ui-tone-warning-text)]">{t("How should these be resolved?")}</legend>
                             {allowedOptions.map(opt => {
                                 const Icon = opt.icon;
                                 const selected = effectiveResolution === opt.value;
@@ -331,7 +374,7 @@ function InactivateDialog({ student, duePayments, canRecordFees, canWaiveFees, o
                                     </label>
                                 );
                             })}
-                        </div>
+                        </fieldset>
                     </div>
                 ) : duePayments === null ? (
                     <p className={cn("mb-5 p-4", formHelpTextClass)}>{t("Payment balance unavailable")}</p>
@@ -470,6 +513,7 @@ function StudentsContent({
     ));
     const [shiftScope, setShiftScope] = useState<ShiftScope>({ kind: "all" });
     const [searchQuery, setSearchQuery] = useState("");
+    const searchInput = useRef<HTMLInputElement>(null);
     const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
     const [viewMode, setViewMode] = useDataViewMode();
 
@@ -913,16 +957,28 @@ function StudentsContent({
 
     const rosterBusy = loading || (!shiftOptionsLoaded && !auxiliaryError);
     const readError = error ?? auxiliaryError;
+    const total = studentTotals[activeTab];
+    const countLabel = total === 1 ? t("1 student") : t("{count} students", { count: formatNumber(total) });
+    const shownLabel = total === 1 && allStudents.length === 1
+        ? t(activeTab === "ACTIVE" ? "1 active student" : "1 inactive student")
+        : t(activeTab === "ACTIVE" ? "Showing {count} of {value} active students" : "Showing {count} of {value} inactive students", {
+            count: formatNumber(allStudents.length), value: formatNumber(total),
+        });
+    const clearSearch = () => {
+        setSearchQuery("");
+        setDebouncedSearchQuery("");
+        searchInput.current?.focus({ preventScroll: true });
+    };
 
     return (
         <RecordListPage
+            className="ui-student-roster"
             title={t("Students")}
-            description={!rosterBusy && !readError ? t("{count} students", { count: studentTotals[activeTab] }) : undefined}
+            description={!rosterBusy && !readError ? countLabel : undefined}
             actions={<>
                 <AppButton density="compact" variant="primary" icon={UserPlus} onClick={() => setIsAddModalOpen(true)} disabled={!manageDecision.allowed} title={manageDecision.allowed ? undefined : manageDecision.reason}>{t("Add student")}</AppButton>
-                <AdmissionDeskButton access={access} onChanged={() => { void loadStudentPage(); void loadAuxiliaryData(); }} />
-                <Link className={appActionClassName("secondary")} href={`/branch/${branchId}/onboarding/import`}>{t("Import")}</Link>
-                <RowActionsMenu buttonLabel="Tools" showButtonLabel actions={[
+                <StudentRosterTools access={access} onChanged={() => { void loadStudentPage(); void loadAuxiliaryData(); }}
+                    importHref={`/branch/${branchId}/onboarding/import`} actions={[
                     { label: "Enquiry callbacks", icon: PhoneCall, onClick: () => router.push(`/branch/${branchId}/desk/enquiries`) },
                     { label: exporting ? "Exporting…" : "Export", icon: Download, onClick: () => void handleExportStudents(), disabled: exporting || rosterBusy || Boolean(readError) },
                     ...(canViewWhatsApp ? [{ label: "Bulk WhatsApp consent", icon: Users, onClick: () => setWhatsAppBulkOpen(true), disabled: !canManageWhatsApp, description: canManageWhatsApp ? undefined : t("You need WhatsApp management permission to record bulk consent.") }] : []),
@@ -956,23 +1012,41 @@ function StudentsContent({
             )}
 
             <RecordListSurface label={t("Students")} busy={rosterBusy} toolbar={<>
-                <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <div className="relative min-w-0 w-full sm:w-64">
-                        <Search className={cn("absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2", pageSubtleTextClass)} />
-                        <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(event) => setSearchQuery(event.target.value)}
-                            placeholder={t("Search name or phone...")}
-                            aria-label={t("Search students by name or phone")}
-                            className={cn(formControlClass, "h-11 pl-9 pr-3 text-base sm:text-sm")}
-                        />
-                    </div>
-
+                <div className="ui-student-search relative min-w-0 w-full sm:w-64">
+                    <Search aria-hidden="true" className={cn("pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2", pageSubtleTextClass)} />
+                    <input
+                        ref={searchInput}
+                        type="text"
+                        enterKeyHint="search"
+                        autoComplete="off"
+                        value={searchQuery}
+                        onChange={event => setSearchQuery(event.target.value)}
+                        onKeyDown={event => {
+                            if (event.nativeEvent.isComposing) return;
+                            if (event.key === "Escape" && searchQuery) {
+                                event.preventDefault();
+                                clearSearch();
+                            }
+                            if (event.key === "Enter" && window.matchMedia("(max-width: 639px)").matches) {
+                                event.currentTarget.blur();
+                            }
+                        }}
+                        placeholder={t("Search name or phone...")}
+                        aria-label={t("Search students by name or phone")}
+                        className={cn(formControlClass, "h-11 pl-9 pr-3 text-base sm:text-sm", searchQuery && "pr-12")}
+                    />
+                    {searchQuery && <AppButton
+                        className="absolute right-0 top-0"
+                        variant="quiet"
+                        size="icon"
+                        icon={X}
+                        aria-label={t("Clear search")}
+                        onClick={clearSearch}
+                    />}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                    <div className="flex items-center gap-2">
+                <div className="ui-student-controls flex flex-wrap items-center gap-2 sm:justify-end">
+                    <div className="ui-student-status flex items-center gap-2">
                         {(["ACTIVE", "INACTIVE"] as const).map(tab => (
                             <StudentTabButton
                                 key={tab}
@@ -984,21 +1058,17 @@ function StudentsContent({
                         ))}
                     </div>
 
-                    <details className="ui-student-filters">
-                        <summary>{t("Shift")}{shiftScope.kind !== "all" && <span className="ml-1 font-semibold"> · {shiftFilterOptions.find(option => option.value === shiftScopeValue(shiftScope))?.label}</span>}</summary>
-                        <div><AppSelect id="student-shift-filter" aria-label={t("Filter students by shift")} containerClassName="min-w-48" value={shiftScopeValue(shiftScope)} options={shiftFilterOptions} onValueChange={value => setShiftScope(shiftScopeFromValue(value))} /></div>
-                    </details>
+                    <StudentShiftFilter scope={shiftScope} options={shiftFilterOptions} onChange={setShiftScope} />
                     {(searchQuery.trim() || shiftScope.kind !== "all") && (
-                        <AppButton density="compact" variant="quiet" onClick={() => {
-                            setSearchQuery("");
-                            setDebouncedSearchQuery("");
+                        <AppButton className="ui-student-reset" density="compact" variant="quiet" onClick={() => {
+                            clearSearch();
                             setShiftScope({ kind: "all" });
                         }}>{t("Clear filters")}</AppButton>
                     )}
                     <ViewToggle value={viewMode} onChange={setViewMode} className="hidden lg:inline-flex" />
                 </div>
             </>} footer={!rosterBusy && !readError ? <div className="flex flex-wrap items-center justify-between gap-2" aria-live="polite">
-                <p className={cn("text-sm", pageMutedTextClass)}>{t("Showing {count} of {value} {toLowerCase} students", { count: allStudents.length, value: studentTotals[activeTab], toLowerCase: activeTab.toLowerCase() })}</p>
+                <p className={cn("text-sm", pageMutedTextClass)}>{shownLabel}</p>
                 {nextStudentCursor ? (
                     <AppButton
                         variant="secondary"
@@ -1014,6 +1084,7 @@ function StudentsContent({
                     : !filteredStudents.length ? <RecordListState kind="empty" title={debouncedSearchQuery || shiftScope.kind !== "all" ? "No students match this search or shift filter." : "No students in this view yet."} />
                     : <DataTable
                 density="compact"
+                gridClassName="ui-student-grid"
                 caption="Students"
                 data={filteredStudents}
                 getRowAttributes={(item, view) => ({
@@ -1050,7 +1121,7 @@ function StudentsContent({
                         rowHeader: true,
                         accessor: (item) => (
                             <div className="flex items-center gap-3">
-                                <Avatar name={item.name} size="sm" />
+                                <StudentMark name={item.name} />
                                 <div>
                                     <p className="font-medium text-[color:var(--text-primary)]">{item.name}</p>
                                     <p className={cn("text-xs", pageSubtleTextClass)}>{item.phone || t("No phone")}</p>
@@ -1220,7 +1291,7 @@ function FeeDetailsDrawer({ isOpen, onClose, student, financials, branchId, canR
             description={student?.phone ?? "Payment history"}
             className="max-w-md"
         >
-                <div className="space-y-6">
+                <div className="ui-student-fees space-y-6">
                     <div>
                         {student ? <div className="text-sm text-textMuted">{t("Joined")} {formatDate(student.joinedAt)}</div> : null}
                         {student ? (
@@ -1234,10 +1305,10 @@ function FeeDetailsDrawer({ isOpen, onClose, student, financials, branchId, canR
                         <CollectionHistory branchId={branchId} studentId={student.id} owner={owner} />
                         {collecting && <CollectFeeDialog key={student.id} branchId={branchId} studentId={student.id} onClose={() => setCollecting(false)} onSaved={() => {}} />}
                     </>}
-                    <div className="space-y-4">
+                    <div className="ui-student-ledger space-y-4">
                         <h3 className="border-b border-[color:var(--ui-form-section-divider)] pb-2 text-sm font-semibold uppercase tracking-wider text-textMuted">{t("Payment history")}</h3>
 
-                        <div className="grid grid-cols-2 gap-3 mb-1">
+                        <div className="ui-student-totals grid grid-cols-2 gap-3 mb-1">
                             <div className={cn("p-3 text-center", formSurfaceClass)}>
                                 <div className="text-xs text-textSecondary">{t("Total Paid")}</div>
                                 <div className="text-lg font-bold text-[color:var(--ui-tone-success-text)]">{formatCurrency(financials?.totalPaid || 0)}</div>
@@ -1250,13 +1321,13 @@ function FeeDetailsDrawer({ isOpen, onClose, student, financials, branchId, canR
 
                         {/* Waived summary only shows if there is a resolved amount. */}
                         {(financials?.totalWaived || 0) > 0 && (
-                            <div className="bg-[color:var(--ui-form-warning-bg)] border border-[color:var(--ui-form-warning-border)] rounded-lg p-3 text-center">
+                            <div className="ui-student-waived bg-[color:var(--ui-form-warning-bg)] border border-[color:var(--ui-form-warning-border)] rounded-lg p-3 text-center">
                                 <div className="text-xs text-[color:var(--ui-tone-warning-text)]">{t("Waived (resolved, not pursued)")}</div>
                                 <div className="text-base font-bold text-[color:var(--ui-tone-warning-text)]">{formatCurrency(financials?.totalWaived || 0)}</div>
                             </div>
                         )}
 
-                        <div className="space-y-3 max-h-[55vh] overflow-y-auto pr-2">
+                        <div className="ui-student-payments space-y-3 max-h-[55vh] overflow-y-auto pr-2">
                             {[...(financials?.payments || [])]
                                 .sort((a, b) => new Date(b.dueDate).getTime() - new Date(a.dueDate).getTime())
                                 .map(p => (
