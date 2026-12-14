@@ -1,5 +1,52 @@
 # Lab Lords: Current Architecture and Implementation State
 
+## Library desk presentation · local, 14 December 2026
+
+The separate mobile workspace is based on merge #305 (`5d468d5f`).
+It applies the shared choice, calendar and record patterns to admissions,
+enquiries, waiting lists, seat repairs, expenses, lockers and attendance.
+The [design guide](application-design-system.md) describes the owners.
+These local changes retain the merged service contracts and migration
+history. [Verification](../redesign/page-family-migration.md#library-desk-and-member-workflows)
+is local and does not establish release status.
+
+## Mobile branch workspace — local, 12 December 2026
+
+The local workspace includes the core operations updates through `017b30be`.
+Report calendar validation, task and attendance pagination, staff invite
+recovery and recent import navigation use the shared presentation owners.
+The [UI skill](../../.agents/skills/lab-lords-ui/SKILL.md) routes future work
+to the design guide and suggests checks for changed application paths.
+
+On phones, tablets and desktops the shared select offers optional filtering
+on longer lists. The shared day and month field combines direct entry with
+a calendar dialog. Student and payment grids group identity, status and
+amounts. Capacity views show the seat, student, dates and individual shift
+windows. Basic summarizes settled balances without a payment action.
+The [migration ledger](../redesign/page-family-migration.md) separates local
+verification from owner review and release.
+
+On phones Standard and Pro open secondary destinations from More. Priority
+rows, roster search, seat filters and fee amounts have compact layouts. Basic
+can take the operator from a selected seat to the student picker and back.
+The first selection of a student with no active allocation can keep the seat
+on Basic phones. Assignment still requires an explicit action. See the
+[phone review plan](../redesign/mobile-workspace.md).
+
+The extended pass covers allocation, admissions, dues, task and attendance
+editors, reporting, staff, settings and import review. The full SeatPicker
+filters maps above 15 seats locally by label and availability. It keeps the
+unfiltered map for selection checks and ignores late map responses after
+switching shifts. The allocation dialog can reselect a student before submission
+unless the student was fixed at entry. Fee-only recovery remains separate.
+These selection and correction controls also apply to the shared desktop form.
+
+Shift removal now separates impact, resolution choice and confirmation on both
+phone and desktop. The client waits for the existing impact read and requires
+an explicit choice for occupied shifts. Seat release, waiver, void and student
+deactivation identify the affected record before submission. The existing
+services continue to decide access, eligibility, capacity and final amounts.
+
 ## Branch workspace fixes — local, 10 December 2026
 
 The Payments month and the opening date range for Reports use the organization's

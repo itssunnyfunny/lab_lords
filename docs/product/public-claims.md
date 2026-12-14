@@ -1,5 +1,13 @@
 # Public wording and feature claims
 
+## Desk workflow presentation · 14 December 2026
+
+Home, Features, Pricing and FAQ keep their existing wording. The local
+presentation pass on merge #305 changes how staff find actions, review
+records and recover from errors. It adds no plan entitlement, public
+availability, collection guarantee or external communication. Existing
+feature-specific release requirements still apply.
+
 ## Locker inventory and rental fees
 
 Home, Features, Pricing and FAQ currently make no locker promise. Keep the approved wording until release and plan availability are verified. The implementation supports one-time locker fees recorded by the desk. Recurring locker billing is outside this release.
@@ -15,6 +23,32 @@ Local monthly review lets staff reuse previous entries after payment. It does no
 Home, Features, Pricing and FAQ describe student fees and operational reporting. The new local expense register gives a cash surplus from recorded activity. Advertising a profit or accounting package would overstate those figures. Leave public wording as approved until this workflow and plan access are verified for release.
 
 The [25 November branch plan wording](#independent-branch-plans--local-review-25-november-2026) records the current catalogue and independent billing model. Earlier dated entries describe their original release candidates.
+
+## Phone navigation and daily work — local, 12 December 2026
+
+The core operations follow-up keeps the existing staff invitation, import,
+attendance, report and search capabilities. Changes to focus, validation,
+filters and retries require no new claim on Home, Features, Pricing or FAQ.
+The UI review skill is developer tooling.
+
+The cross-width record and date control pass also leaves Home, Features,
+Pricing and FAQ unchanged. Search within a list, calendar navigation and
+clearer payment and shift summaries change how existing records are viewed.
+They do not change the plans, supported payment methods or amounts due.
+
+Home, Features, Pricing and FAQ already cover students, shifts, seat assignment,
+fee records and the differences between plans. The [phone changes](../redesign/mobile-workspace.md)
+affect how operators reach these tools. They add no plan benefits or payment
+capabilities and require no public copy change.
+
+The follow-up extends the same review to forms, staff, imports, settings and
+reports. Seat search filters an already loaded map. This changes no eligibility,
+advertised capacity, billing promise or public plan comparison.
+
+The review of shift removal, seat releases, fee corrections and student
+deactivation clarifies existing decisions inside the signed-in workspace.
+Home, Features, Pricing and FAQ need no new wording. The existing plan,
+staff access and financial rules are unchanged.
 
 ## Branch workspace fixes — local, 10 December 2026
 
