@@ -134,15 +134,21 @@ export function BranchTopSearch() {
         `${ownerId}-${result.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`
     ), [listboxId]);
 
-    useEffect(() => {
+    // Invalidate the old selection immediately, including during the debounce.
+    const updateQuery = useCallback((value: string, searching = true) => {
         loadSeq.current += 1;
-        setQuery("");
-        setOpen(false);
-        setMobileOpen(false);
+        setQuery(value);
+        setLoading(searching);
         setGroups([]);
         setLoadError(null);
         setSelectedIndex(-1);
-    }, [branchId]);
+    }, []);
+
+    useEffect(() => {
+        updateQuery("", false);
+        setOpen(false);
+        setMobileOpen(false);
+    }, [branchId, updateQuery]);
 
     useEffect(() => {
         if ((!open && !mobileOpen) || !branchId || !access) return;
@@ -189,18 +195,18 @@ export function BranchTopSearch() {
         const navigate = () => {
             setOpen(false);
             setMobileOpen(false);
-            setQuery("");
+            updateQuery("", false);
             router.push(result.href);
         };
         if (canNavigateWorkspace(navigate)) navigate();
-    }, [router]);
+    }, [router, updateQuery]);
 
     const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
         if (event.key === "Escape") {
             // A search input also clears itself on Escape. Own the reset so a
             // later native input event cannot reopen search or replace a new query.
             event.preventDefault();
-            setQuery("");
+            updateQuery("", false);
             setOpen(false);
             setMobileOpen(false);
             return;
@@ -219,7 +225,7 @@ export function BranchTopSearch() {
             });
             return;
         }
-        if (event.key === "Enter" && selectedIndex >= 0) {
+        if (event.key === "Enter" && !loading && selectedIndex >= 0) {
             const selected = flatResults[selectedIndex];
             if (selected) {
                 event.preventDefault();
@@ -347,7 +353,7 @@ export function BranchTopSearch() {
                     placeholder={t.owned(placeholder)}
                     onFocus={() => setOpen(true)}
                     onChange={event => {
-                        setQuery(event.target.value);
+                        updateQuery(event.target.value);
                         setOpen(true);
                     }}
                     onKeyDown={handleKeyDown}
@@ -450,9 +456,10 @@ export function BranchTopSearch() {
                 open={mobileOpen && compactLayout && !disabled}
                 onClose={() => setMobileOpen(false)}
                 title={t("Search this branch")}
-                description={t("Find students, payments, seats, shifts, staff, and available actions.")}
+                description={<span className="max-sm:sr-only">{t("Find students, payments, seats, shifts, staff, and available actions.")}</span>}
                 placement="bottom"
-                className="max-w-none px-3"
+                className="ui-branch-search max-w-none px-3"
+                contentClassName="max-sm:mt-3"
             >
                 <div className="relative group">
                     <Search className={chromeInputIconClass} size={18} aria-hidden="true" />
@@ -460,9 +467,11 @@ export function BranchTopSearch() {
                         data-dialog-initial-focus
                         role="combobox"
                         type="search"
+                        enterKeyHint="search"
+                        autoComplete="off"
                         value={query}
                         placeholder={t.owned(placeholder)}
-                        onChange={event => setQuery(event.target.value)}
+                        onChange={event => updateQuery(event.target.value)}
                         onKeyDown={handleKeyDown}
                         aria-label={t("Search current branch")}
                         aria-autocomplete="list"
