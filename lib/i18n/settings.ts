@@ -44,6 +44,8 @@ export const settingsMessages = {
     "Open a branch to search": ["खोजने के लिए ब्रांच खोलें", "Search ke liye branch kholein"],
     "Searching this branch": ["इस ब्रांच में खोज रहे हैं", "Is branch mein khoj rahe hain"],
     "Branch search results": ["ब्रांच की खोज के नतीजे", "Branch search results"],
+    "No matches for “{query}”.": ["“{query}” से कोई रिकॉर्ड नहीं मिला।", "“{query}” ka koi result nahi mila."],
+    "{count} search results available": ["खोज के {count} नतीजे मिले", "{count} search results mile"],
     "Type one more character to search branch records.": ["ब्रांच के रिकॉर्ड खोजने के लिए एक और अक्षर लिखें।", "Branch records khojne ke liye ek aur character likhein."],
     "No searchable actions are available for this branch.": ["इस ब्रांच में खोजने योग्य कार्रवाई उपलब्ध नहीं है।", "Is branch mein searchable actions available nahi hain."],
     "Type at least two characters to search records.": ["रिकॉर्ड खोजने के लिए कम से कम 2 अक्षर लिखें।", "Records khojne ke liye kam se kam 2 characters likhein."],
