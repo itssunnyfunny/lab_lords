@@ -42,7 +42,7 @@ function ActivityAction({ branchId }: { branchId: string }) {
 export function SourceTasksContent({ branchId }: { branchId: string }) {
     const t = useTranslation();
     const source = useDashboardResource<{ items: DashboardNotification[] }>(`/api/branches/${branchId}/dashboard/notifications`);
-    return <RecordListPage title={t("Tasks")} description={t("Open the source to review fees, follow-ups, attendance and renewals.")} actions={<ActivityAction branchId={branchId} />}>
+    return <RecordListPage className="ui-operations ui-task-list" title={t("Tasks")} description={t("Open the source to review fees, follow-ups, attendance and renewals.")} actions={<ActivityAction branchId={branchId} />}>
         <SourceWork resource={source} />
     </RecordListPage>;
 }
@@ -85,7 +85,7 @@ export function TasksContent({ branchId, access }: { branchId: string; access: B
         const frame = requestAnimationFrame(() => { document.getElementById("task-search")?.focus(); setRestoreFocus(false); });
         return () => cancelAnimationFrame(frame);
     }, [restoreFocus, resource.loading]);
-    return <RecordListPage title={t("Tasks")} description={t("Keep branch work in one place. Source alerts stay open until the underlying work is resolved.")}
+    return <RecordListPage className="ui-operations ui-task-list" title={t("Tasks")} description={t("Keep branch work in one place. Source alerts stay open until the underlying work is resolved.")}
         actions={<>{taskId && <Link className={appActionClassName("secondary")} href={`/branch/${branchId}/tasks`}>{t.owned("Show all tasks")}</Link>}<ActivityAction branchId={branchId} /><AppButton density="compact" variant="primary" icon={Plus} disabled={!write.allowed} onClick={() => setEditing("new")}>{t("Add task")}</AppButton></>}
         notices={!write.allowed && <p className="text-sm text-[color:var(--text-muted)]">{t.error(write.reason)}</p>}
         overlays={editing && <TaskEditor key={editing === "new" ? "new" : editing.id} branchId={branchId} task={editing === "new" ? null : editing} assignees={resource.data?.assignees ?? []} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setRestoreFocus(true); void resource.reload(); void sources.reload(); }} />}>
@@ -93,14 +93,14 @@ export function TasksContent({ branchId, access }: { branchId: string; access: B
             <FormField label={t("Search tasks")} id="task-search" className="min-w-0 flex-1"><input className={inputClass} type="search" disabled={Boolean(taskId)} maxLength={100} value={search} onChange={event => setSearch(event.target.value)} /></FormField>
             <div className="min-w-36"><AppSelect label={t("Status")} disabled={Boolean(taskId)} value={status} onValueChange={value => { setStatus(value); setPageCursors([]); }} options={[{ value: "OPEN", label: t("Open") }, { value: "DONE", label: t("Completed") }, { value: "ALL", label: t("All") }]} /></div>
             <AppButton density="compact" variant="secondary" icon={RefreshCw} disabled={loadingTasks} onClick={() => void resource.reload()}>{t("Refresh")}</AppButton>
-        </>} footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">
+        </>} footer={(cursor || resource.data?.nextCursor) ? <div className="ui-task-pages flex w-full flex-wrap items-center justify-end gap-2">
             <AppButton density="compact" variant="secondary" disabled={!cursor || loadingTasks} onClick={() => setPageCursors([])}>{t("First page")}</AppButton>
             <AppButton density="compact" variant="secondary" disabled={!cursor || loadingTasks} onClick={() => setPageCursors(previous => previous.slice(0, -1))}>{t("Previous page")}</AppButton>
             <AppButton density="compact" variant="secondary" disabled={!resource.data?.nextCursor || loadingTasks || !!resource.error} onClick={() => {
                 const next = resource.data?.nextCursor;
                 if (next) setPageCursors(previous => [...previous, next]);
             }}>{t("Next page")}</AppButton>
-        </div>}>
+        </div> : undefined}>
             {loadingTasks ? <RecordListState kind="loading" title="Loading…" /> : resource.error ? <RecordListState kind="error" title="Something went wrong" description={t.error(resource.error)} onRetry={() => void resource.reload()} /> : !resource.data?.items.length ?
                 <RecordListState kind="empty"
                     title={emptyTitle}
@@ -146,7 +146,7 @@ function TaskEditor({ branchId, task, assignees, onClose, onSaved }: { branchId:
             setBusy(false);
         }
     }
-    return <Dialog density="compact" languagePlacement="header" overlayClassName="ui-record-edit-overlay" open title={t.owned(task ? "Edit task" : "Add task")} icon={<ClipboardList size={20} aria-hidden="true" />} onClose={onClose} closeDisabled={busy}
+    return <Dialog density="compact" languagePlacement="header" className="ui-operations-editor" contentClassName="ui-operations-fields" overlayClassName="ui-record-edit-overlay" open title={t.owned(task ? "Edit task" : "Add task")} icon={<ClipboardList size={20} aria-hidden="true" />} onClose={onClose} closeDisabled={busy}
         footer={<><AppButton density="compact" variant="secondary" onClick={onClose} disabled={busy}>{t("Cancel")}</AppButton><AppButton density="compact" variant="primary" disabled={!title.trim()} onClick={() => void save()} isLoading={busy}>{t("Save task")}</AppButton></>}>
         <div className="space-y-4">
             {error && <div role="alert" className={`${formErrorBannerClass} p-3 text-sm`}>{t.error(error)}</div>}
