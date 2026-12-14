@@ -34,9 +34,16 @@ export function AccountBilling({ organizations, organizationId, branchId }: {
         if (!selected) return;
         router.push(accountBillingHref(org, selectedBranch, accountWorkspaceReturn(selected, selectedBranch), pendingPlan));
     }
-    return <div className="mx-auto max-w-6xl space-y-4">
+    const workspace = <section aria-label={t("Subscription workspace")} className="space-y-3">
         {organizations.length > 1 && <SettingsField label={t("Organization")}><SettingsSelect value={organizationId} onValueChange={value => select(value)} options={organizations.map(org => ({ value: org.id, label: org.name }))} /></SettingsField>}
         <BranchBillingSummary organization={organization} selectedBranchId={branch?.id} returnTo={search.get("returnTo")} pendingPlan={pendingPlan} />
-        {branch && <OrganizationBillingContent key={organization.id + ":" + branch.id} orgId={organization.id} branchId={branch.id} branchName={branch.name} returnPath={returnPath} />}
+    </section>;
+    return <div className="mx-auto max-w-6xl space-y-4">
+        {branch ? <OrganizationBillingContent key={organization.id + ":" + branch.id} orgId={organization.id} branchId={branch.id} branchName={branch.name} returnPath={returnPath}>
+            {workspace}
+        </OrganizationBillingContent> : <>
+            <header className="ui-record-header"><h1>{t("Billing and plans")}</h1></header>
+            {workspace}
+        </>}
     </div>;
 }

@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   SettingsField,
   SettingsInput,
+  SettingsDateField,
   SettingsSelect,
 } from "@/components/settings/SettingsWorkspace";
 import {
@@ -313,11 +314,11 @@ export function WhatsAppServiceNoticeComposer({
         ) : null}
 
         <SettingsField label={draft.type === "BRANCH_CLOSED" ? t("Closure date") : t("Effective date")}>
-          <SettingsInput type="date" value={draft.localEffectiveDate} onChange={event => updateDraft("localEffectiveDate", event.target.value)} disabled={!canManage || busy !== null} aria-label={draft.type === "BRANCH_CLOSED" ? t("Closure local date") : t("Effective local date")} />
+          <SettingsDateField value={draft.localEffectiveDate} onValueChange={value => updateDraft("localEffectiveDate", value)} disabled={!canManage || busy !== null} aria-label={draft.type === "BRANCH_CLOSED" ? t("Closure local date") : t("Effective local date")} />
         </SettingsField>
 
         {draft.type === "BRANCH_CLOSED" ? (
-          <SettingsField label={t("Operations resume date")}><SettingsInput type="date" value={draft.resumeLocalDate ?? ""} onChange={event => updateDraft("resumeLocalDate", event.target.value)} disabled={!canManage || busy !== null} aria-label={t("Resume local date")} /></SettingsField>
+          <SettingsField label={t("Operations resume date")}><SettingsDateField value={draft.resumeLocalDate ?? ""} onValueChange={value => updateDraft("resumeLocalDate", value)} disabled={!canManage || busy !== null} aria-label={t("Resume local date")} /></SettingsField>
         ) : null}
 
         {draft.type === "HOURS_CHANGED" ? (

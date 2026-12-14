@@ -39,7 +39,9 @@ const BILLING_SECTIONS = [
 
 type BillingContact = { branches?: { id: string; name: string; billingStatus: string }[]; contactEmail: string | null; contactPhone: string | null; owner?: { email: string } };
 
-export function OrganizationBillingContent({ orgId, branchId, branchName, returnPath = accountBillingHref(orgId, branchId) }: { orgId: string; branchId: string; branchName?: string; returnPath?: string }) {
+export function OrganizationBillingContent({ orgId, branchId, branchName, returnPath = accountBillingHref(orgId, branchId), children }: {
+    orgId: string; branchId: string; branchName?: string; returnPath?: string; children?: React.ReactNode;
+}) {
     const t = useTranslation();
     const billing = useMemo(() => billingForBranch(branchId), [branchId]);
     const refreshExperience = useBillingExperience()?.refresh;
@@ -686,6 +688,7 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
                 title={t("Billing and plans")}
                 subtitle={branchName ?? t.owned("Subscription payments and access for your organization.")}
                 navigation="tabs"
+                beforeNavigation={children}
                 sections={BILLING_SECTIONS}
                 activeSection={activeSection}
                 onSectionChange={setActiveSection}

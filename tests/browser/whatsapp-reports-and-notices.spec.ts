@@ -682,8 +682,8 @@ test("queues only a typed service notice and shows UNKNOWN evidence without a re
   await expect(page.getByText("+91••••••4321")).toBeVisible();
   await expect(page.getByText("+919876543210")).toHaveCount(0);
 
-  await page.getByLabel("Closure local date").fill("2026-08-25");
-  await page.getByLabel("Resume local date").fill("2026-08-26");
+  await page.getByLabel("Closure local date", { exact: true }).fill("2026-08-25");
+  await page.getByLabel("Resume local date", { exact: true }).fill("2026-08-26");
   const previewButton = page.getByRole("button", { name: "Preview typed notice" });
   await previewButton.evaluate((button: HTMLButtonElement) => {
     button.click();
