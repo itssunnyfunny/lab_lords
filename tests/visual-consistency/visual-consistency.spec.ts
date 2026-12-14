@@ -48,7 +48,9 @@ test.beforeEach(async ({ context, page }) => {
         money: { collectedThisMonth: 1900, pendingDues: 2400 },
     } }));
     await page.route("**/api/branches/pilot/shifts", async route => {
-        const response = await route.fetch();
+        // The local fixture can reset a pooled connection between browser tests.
+        // Retry only the read. HTTP errors and all UI assertions still surface.
+        const response = await route.fetch({ maxRetries: route.request().method() === "GET" ? 2 : 0 });
         const rows = await response.json();
         await route.fulfill({ response, json: rows.map((row: object) => ({ ...row, status: "ACTIVE" })) });
     });
@@ -158,6 +160,46 @@ test("Basic mobile assignment selects use readable native control text", async (
     await expect(select).toBeVisible();
     expect(await select.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(16);
     await capture(page, info, "basic-assignment");
+});
+
+test("Basic phone seat selection reaches assignment without scrolling through the map", async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith("mobile"));
+    await page.route("**/api/branches/pilot/shifts/*/seat-map*", async route => {
+        const seats = Array.from({ length: 120 }, (_, i) => ({
+            seatId: `seat-${i + 1}`, label: String(i + 1), occupied: false, occupiedBy: null,
+        }));
+        await route.fulfill({ json: { seats, availableCount: seats.length, totalSeats: seats.length } });
+    });
+    await readyBasic(page, "seats");
+    const first = page.getByRole("button", { name: "Seat 01, Available", exact: true });
+    await first.click();
+    const jump = page.locator(".bp-assignment-jump");
+    await expect(jump).toBeInViewport({ ratio: 1 });
+    const rect = await jump.boundingBox();
+    expect(rect!.height).toBeGreaterThanOrEqual(44);
+    expect(rect!.y + rect!.height).toBeLessThanOrEqual((await page.locator(".bp-mobile-nav").boundingBox())!.y);
+    await expect(jump).toContainText("Seat 01");
+    await jump.click();
+    const student = page.getByRole("combobox", { name: "Student", exact: true });
+    await expect(student).toBeFocused();
+    await expect(student).toBeInViewport({ ratio: 1 });
+    await student.selectOption("student-meera");
+    await expect(first).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".bp-chosen-seat")).toContainText("Seat 01");
+    const assign = page.getByRole("button", { name: "Assign seat", exact: true });
+    await expect(assign).toBeEnabled();
+    await student.selectOption("student-aarav");
+    await expect(first).toHaveAttribute("aria-pressed", "false");
+    await expect(assign).toBeDisabled();
+    await student.selectOption("");
+    await first.click();
+    await jump.click();
+    await student.selectOption("student-aarav");
+    await expect(assign).toBeDisabled();
+    await expect(jump).toHaveCount(0);
+    await page.getByRole("button", { name: /^Pick a seat/ }).click();
+    await expect(page.locator('.bp-shifts button[aria-pressed="true"]')).toBeFocused();
+    await expect(first).toBeInViewport({ ratio: 1 });
 });
 
 test("Basic unsaved form dialog preserves drafts, traps focus and restores the parent", async ({ page }, info) => {

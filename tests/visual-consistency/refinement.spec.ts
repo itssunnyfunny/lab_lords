@@ -35,13 +35,18 @@ test("daily mobile navigation opens More and filters denied destinations", async
     const daily = page.getByRole("navigation", { name: "Daily navigation", exact: true });
     await expect(daily).toBeInViewport({ ratio: 1 });
     await expect(daily.getByRole("link", { name: "Students", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(daily.getByRole("link", { name: "Payments", exact: true })).toHaveAttribute("href", "/branch/pilot/payments");
+    await expect(daily.getByRole("link", { name: "Fees", exact: true })).toHaveAttribute("href", "/branch/pilot/payments");
     await daily.getByRole("button", { name: "More navigation", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Branch navigation", exact: true });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole("link", { name: "Language", exact: true })).toBeVisible();
-    await drawer.getByRole("button", { name: "Fees", exact: true }).click();
-    await drawer.getByRole("link", { name: "Payments", exact: true }).click();
+    const language = drawer.getByRole("link", { name: "Language", exact: true });
+    await expect(language).toBeInViewport({ ratio: 1 });
+    await expect(language).toHaveAttribute("href", "/account/preferences?returnTo=%2Fbranch%2Fpilot%2Fstudents#language");
+    await expect(drawer.getByRole("link", { name: "Payments", exact: true })).toHaveCount(0);
+    await drawer.getByRole("link", { name: "Tasks", exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(daily.getByRole("button")).toHaveAttribute("aria-current", "location");
+    await daily.getByRole("link", { name: "Fees", exact: true }).click();
     await expect(page.locator("h1")).toHaveText("Payment history");
     await expect(drawer).toHaveCount(0);
     await page.route("**/api/branches/pilot/access", async route => {
@@ -51,17 +56,28 @@ test("daily mobile navigation opens More and filters denied destinations", async
     await open(page, "/branch/pilot");
     await expect(daily.getByRole("link")).toHaveCount(1);
     await expect(daily.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
+    await daily.getByRole("button").click();
+    await expect(drawer.getByRole("link", { name: "Tasks", exact: true })).toBeVisible();
+    await expect(drawer.locator('a[href$="/attendance"], a[href$="/shifts"], a[href$="/overdue"], a[href$="/onboarding/import"]')).toHaveCount(0);
 });
 
 test("roster records and usable actions appear early in each mobile language", async ({ page }, info) => {
-    test.skip(info.project.name !== "mobile-390");
+    test.skip(!info.project.name.startsWith("mobile"));
     for (const lang of ["en", "hi", "hinglish"]) {
         await open(page, "/branch/pilot/students", lang);
         const first = page.locator("[data-student-record-card]:visible").first();
-        await expect(first).toBeVisible();
+        await expect(first).toBeInViewport({ ratio: 1 });
         expect((await first.boundingBox())!.y).toBeLessThan(510);
-        const input = page.locator('input[type="text"]').first();
+        const roster = page.locator(".ui-student-roster");
+        const input = roster.locator('input[type="text"]').first();
         expect((await input.boundingBox())!.y).toBeLessThan(340);
+        expect(await input.evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(16);
+        const controls = roster.locator(".ui-record-actions button, .ui-student-status button, #student-shift-filter");
+        await expect(controls).toHaveCount(5);
+        expect(await controls.evaluateAll(nodes => nodes.every(node => {
+            const box = node.getBoundingClientRect();
+            return box.height >= 44 && box.width >= 44;
+        }))).toBe(true);
         const tools = page.locator('.ui-record-actions button[aria-haspopup="menu"]');
         await expect(tools.locator("span")).not.toHaveText("");
         await tools.click(); await expect(page.getByRole("menu")).toBeVisible();
@@ -69,6 +85,40 @@ test("roster records and usable actions appear early in each mobile language", a
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.screenshot({ path: info.outputPath(`refined-students-${lang}.png`), animations: "disabled" });
     }
+});
+
+test("phone roster keeps the shift when clearing search and opens Import from Tools", async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith("mobile"));
+    await open(page, "/branch/pilot/students");
+    const cards = page.locator("[data-student-record-card]:visible");
+    await expect(cards).toHaveCount(3);
+    const shift = page.getByRole("combobox", { name: "Filter students by shift" });
+    await shift.click();
+    const nextShiftRead = () => page.waitForRequest(request => {
+        const url = new URL(request.url());
+        return url.pathname.endsWith("/students") && url.searchParams.get("shiftId") === "shift-morning"
+            && url.searchParams.get("status") === "ACTIVE" && !url.searchParams.has("q");
+    });
+    const filtered = nextShiftRead();
+    await page.getByRole("option", { name: "Morning", exact: true }).click();
+    await filtered;
+    await expect(shift).toHaveText("Morning");
+    const search = page.getByLabel("Search students by name or phone");
+    await search.fill("Aarav");
+    await search.press("Enter");
+    await expect(search).not.toBeFocused();
+    await expect(cards).toHaveCount(1);
+    const cleared = nextShiftRead();
+    await page.getByRole("button", { name: "Clear search", exact: true }).click();
+    await cleared;
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("");
+    await expect(shift).toHaveText("Morning");
+    await expect(cards.first()).toBeVisible();
+    await page.getByRole("button", { name: "Tools", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Export", exact: true })).toBeEnabled();
+    await page.getByRole("menuitem", { name: "Import", exact: true }).click();
+    await expect(page).toHaveURL(/\/branch\/pilot\/onboarding\/import(?:\?|$)/);
 });
 
 test("seat details remain adjacent on desktop and use the shared modal on mobile", async ({ page }, info) => {

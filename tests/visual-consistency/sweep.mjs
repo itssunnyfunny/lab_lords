@@ -7,6 +7,7 @@ import { installStaffFixture } from '../application-design-pilot/staff-family-fi
 import { installTasksFixture } from '../application-design-pilot/tasks-family-fixture.ts';
 import { installSettingsFixture } from '../application-design-pilot/settings-family-fixture.ts';
 import { installSettingsRouteFixture } from '../application-design-pilot/settings-route-closeout-fixture.ts';
+import { organizationSnapshot } from './operations-sample-data.mjs';
 
 const origin = await verifiedPreviewOrigin("visual");
 const output = path.resolve(process.env.VISUAL_AUDIT_RUN_ROOT ? path.join(process.env.VISUAL_AUDIT_RUN_ROOT, 'sweep') : 'test-results/visual-consistency-sweep-2026-11-07');
@@ -52,12 +53,16 @@ for (const width of (process.env.AUDIT_WIDTHS||'1440,834,390,320').split(',').ma
    '**/api/branches/pilot/whatsapp/report-subscription': {operationsUiEnabled:false,subscription:null},
   };
   for (const [pattern,json] of Object.entries(whatsappDisabled)) await page.route(pattern,r=>r.request().method()==='GET'?r.fulfill({json}):r.abort());
-  await page.route('**/api/branches/pilot/shifts',async r=>{const response=await r.fetch();await r.fulfill({response,json:(await response.json()).map(row=>({...row,status:'ACTIVE'}))});});
+  await page.route('**/api/branches/pilot/shifts',async r=>{const response=await r.fetch({maxRetries:r.request().method()==='GET'?2:0});await r.fulfill({response,json:(await response.json()).map(row=>({...row,status:'ACTIVE'}))});});
   await page.route('**/api/branches/pilot/basic-overview',r=>r.fulfill({json:{branchId:'pilot',today:'2026-09-22',activeStudents:3,money:{collectedThisMonth:1900,pendingDues:2400}}}));
   await page.route('**/api/branches/pilot/dashboard/follow-ups**',r=>r.fulfill({json:{items:[{id:'followup-local-1',studentId:'student-aarav',studentName:'Aarav Mehta',phone:'+919876543210',type:'MONTHLY',periodStart:'2026-09-01T00:00:00.000Z',note:'Agreed to call again',outcome:'PROMISED_PAYMENT',nextFollowUpAt:'2026-09-29T00:00:00.000Z',completedAt:null,updatedAt:'2026-09-23T09:00:00.000Z'}],counts:{pending:1,dueToday:1,completed:0},nextCursor:null}}));
   await page.route('**/api/branches/pilot/reports?*',r=>r.fulfill({json:{columns:['Student','Amount','Status'],rows:[['Aarav Mehta',1000,'Due']],count:1,asOf:'2026-09-28T06:00:00.000Z'}}));
   await page.route('**/api/organizations/org-pilot/branches',r=>r.fulfill({json:[{id:'pilot',organizationId:'org-pilot',name:'Shanti Study Library',city:'Indore',defaultFee:1400,_count:{students:3,seats:8,shifts:2}}]}));
   await page.route('**/api/organizations/org-pilot/billing/invoices*',r=>r.fulfill({json:{items:[],nextCursor:null}}));
+  // The organization entry also reads a summary before showing its branch cards.
+  await page.route('**/api/analytics/org/org-pilot/snapshot', route => route.request().method() === 'GET'
+    ? route.fulfill({ json: organizationSnapshot })
+    : route.fulfill({ status: 405 }));
   await page.route('**/api/branches/pilot/import-sessions',r=>r.fulfill({json:[]}));
   await page.route('**/api/ai/branch/pilot',r=>r.fulfill({json:{report:{healthScore:'MODERATE_RISK',executiveSummary:'Collections need follow-up while available shifts can serve more students.',priorityFocus:'Contact students with overdue dues before planning new capacity.',keyFindings:['Two due periods need review','Open shift capacity remains available'],financialAnalysis:{observation:'Collections are below the current billed amount.',riskLevel:'MODERATE'},utilizationAnalysis:{observation:'Two of sixteen shift slots are used.',riskLevel:'MODERATE'},studentActivityAnalysis:{observation:'Three active students are enrolled.',riskLevel:'LOW'},suggestedActions:[{action:'FOLLOW_UP_OVERDUE_PAYMENTS',reason:'Review the two recorded due periods.'}],generatedAt:'2026-09-28T06:00:00.000Z'},meta:{branchId:'pilot',branchName:'Shanti Study Library',generatedAt:'2026-09-28T06:00:00.000Z'},snapshot:{branchName:'Shanti Study Library',asOf:'2026-09-28T06:00:00.000Z',seats:{total:16,occupied:2,available:14,utilizationPercent:13,shiftBreakdown:[{shiftName:'Morning',used:2,capacity:8,occupancyPercent:25}]},students:{total:3,active:3,inactive:0},payments:{dueCount:2,paidCount:2,overdueCount:2,overdueAmount:2400}},hasPendingChanges:false,risks:{total:1,items:[{type:'OVERDUE_COLLECTIONS',severity:'MEDIUM',explanation:'Two recorded due periods need owner review.'}]}}}));
   const url=origin+route+(route.includes('?')?'&':'?')+'mode=after&lang=en';

@@ -77,8 +77,8 @@ try {
     await page.locator("#language select").first().selectOption("en");
     await expect(page.locator("html")).toHaveAttribute("lang", "en-IN");
     await goto(branch + "/tasks");
-    await expect(page.getByRole("navigation", { name: "Daily navigation" }).getByRole("link", { name: "Payments" })).toHaveAttribute("href", /\/payments/);
-    await button("Open navigation").click();
+    await expect(page.getByRole("navigation", { name: "Daily navigation" }).getByRole("link", { name: "Fees" })).toHaveAttribute("href", /\/payments/);
+    await button("More navigation").click();
     await expect(languageLink).toBeVisible();
     await goto(branch + "?plan=BASIC&legacy=1");
     await button("Open navigation").click();
@@ -120,7 +120,7 @@ try {
     await button("Previous page").click();
     await expect(attendanceRow).toHaveAttribute("aria-label", firstName);
     await button("Open visits").click();
-    await page.getByLabel("Attendance date").fill("2020-01-15");
+    await page.getByLabel("Attendance date", { exact: true }).fill("2020-01-15");
     await expect(heading("No open visits")).toBeVisible();
     await page.getByLabel("Search name or phone").fill("zzabsent");
     await expect(heading("No open visits match these filters")).toBeVisible();
@@ -165,8 +165,8 @@ try {
     ok("14–16 Tasks sends one settled search, clears empty filters and returns to the first records");
 
     await goto(branch + "/reports");
-    const start = page.getByLabel("From date");
-    const end = page.getByLabel("Through date");
+    const start = page.getByLabel("From date", { exact: true });
+    const end = page.getByLabel("Through date", { exact: true });
     await expect(start).toBeVisible();
     const toDate = await end.inputValue();
     const reportRequests = [];

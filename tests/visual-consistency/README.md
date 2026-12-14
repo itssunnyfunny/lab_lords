@@ -74,7 +74,7 @@ pnpm exec node tests/visual-consistency/server.mjs
 pnpm exec node node_modules/@playwright/test/cli.js test --config tests/visual-consistency/playwright.config.ts
 $env:PLAYWRIGHT_REVIEW_EVIDENCE_DIR = Join-Path $env:VISUAL_AUDIT_RUN_ROOT 'shared-evidence'
 pnpm exec node node_modules/@playwright/test/cli.js test --config tests/visual-consistency/shared-regression.config.ts
-pnpm exec node tests/visual-consistency/sweep.mjs
+pnpm exec node --import tsx tests/visual-consistency/sweep.mjs
 pnpm exec node tests/visual-consistency/desktop-comparison.mjs
 pnpm exec node node_modules/vitest/vitest.mjs run --config tests/account-navigation/vitest.config.ts --maxWorkers 1 --testTimeout 15000
 pnpm lint
