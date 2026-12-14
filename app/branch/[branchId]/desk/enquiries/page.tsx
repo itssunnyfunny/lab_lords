@@ -55,7 +55,7 @@ export default async function Enquiries({ params, searchParams }: {
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="version" value={version} />
     </>;
-    return <RecordListPage eyebrow={t("Students")} title={t("Enquiry callbacks")}
+    return <RecordListPage className="ui-enquiries" eyebrow={t("Students")} title={t("Enquiry callbacks")}
         description={t("Track people who ask about joining. Set a call date, record their decision and admit them when they are ready.")}
         actions={<>
             <Link href={root + "/students"} className={appActionClassName()}>{t("Students")}</Link>
@@ -70,13 +70,13 @@ export default async function Enquiries({ params, searchParams }: {
                     <DeskField label="Source" name="source">
                         {ENQUIRY_SOURCES.map(source => <option key={source} value={source}>{t(source)}</option>)}
                     </DeskField>
-                    <DeskField label="Callback date" name="nextContact" type="date" defaultValue={data.today} required />
+                    <DeskField label="Callback date" name="nextContact" type="date" today={data.today} defaultValue={data.today} required />
                     <DeskField label="Assigned to" name="assigneeId" defaultValue={user.id} required>{staffOptions}</DeskField>
                 </div>
             </DeskAction>}
         </>}>
         <RecordListSurface label="Enquiry callbacks" toolbar={
-            <nav aria-labelledby="enquiry-status" className="flex flex-wrap gap-1.5">
+            <nav aria-labelledby="enquiry-status" className="ui-enquiry-views">
                 <span className="sr-only" id="enquiry-status">{t("Enquiry status")}</span>
                 {Object.entries(views).map(([key, label]) => <Link key={key} href={"?view=" + key}
                     aria-current={view === key ? "page" : undefined} className={appActionClassName(view === key ? "primary" : "quiet")}>
@@ -95,20 +95,20 @@ export default async function Enquiries({ params, searchParams }: {
                     const late = row.nextContact < data.today;
                     const status = open ? late ? "Callback overdue" : row.nextContact === data.today ? "Due today" : "Scheduled"
                         : row.studentId ? "Admitted" : "Closed";
-                    return <article key={row.id} id={"enquiry-" + row.id} className="ui-panel--compact ui-record-card flex min-w-0 flex-col gap-3 p-4">
+                    return <article key={row.id} id={"enquiry-" + row.id} className="ui-panel--compact ui-record-card ui-enquiry-card flex min-w-0 flex-col gap-3 p-4">
                         <header className="flex flex-wrap items-start justify-between gap-2">
                             <div className="min-w-0">
-                                <h2 className="break-words text-base font-semibold">{row.name}</h2>
-                                <a className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" href={"tel:" + row.phone.replaceAll(" ", "")}>
+                                <h2 className="ui-record-card-name break-words">{row.name}</h2>
+                                <a className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-primary hover:underline" href={"tel:" + row.phone.replaceAll(" ", "")}>
                                     <Phone size={14} aria-hidden="true" />{row.phone}
                                 </a>
                             </div>
-                            <div className="grid justify-items-start gap-1">
+                            <div className="ui-enquiry-due">
                                 <Badge variant={open ? late ? "danger" : "warning" : row.studentId ? "success" : "default"}>{t(status)}</Badge>
-                                {open && <time className="text-xs text-textSecondary" dateTime={row.nextContact}>{dateLabel(row.nextContact)}</time>}
+                                {open && <time dateTime={row.nextContact}>{dateLabel(row.nextContact)}</time>}
                             </div>
                         </header>
-                        <dl className="grid grid-cols-2 gap-3 text-sm">
+                        <dl className="ui-enquiry-facts">
                             <div><dt className="text-xs text-textSecondary">{t("Preferred shift")}</dt><dd className="break-words">{row.preference || "—"}</dd></div>
                             <div><dt className="text-xs text-textSecondary">{t("Assigned to")}</dt><dd>{row.assignee.name ?? t("Branch staff")}</dd></div>
                         </dl>
@@ -116,7 +116,7 @@ export default async function Enquiries({ params, searchParams }: {
                             <p className="text-xs text-textSecondary">{t(row.outcome ? "Last call" : "Source")} · {t(row.source)}</p>
                             {row.outcome && <p className="break-words">{row.outcome}</p>}
                             {!!row.callbacks.length && <details>
-                                <summary className="cursor-pointer py-1 text-xs font-semibold text-primary">{t("Recent callback notes")}</summary>
+                                <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-primary">{t("Recent callback notes")}</summary>
                                 <ol>{row.callbacks.map(note => <li key={note.version} className="py-1">
                                     <time dateTime={note.createdAt.toISOString()}>{dateLabel(attendanceDay(note.createdAt, data.timezone))}</time>
                                     {" · "}{note.actor.name ?? t("Branch staff")} · {note.outcome}
@@ -125,7 +125,7 @@ export default async function Enquiries({ params, searchParams }: {
                         </div>
                         {row.studentId && <Link className={appActionClassName()} href={root + "/students/" + row.studentId}>{t("Open student record")}</Link>}
                         {access.canWrite && open && <>
-                            <div className="mt-auto flex flex-wrap gap-2">
+                            <div className="ui-admission-actions mt-auto">
                                 <DeskAction label="Record callback" action={change} submit="Save callback" variant="primary"
                                     description={<>{row.name} · {row.phone}</>}>
                                     {actions(row.id, row.version)}
@@ -151,7 +151,7 @@ export default async function Enquiries({ params, searchParams }: {
                                     {actions(row.id, row.version)}
                                     <input type="hidden" name="studentId" value={student.id} />
                                 </DeskForm>)}
-                            </section> : <Link className="text-xs font-medium text-textSecondary hover:underline" href={`?view=${view}&page=${page}&match=${row.id}#enquiry-${row.id}`}>{t("Already admitted? Find a matching student")}</Link>}
+                            </section> : <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline" href={`?view=${view}&page=${page}&match=${row.id}#enquiry-${row.id}`}>{t("Already admitted? Find a matching student")}</Link>}
                         </>}
                     </article>;
                 })}

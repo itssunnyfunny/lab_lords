@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { formControlClass } from "@/components/ui/formSurface";
-import { DeskField } from "./DeskForm";
+import { DeskField, DeskSelect } from "./DeskForm";
 
 type Member = { id: string; name: string; phone: string | null };
 
@@ -29,8 +29,8 @@ export function WaitingApplicantFields({ branchId }: { branchId: string }) {
         return () => { clearTimeout(timeout); controller.abort(); };
     }, [branchId, registered, member, query]);
     return <>
-        <fieldset className="flex flex-wrap gap-4 text-sm"><legend className="mb-2 font-semibold">{t.owned("Applicant")}</legend>
-            {[false, true].map(value => <label key={String(value)} className="inline-flex items-center gap-2">
+        <fieldset className="ui-applicant-type"><legend>{t.owned("Applicant")}</legend>
+            {[false, true].map(value => <label key={String(value)}>
                 <input type="radio" name="applicantType" value={value ? "member" : "new"} checked={registered === value} onChange={() => setRegistered(value)} />
                 {t.owned(value ? "Registered student" : "New applicant")}
             </label>)}</fieldset>
@@ -39,17 +39,18 @@ export function WaitingApplicantFields({ branchId }: { branchId: string }) {
             <DeskField label="Mobile number" name="phone" type="tel" required />
         </> : <>
             <label className="grid gap-1.5 text-sm">{t.owned("Search active students")}
-                <input className={formControlClass} type="search" value={query} onChange={e => {
+                <input className={formControlClass} type="search" value={query} autoComplete="off"
+                    onKeyDown={event => {
+                        if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+                    }} onChange={e => {
                     setQuery(e.target.value); setRows([]); setMember(null); setStatus(e.target.value.trim().length >= 2 ? "loading" : "idle");
                 }} /></label>
-            {member ? <p className="text-sm"><strong>{member.name}</strong> · {member.phone}
+            {member ? <p className="ui-waiting-selected" role="status"><strong>{member.name}</strong> <span>{member.phone}</span>
                 <input type="hidden" name="name" value={member.name} /><input type="hidden" name="phone" value={member.phone ?? ""} /></p> :
-                <label className="grid gap-1.5 text-sm">{t.owned("Registered student")}
-                    <select className={formControlClass} value="" required onChange={e => setMember(rows.find(row => row.id === e.target.value) ?? null)}>
-                        <option value="">{t.owned("Choose a student")}</option>
-                        {rows.map(row => <option key={row.id} value={row.id} disabled={!row.phone}>{row.name} · {row.phone}</option>)}
-                    </select>
-                </label>}
+                <DeskSelect label="Registered student" value="" required onValueChange={id => setMember(rows.find(row => row.id === id) ?? null)}>
+                    <option value="" disabled>{t.owned("Choose a student")}</option>
+                    {rows.map(row => <option key={row.id} value={row.id} disabled={!row.phone}>{row.name} · {row.phone}</option>)}
+                </DeskSelect>}
             {!member && status === "loading" && <p role="status">{t("Loading…")}</p>}
             {!member && status === "ready" && !rows.length && <p role="status">{t.owned("No matching students.")}</p>}
             {!member && status === "error" && <p role="alert">{t.owned("Failed to load students")}</p>}

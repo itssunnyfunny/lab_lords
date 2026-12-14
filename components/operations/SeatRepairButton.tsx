@@ -1,17 +1,18 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Wrench } from "lucide-react";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { AppButton, Dialog } from "@/components/ui";
-import { formControlClass } from "@/components/ui/formSurface";
+import { formControlClass, formErrorBannerClass, formLabelClass } from "@/components/ui/formSurface";
 import { changeSeatRepair } from "@/app/branch/[branchId]/seats/repair-action";
 
 export function SeatRepairButton({ branchId, seatId, label, reason, revision, onChanged, iconOnly = false }: {
     branchId: string; seatId: string; label: string; reason?: string | null; revision: number; onChanged?: () => void | Promise<void>; iconOnly?: boolean;
 }) {
     const t = useTranslation();
+    const formId = useId();
     const router = useRouter();
     const [open, setOpen] = useState(false);
     const [draft, setDraft] = useState("");
@@ -37,19 +38,25 @@ export function SeatRepairButton({ branchId, seatId, label, reason, revision, on
             setPending(false);
         }
     }
-    return <div className="grid gap-2">
+    function close() {
+        if (!submitting.current) { setOpen(false); setError(""); }
+    }
+    return <div className="ui-repair-control grid min-w-0 gap-2">
         <AppButton type="button" icon={Wrench} density="compact" variant="secondary" className={iconOnly ? "!size-11" : "!min-h-11"} isLoading={pending && !open}
             title={t.owned(action) + " · " + label} aria-label={iconOnly ? t.owned(action) + " · " + label : undefined}
             onClick={() => { setError(""); if (reason) void save(); else setOpen(true); }}>{iconOnly ? null : t.owned(action)}</AppButton>
-        {error && !open && <p role="alert">{t.owned(error)}</p>}
+        {error && !open && <p role="alert" className={formErrorBannerClass + " p-2 text-sm"}>{t.owned(error)}</p>}
         <Dialog open={open} title={t.owned("Mark under repair")} description={t("Seat {label}", { label })}
-            closeDisabled={pending} onClose={() => { if (!pending) { setOpen(false); setError(""); } }} className="max-w-md">
-            <form className="grid gap-4" onSubmit={event => { event.preventDefault(); void save(); }}>
-                <label className="grid gap-1.5 text-sm">{t.owned("Repair reason")}
-                    <input required maxLength={160} className={formControlClass} value={draft} onChange={e => setDraft(e.target.value)} /></label>
+            closeDisabled={pending} onClose={close} className="max-w-md ui-mobile-form ui-seat-repair"
+            footer={<>
+                <AppButton onClick={close} disabled={pending}>{t("Cancel")}</AppButton>
+                <AppButton variant="primary" form={formId} type="submit" isLoading={pending} disabled={!draft.trim()}>{t.owned("Mark under repair")}</AppButton>
+            </>}>
+            <form id={formId} className="grid gap-4" onSubmit={event => { event.preventDefault(); void save(); }}>
+                <label className="grid min-w-0 gap-1.5"><span className={formLabelClass}>{t.owned("Repair reason")}</span>
+                    <textarea required rows={3} maxLength={160} disabled={pending} className={formControlClass + " min-h-24 resize-y px-3 py-2"} value={draft} onChange={e => setDraft(e.target.value)} /></label>
                 <p className="text-sm text-[color:var(--text-secondary)]">{t.owned("This seat will be unavailable in every shift until reopened.")}</p>
-                {error && <p role="alert">{t.owned(error)}</p>}
-                <AppButton variant="primary" type="submit" isLoading={pending} disabled={!draft.trim()}>{t.owned("Mark under repair")}</AppButton>
+                {error && <p role="alert" className={formErrorBannerClass + " p-3 text-sm"}>{t.owned(error)}</p>}
             </form>
         </Dialog>
     </div>;

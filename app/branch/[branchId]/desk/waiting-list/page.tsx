@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Clock, ListOrdered, Phone } from "lucide-react";
+import { ListOrdered, Phone } from "lucide-react";
 import { DeskField } from "@/components/operations/DeskForm";
 import { DeskAction } from "@/components/operations/DeskAction";
 import { WaitingApplicantFields } from "@/components/operations/WaitingApplicantFields";
@@ -10,7 +10,7 @@ import { OwnedLabel } from "@/components/settings/LocalizedText";
 import { AppPanel, PageShell } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
 import { appActionClassName } from "@/components/ui/AppButton";
-import { pageDescriptionClass, pageMutedTextClass, pageTitleClass } from "@/components/ui/pageSurface";
+import { pageDescriptionClass, pageTitleClass } from "@/components/ui/pageSurface";
 import { deskViewer, deskMutation } from "@/lib/deskActions";
 import { deskPage } from "@/lib/deskInput";
 import { attendanceDay } from "@/lib/attendance";
@@ -53,7 +53,7 @@ export default async function WaitingList({ params, searchParams }: {
         "use server";
         return deskMutation(branchId, "waiting-list", actor => Waitlist.seat(actor, branchId, { id, version, seatId }));
     }
-    return <PageShell maxWidth="content">
+    return <PageShell maxWidth="content" className="ui-waiting-page">
         <header className="ui-record-header flex flex-wrap items-end justify-between gap-4">
             <div><h1 className={pageTitleClass}><OwnedLabel text="Shift waiting list" /></h1>
                 <p className={pageDescriptionClass}><OwnedLabel text="Call applicants in order, record an offer, then assign an available seat." /></p></div>
@@ -68,7 +68,7 @@ export default async function WaitingList({ params, searchParams }: {
                 <DeskField label="Acceptable alternatives" name="alternatives" maxLength={160} />
             </DeskAction>}
         </header>
-        <nav aria-labelledby="queue-filters" className="flex flex-wrap items-center gap-2">
+        <nav aria-labelledby="queue-filters" className="ui-waiting-filters flex flex-wrap items-center gap-2">
             <span className="sr-only" id="queue-filters"><OwnedLabel text="Queue filters" /></span>
             {[{ id: "", name: "" }, ...shifts].map(s => {
                 const active = (query.shift ?? "") === s.id;
@@ -82,24 +82,28 @@ export default async function WaitingList({ params, searchParams }: {
             {!rows.length && <div className="grid justify-items-start gap-3 py-5"><p><OwnedLabel text="No entries in this queue." /></p>
                 {!history && (query.shift || page > 1) && <Link className={appActionClassName()} href={href("", false)}><OwnedLabel text="Show all waiting applicants" /></Link>}
             </div>}
-            <div className="divide-y divide-[color:var(--ui-table-divider)]">{rows.map(r => {
+            <div className="ui-waiting-list">{rows.map(r => {
                 const expired = r.status === "OFFERED" && (!r.offerUntil || r.offerUntil < today);
                 const room = r.name + " · " + r.shift.name;
-                return <article key={r.id} aria-labelledby={`applicant-${r.id}`} className="grid gap-3 py-4">
+                const joined = attendanceDay(r.createdAt, timezone);
+                return <article key={r.id} aria-labelledby={`applicant-${r.id}`} className="ui-waiting-record">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div><h2 id={`applicant-${r.id}`} className="text-base font-semibold">{r.name}</h2><span className="text-sm">{r.shift.name}</span></div>
+                        <div><h2 id={`applicant-${r.id}`} className="text-base font-semibold">{r.name}</h2>
+                            <span className="ui-waiting-phone"><Phone size={14} aria-hidden="true" />{r.phone}</span></div>
                         <Badge variant={expired ? "danger" : r.status === "OFFERED" ? "warning" : r.status === "SEATED" ? "success" : "default"}>
                             <OwnedLabel text={expired ? "Offer expired" : statusLabels[r.status] ?? r.status} />
                         </Badge>
                     </div>
-                    <div className={pageMutedTextClass + " flex flex-wrap items-center gap-x-5 gap-y-2 text-sm"}>
-                        <span className="inline-flex items-center gap-1.5"><Phone size={14} aria-hidden="true" />{r.phone}</span>
-                        <span className="inline-flex items-center gap-1.5"><Clock size={14} aria-hidden="true" /><OwnedLabel text="Joined waiting list" /> · {dateLabel(attendanceDay(r.createdAt, timezone))}</span>
-                        {r.offerUntil && <span><OwnedLabel text="Reply by" /> · {dateLabel(r.offerUntil)}</span>}
-                    </div>
+                    <dl className="ui-waiting-facts">
+                        <div><dt><OwnedLabel text="Preferred shift" /></dt><dd>{r.shift.name}</dd></div>
+                        <div><dt><OwnedLabel text="Joined waiting list" /></dt><dd><time dateTime={joined}>{dateLabel(joined)}</time></dd></div>
+                        {r.offerUntil && <div><dt><OwnedLabel text="Reply by" /></dt>
+                            <dd className={expired ? "text-[color:var(--ui-tone-danger-text)]" : undefined}><time dateTime={r.offerUntil}>{dateLabel(r.offerUntil)}</time></dd>
+                        </div>}
+                    </dl>
                     {r.alternatives && <p className="text-sm"><strong><OwnedLabel text="Acceptable alternatives" /></strong> · {r.alternatives}</p>}
                     {r.outcome && <p className="text-sm"><strong><OwnedLabel text="Desk note" /></strong> · {r.outcome}</p>}
-                    {!history && access.canWrite && <div className="flex flex-wrap gap-2">
+                    {!history && access.canWrite && <div className="ui-waiting-actions">
                         {access.permissions.seat_allocation && <WaitingListSeatDialog
                             branchId={branchId} entryId={r.id} version={r.version} shiftId={r.shiftId} name={r.name} phone={r.phone} shiftName={r.shift.name}
                             currentOffer={r.status === "OFFERED" && !expired} today={today} saveOffer={offer}
@@ -108,14 +112,14 @@ export default async function WaitingList({ params, searchParams }: {
                             description={room} variant={!access.permissions.seat_allocation && (r.status === "WAITING" || expired) ? "primary" : "secondary"} success="Offer saved">
                             {keys(r)}
                             <p className="text-sm"><OwnedLabel text="An offer keeps the applicant in the queue until you assign a seat." /></p>
-                            <DeskField label="Reply by" name="until" type="date" min={today} defaultValue={r.offerUntil && r.offerUntil >= today ? r.offerUntil : today} required />
+                            <DeskField label="Reply by" name="until" type="date" today={today} min={today} defaultValue={r.offerUntil && r.offerUntil >= today ? r.offerUntil : today} required />
                             <DeskField label="Contact outcome or reason for skipping ahead" name="note" maxLength={240} />
                         </DeskAction>
                         <DeskAction label="Close entry" submit="Close entry" variant="quiet" danger action={close} description={room} success="Entry closed">
                             {keys(r)}<DeskField label="Reason" name="note" maxLength={240} required />
                         </DeskAction>
                     </div>}
-                    {history && r.studentId && <Link className="w-fit text-sm underline" href={`/branch/${branchId}/students/${r.studentId}`}><OwnedLabel text="Open student record" /></Link>}
+                    {history && r.studentId && <Link className="inline-flex min-h-11 w-fit items-center text-sm underline" href={`/branch/${branchId}/students/${r.studentId}`}><OwnedLabel text="Open student record" /></Link>}
                 </article>;
             })}</div>
         </AppPanel>
