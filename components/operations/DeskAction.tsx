@@ -68,7 +68,7 @@ export function DeskAction({ label, submit, action, children, description, varia
             {t.owned(label)}
         </AppButton>
         <Dialog open={open} title={t.owned(label)} description={description} onClose={close} closeDisabled={pending}
-            className="max-w-lg" footer={<>
+            className={danger ? "ui-desk-dialog max-w-lg" : "ui-desk-dialog ui-mobile-form max-w-lg"} footer={<>
                 <AppButton disabled={pending} onClick={close}>{t("Cancel")}</AppButton>
                 <AppButton form={formId} type="submit" variant={danger ? "danger" : "primary"} isLoading={pending}>
                     {t.owned(submit)}

@@ -30,6 +30,14 @@ describe("desk drafts before switching branches", () => {
         expect(hasUnsavedDeskForm(root)).toBe(false);
     });
 
+    it("compares controlled dates with the original day even when the browser default follows the value", () => {
+        const day = { value: "2026-12-02", defaultValue: "2026-12-02", dataset: { deskInitial: "2026-12-01" } };
+        const { root } = desk(day);
+        expect(hasUnsavedDeskForm(root)).toBe(true);
+        day.value = day.dataset.deskInitial;
+        expect(hasUnsavedDeskForm(root)).toBe(false);
+    });
+
     it("recognizes implicit and explicit default options as well as changed choices", () => {
         const first = { value: "rent", defaultSelected: false, disabled: false };
         const second = { value: "repairs", defaultSelected: false, disabled: false };

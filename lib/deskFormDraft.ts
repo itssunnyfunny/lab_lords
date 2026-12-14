@@ -17,6 +17,7 @@ export function hasUnsavedDeskForm(root: ParentNode | null) {
         if ("checked" in control && (control.type === "checkbox" || control.type === "radio")) {
             return control.checked !== control.defaultChecked;
         }
-        return control.value !== control.defaultValue;
+        // Controlled calendar inputs update defaultValue as the user edits.
+        return control.value !== (control.dataset?.deskInitial ?? control.defaultValue);
     });
 }

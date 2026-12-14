@@ -9,6 +9,7 @@
 @import "../styles/record-foundation.css";
 @import "../styles/choice-controls.css";
 @import "../styles/date-fields.css";
+@import "../styles/desk-records.css";
 @plugin "tailwind-scrollbar";
 
 body {
