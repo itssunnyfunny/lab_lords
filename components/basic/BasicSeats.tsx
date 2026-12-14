@@ -1,14 +1,17 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Ref } from "react";
 import { Wrench } from "lucide-react";
 import { SeatRepairButton } from "@/components/operations/SeatRepairButton";
 import type { Shift } from "@/app/generated/prisma/browser";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { basicRequest } from "./useBasicOperation";
 import { seatLabel, type SeatMap } from "./data";
-export function BasicSeatMap({ branchId, shifts, shiftId, selected, sourceIds, multiShiftId, revision, onShift, onSeat, onAvailability, onRepairChanged }: {
+export type BasicSeatChoice = Pick<SeatMap["seats"][number], "seatId" | "label">;
+
+export function BasicSeatMap({ branchId, shifts, shiftId, selected, sourceIds, multiShiftId, revision, onShift, onSeat, onAvailability, onRepairChanged, activeShiftRef }: {
     onRepairChanged?: () => void;
-    onAvailability?: (summary:{available:number;total:number;shift:string}|null)=>void; branchId: string; shifts: Shift[]; shiftId: string; selected: string; sourceIds: string; multiShiftId?: string; revision: number; onShift: (id: string) => void; onSeat: (id: string) => void;
+    activeShiftRef?: Ref<HTMLButtonElement>;
+    onAvailability?: (summary:{available:number;total:number;shift:string}|null)=>void; branchId: string; shifts: Shift[]; shiftId: string; selected: string; sourceIds: string; multiShiftId?: string; revision: number; onShift: (id: string) => void; onSeat: (choice: BasicSeatChoice | null) => void;
 }) {
     const t = useTranslation(), [map,setMap] = useState<SeatMap | null>(null), [error,setError] = useState(""), [loading,setLoading] = useState(false), [retry,setRetry] = useState(0);
     const canRepair = !!onRepairChanged && !sourceIds;
@@ -23,11 +26,11 @@ export function BasicSeatMap({ branchId, shifts, shiftId, selected, sourceIds, m
         return () => controller.abort();
     }, [branchId,shiftId,sourceIds,multiShiftId,revision,retry,onAvailability,canRepair]);
     useEffect(() => {
-        if (selected && map?.seats.some(seat => seat.seatId === selected && seat.repairReason)) onSeat("");
+        if (selected && map?.seats.some(seat => seat.seatId === selected && seat.repairReason)) onSeat(null);
     }, [selected, map, onSeat]);
     return <section className="bp-seat-panel" aria-label={t.owned("Seat availability")}>
         <header><h2>{t.owned("Seat availability")}</h2></header>
-        <div className="bp-shifts" role="group" aria-label={t.owned("Choose a shift")}>{shifts.filter(s => s.status === "ACTIVE").map(s => <button key={s.id} aria-pressed={s.id === shiftId} onClick={() => onShift(s.id)}><strong>{s.name}</strong><small>{s.startTime ?? "00:00"} – {s.endTime ?? "24:00"}</small></button>)}</div>
+        <div className="bp-shifts" role="group" aria-label={t.owned("Choose a shift")}>{shifts.filter(s => s.status === "ACTIVE").map(s => <button key={s.id} ref={s.id === shiftId ? activeShiftRef : undefined} aria-pressed={s.id === shiftId} onClick={() => onShift(s.id)}><strong>{s.name}</strong><small>{s.startTime ?? "00:00"} – {s.endTime ?? "24:00"}</small></button>)}</div>
         {!shifts.some(s => s.status === "ACTIVE") && <p className="bp-empty">{t.owned("Add a shift in Library setup to view available seats.")}</p>}
         {loading && <p className="bp-empty" role="status">{t("Loading…")}</p>}
         {error && <div className="bp-empty" role="alert"><p>{t.error(error)}</p><button className="bp-button" onClick={() => setRetry(v=>v+1)}>{t("Retry")}</button></div>}
@@ -37,10 +40,10 @@ export function BasicSeatMap({ branchId, shifts, shiftId, selected, sourceIds, m
             const status = seat.repairReason ? "Under repair" : seat.occupied ? "Occupied" : "Available";
             const selection = <button key={seat.seatId} className={unavailable ? "is-occupied" : seat.seatId === selected ? "is-selected" : ""} disabled={unavailable}
                 title={seat.repairReason || undefined} aria-pressed={!unavailable && seat.seatId === selected}
-                aria-label={t.owned("Seat") + " " + seatLabel(seat.label) + ", " + t.owned(status)} onClick={() => onSeat(seat.seatId)}>
+                aria-label={t.owned("Seat") + " " + seatLabel(seat.label) + ", " + t.owned(status)} onClick={() => onSeat({ seatId: seat.seatId, label: seatLabel(seat.label) })}>
                 {seatLabel(seat.label)}{seat.repairReason && <Wrench size={12} aria-hidden="true" />}</button>;
             if (!canRepair || seat.repairRevision === undefined || seat.hasActiveAllocation !== false) return selection;
-            return <div key={seat.seatId} className="grid grid-cols-[minmax(0,1fr)_2.5rem] gap-1">
+            return <div key={seat.seatId} className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-1">
                 {selection}
                 <SeatRepairButton seatId={seat.seatId} branchId={branchId} label={seat.label} reason={seat.repairReason} revision={seat.repairRevision}
                     onChanged={onRepairChanged} iconOnly />

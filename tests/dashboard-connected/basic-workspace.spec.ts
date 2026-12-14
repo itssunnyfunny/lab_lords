@@ -225,7 +225,7 @@ test("Basic lifecycle ends enrollment and previews the first fee on rejoining",a
  const { firstStudentRejoiningDueDate, studentRejoiningToday }=await import("../../utils/studentRejoiningDate");
  const { financialCalendarDate }=await import("../../lib/feeReceiptDates");
  const rejoinedOn=studentRejoiningToday();
- await dialog.getByLabel("Rejoining date").fill(rejoinedOn);
+ await dialog.getByLabel("Rejoining date", { exact: true }).fill(rejoinedOn);
  await expect(dialog).toContainText("First new monthly fee date is "+financialCalendarDate(firstStudentRejoiningDueDate(rejoinedOn)!)+".");
  await shot(page,"status-reactivate-mobile");
  await confirm.click();

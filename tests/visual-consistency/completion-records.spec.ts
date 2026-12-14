@@ -66,3 +66,18 @@ test("seat tiles have one availability state with consistent selection and assig
     const audit=await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze();
     expect(audit.violations.filter(item=>["critical","serious"].includes(item.impact!))).toEqual([]);
 });
+
+test("Basic shows factual seat and fee states when there is no action to take", async ({ page }) => {
+    await installSettingsRouteFixture(page);
+    await page.route("**/api/branches/pilot/basic-overview", route => route.fulfill({ json: {
+        branchId: "pilot", today: "2026-09-22", activeStudents: 3, money: { collectedThisMonth: 1900, pendingDues: 2400 },
+    } }));
+    await open(page, "/branch/pilot/students?plan=BASIC&legacy=1");
+    await expect(page.locator(".bp-student-row").filter({ hasText: "Ravi Kumar" })).toContainText("No seat assigned");
+    await open(page, "/branch/pilot/fees?plan=BASIC&legacy=1");
+    const settled = page.locator(".bp-fee-row").filter({ hasText: "Nisha Verma" });
+    await expect(settled).toContainText("No outstanding dues");
+    await expect(settled.getByRole("button", { name: "Record payment" })).toHaveCount(0);
+    const owing = page.locator(".bp-fee-row").filter({ hasText: "Aarav Mehta" });
+    await expect(owing.getByRole("button", { name: "Record payment" })).toBeEnabled();
+});
