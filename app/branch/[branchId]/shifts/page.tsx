@@ -7,7 +7,6 @@ import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { appActionClassName } from "@/components/ui/AppButton";
 import type { ShiftImpactAnalysis } from "@/services/shift.service";
-import { Badge } from "@/components/ui/Badge";
 import { AppButton, AppPanel, AppSelect, Dialog, PageLoadingSkeleton, PageShell, useToast } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -30,7 +29,6 @@ import {
     pageErrorStateClass,
     pageInsetHoverClass,
     pageInsetSurfaceClass,
-    pageMetaPillClass,
     pageMutedTextClass,
     pageSubtleTextClass,
     pageTableBodyDividerClass,
@@ -945,7 +943,7 @@ function OptionCard({ selected, onClick, icon, title, description, variant, chil
 type RowAction = RowActionsMenuItem;
 
 function RowActions({ actions }: { actions: RowAction[] }) {
-    return <RowActionsMenu actions={actions} menuWidthClassName="w-40" />;
+    return <RowActionsMenu actions={actions} menuWidthClassName="w-40" menuClassName="ui-shift-actions-menu" />;
 }
 
 // ─── Type Picker Dialog ────────────────────────────────────────────────────────
@@ -1258,7 +1256,8 @@ function ShiftsContent({
     const targetShiftId = searchParams.get("shiftId");
     const waitingListPath = `/branch/${branchId}/desk/waiting-list`;
     const shiftQueue = (shift: Shift) => showWaitingList && (
-        <Link href={waitingListPath + "?shift=" + encodeURIComponent(shift.id)} className="inline-flex min-h-9 items-center text-sm font-medium underline underline-offset-4">
+        <Link href={waitingListPath + "?shift=" + encodeURIComponent(shift.id)} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
+            aria-label={t.owned("Shift waiting list") + " · " + shift.name}>
             {t.owned("Shift waiting list")}
         </Link>
     );
@@ -1327,7 +1326,7 @@ function ShiftsContent({
     useEffect(() => {
         if (loading || !targetShiftId) return;
 
-        const desktop = window.matchMedia("(min-width: 768px)").matches;
+        const desktop = window.matchMedia("(min-width: 1024px)").matches;
         const destinationIds = desktop
             ? [`shift-row-${targetShiftId}`, `shift-card-${targetShiftId}`]
             : [`shift-card-${targetShiftId}`, `shift-row-${targetShiftId}`];
@@ -1437,109 +1436,62 @@ function ShiftsContent({
         },
     ];
 
+    const records = [...shifts, ...multiShifts];
+    const shiftKind = (record: Shift | MultiShift) =>
+        "components" in record ? t("Multi-shift") : record.isReserved ? t("Reserved shift") : t("Primary");
+    const timeWindow = (slot: Pick<Shift, "startTime" | "endTime">) =>
+        slot.startTime && slot.endTime ? `${slot.startTime} – ${slot.endTime}` : t("No time limit");
+
+    const renderTimings = (record: Shift | MultiShift) => (
+        <div className="capacity-shift-lines">
+            {"components" in record ? record.components.map(slot => (
+                <div className="capacity-shift-window" key={slot.shiftId}>
+                    <span>{slot.shiftName}</span>
+                    <span>{timeWindow(slot)}</span>
+                </div>
+            )) : <span className="capacity-time">{timeWindow(record)}</span>}
+        </div>
+    );
+
+    const renderActions = (record: Shift | MultiShift) => showManageActions ? (
+        <RowActions actions={"components" in record ? multiShiftActions(record) : primaryShiftActions(record)} />
+    ) : (
+        <span className="capacity-kind" title={shiftManageHelpText}>{t("View only")}</span>
+    );
+
     const shiftCards = (
-        <div className="grid gap-4">
-            {shifts.map(shift => (
-                <div
-                    key={shift.id}
-                    id={`shift-card-${shift.id}`}
-                    tabIndex={targetShiftId === shift.id ? -1 : undefined}
-                    aria-current={targetShiftId === shift.id ? "true" : undefined}
-                    aria-label={targetShiftId === shift.id ? `${shift.name}, selected search result` : undefined}
-                    className={cn(
-                        "ui-panel--compact p-4 transition-colors hover:border-[color:var(--ui-card-hover-border)]",
-                        targetShiftId === shift.id && "bg-[color:var(--ui-tone-info-bg)] outline outline-2 outline-[color:var(--ui-focus-ring)]"
-                    )}
+        <div className="ui-shift-cards capacity-shifts">
+            {records.map(record => (
+                <article
+                    key={record.id}
+                    id={`shift-card-${record.id}`}
+                    tabIndex={targetShiftId === record.id ? -1 : undefined}
+                    aria-current={targetShiftId === record.id ? "true" : undefined}
+                    aria-label={targetShiftId === record.id ? `${record.name}, selected search result` : undefined}
+                    className="ui-panel--compact capacity-shift"
                 >
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                            <p className="break-words font-semibold text-[color:var(--text-primary)]">{shift.name}</p>
-                            {shiftQueue(shift)}
-                            <div className="mt-2">
-                                <Badge variant="cyan">
-                                    {t("PRIMARY")}</Badge>
-                            </div>
+                    <header>
+                        <div>
+                            <h2>{record.name}</h2>
+                            <p className="capacity-kind">{shiftKind(record)}</p>
+                            {!("components" in record) && shiftQueue(record)}
                         </div>
-                        {showManageActions ? (
-                            <RowActions actions={primaryShiftActions(shift)} />
-                        ) : (
-                            <span className={cn("text-xs", pageSubtleTextClass)} title={shiftManageHelpText}>
-                                {t("View only")}</span>
-                        )}
+                        {renderActions(record)}
+                    </header>
+                    <div className="capacity-shift-details">
+                        {renderTimings(record)}
+                        <p className="capacity-plan-price">
+                            <strong>{formatPrice(record.price)}</strong>
+                            <span>{t("Monthly fee")}</span>
+                        </p>
                     </div>
-
-                    <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                        <div className="min-w-0">
-                            <div className={cn("text-xs", pageSubtleTextClass)}>{t("Time Window")}</div>
-                            <div className={cn("mt-1 whitespace-nowrap tabular-nums", pageMutedTextClass)}>
-                                {shift.startTime && shift.endTime ? (
-                                    <span className="text-sm tabular-nums">{shift.startTime} - {shift.endTime}</span>
-                                ) : (
-                                    <span className={cn("text-xs italic", pageSubtleTextClass)}>{t("No time limit")}</span>
-                                )}
-                            </div>
-                        </div>
-                        <div className="min-w-0">
-                            <div className={cn("text-xs", pageSubtleTextClass)}>{t("Monthly student fee")}</div>
-                            <div className="mt-1 font-semibold text-[color:var(--text-primary)]">{formatPrice(shift.price)}</div>
-                        </div>
-                    </div>
-                </div>
-            ))}
-
-            {multiShifts.map(ms => (
-                <div
-                    key={ms.id}
-                    id={`shift-card-${ms.id}`}
-                    tabIndex={targetShiftId === ms.id ? -1 : undefined}
-                    aria-current={targetShiftId === ms.id ? "true" : undefined}
-                    aria-label={targetShiftId === ms.id ? `${ms.name}, selected search result` : undefined}
-                    className={cn(
-                        "ui-panel--compact p-4 transition-colors hover:border-[color:var(--ui-card-hover-border)]",
-                        targetShiftId === ms.id && "bg-[color:var(--ui-tone-info-bg)] outline outline-2 outline-[color:var(--ui-focus-ring)]"
-                    )}
-                >
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                            <p className="break-words font-semibold text-[color:var(--text-primary)]">{ms.name}</p>
-                            <div className="mt-2">
-                                <Badge variant="purple">
-                                    {t("MULTI-SHIFT")}</Badge>
-                            </div>
-                        </div>
-                        {showManageActions ? (
-                            <RowActions actions={multiShiftActions(ms)} />
-                        ) : (
-                            <span className={cn("text-xs", pageSubtleTextClass)} title={shiftManageHelpText}>
-                                {t("View only")}</span>
-                        )}
-                    </div>
-
-                    <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                        <div className="min-w-0">
-                            <div className={cn("text-xs", pageSubtleTextClass)}>{t("Included timings")}</div>
-                            <div className={cn("mt-1 text-xs", pageMutedTextClass)}>{t("{count} combined", { count: ms.components.length })}</div>
-                        </div>
-                        <div className="min-w-0">
-                            <div className={cn("text-xs", pageSubtleTextClass)}>{t("Monthly student fee")}</div>
-                            <div className="mt-1 font-semibold text-[color:var(--text-primary)]">{formatPrice(ms.price)}</div>
-                        </div>
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                        {ms.components.map(c => (
-                            <span key={c.shiftId} className="rounded border border-[color:var(--ui-form-surface-border)] bg-[color:var(--ui-form-surface-bg)] px-2 py-1 text-xs text-[color:var(--text-secondary)]">
-                                {c.shiftName}
-                            </span>
-                        ))}
-                    </div>
-                </div>
+                </article>
             ))}
         </div>
     );
 
     return (
-        <PageShell className="relative">
+        <PageShell className="ui-shifts-page relative">
             <header className="ui-record-header flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 <div className="min-w-0">
                     <p className={pageEyebrowClass}>{t("Branch setup")}</p>
@@ -1548,7 +1500,9 @@ function ShiftsContent({
                         {t("Keep allocation windows simple: primary shifts first, multi-shift bundles only when students need combined access.")}</p>
                 </div>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                    <span className={pageMetaPillClass}>{t("{count} primary / {count2} bundle(s)", { count: shifts.length, count2: multiShifts.length })}</span>
+                    <span className="capacity-tally">
+                        {t("Primary shifts")} {shifts.length} · {t("Multi-shifts")} {multiShifts.length}
+                    </span>
                     {showWaitingList && <Link className={appActionClassName()} href={waitingListPath}>{t.owned("Shift waiting list")}</Link>}
                     {showManageActions && (
                         <AppButton
@@ -1596,109 +1550,40 @@ function ShiftsContent({
                 </div>
             ) : (
                 <>
-                <div className="md:hidden">{shiftCards}</div>
-                <AppPanel density="compact" padding="none" title={t("Branch shifts")} className="hidden md:block">
+                <div className="lg:hidden">{shiftCards}</div>
+                <AppPanel density="compact" padding="none" title={t("Branch shifts")} className="hidden lg:block">
                     <div
                         className="w-full overflow-x-auto"
                         role="region"
                         aria-label={t("Branch shifts")}
                         tabIndex={0}
                     >
-                    <table className="ui-table--compact w-full min-w-[54rem] text-left text-sm">
+                    <table className="ui-table--compact capacity-table capacity-shifts-table w-full text-left">
                         <caption className="sr-only">{t("Primary shifts and multi-shift bundles for this branch")}</caption>
                         <thead className={pageTableHeadClass}>
                             <tr className="border-b border-[color:var(--ui-table-divider)] text-[color:var(--ui-table-muted)]">
                                 <th scope="col" className="px-6 py-4 font-semibold">{t("Shift Name")}</th>
                                 <th scope="col" className="px-6 py-4 font-semibold">{t("Type")}</th>
                                 <th scope="col" className="px-6 py-4 font-semibold">{t("Time Window")}</th>
-                                <th scope="col" className="px-6 py-4 font-semibold">{t("Monthly student fee")}</th>
+                                <th scope="col" className="px-6 py-4 text-right font-semibold">{t("Monthly student fee")}</th>
                                 <th scope="col" className="px-6 py-4 text-right font-semibold">{t("Actions")}</th>
                             </tr>
                         </thead>
                         <tbody className={pageTableBodyDividerClass}>
-                            {/* Primary Shifts */}
-                            {shifts.map(shift => (
+                            {records.map(record => (
                                 <tr
-                                    key={shift.id}
-                                    id={`shift-row-${shift.id}`}
-                                    tabIndex={targetShiftId === shift.id ? -1 : undefined}
-                                    aria-current={targetShiftId === shift.id ? "true" : undefined}
-                                    aria-label={targetShiftId === shift.id ? `${shift.name}, selected search result` : undefined}
-                                    className={cn(
-                                        "group",
-                                        pageTableRowClass,
-                                        targetShiftId === shift.id && "bg-[color:var(--ui-tone-info-bg)] outline outline-2 outline-[color:var(--ui-focus-ring)]"
-                                    )}
+                                    key={record.id}
+                                    id={`shift-row-${record.id}`}
+                                    tabIndex={targetShiftId === record.id ? -1 : undefined}
+                                    aria-current={targetShiftId === record.id ? "true" : undefined}
+                                    aria-label={targetShiftId === record.id ? `${record.name}, selected search result` : undefined}
+                                    className={pageTableRowClass}
                                 >
-                                    <th scope="row" className="px-6 py-4 text-left font-medium text-[color:var(--ui-table-text)]"><div>{shift.name}</div>{shiftQueue(shift)}</th>
-                                    <th scope="row" className="px-6 py-4 text-left font-normal">
-                                        <Badge variant="cyan">
-                                            {t("PRIMARY")}</Badge>
-                                    </th>
-                                    <td className="px-6 py-4 text-[color:var(--ui-table-muted)]">
-                                        {shift.startTime && shift.endTime ? (
-                                            <span className="font-mono flex items-center gap-1.5">
-                                                <Clock size={12} className="text-[color:var(--ui-table-subtle)]" />
-                                                {shift.startTime} - {shift.endTime}
-                                            </span>
-                                        ) : (
-                                            <span className="text-xs italic text-[color:var(--ui-table-subtle)]">{t("No time limit")}</span>
-                                        )}
-                                    </td>
-                                    <td className="px-6 py-4 text-right font-medium tabular-nums text-[color:var(--ui-table-text)]">{formatPrice(shift.price)}</td>
-                                    <td className="px-6 py-4 text-right">
-                                        {showManageActions ? (
-                                            <RowActions actions={primaryShiftActions(shift)} />
-                                        ) : (
-                                            <span className="text-xs text-[color:var(--ui-table-subtle)]" title={shiftManageHelpText}>
-                                                {t("View only")}</span>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-
-                            {/* Multi Shifts */}
-                            {multiShifts.map(ms => (
-                                <tr
-                                    key={ms.id}
-                                    id={`shift-row-${ms.id}`}
-                                    tabIndex={targetShiftId === ms.id ? -1 : undefined}
-                                    aria-current={targetShiftId === ms.id ? "true" : undefined}
-                                    aria-label={targetShiftId === ms.id ? `${ms.name}, selected search result` : undefined}
-                                    className={cn(
-                                        "group",
-                                        pageTableRowClass,
-                                        targetShiftId === ms.id && "bg-[color:var(--ui-tone-info-bg)] outline outline-2 outline-[color:var(--ui-focus-ring)]"
-                                    )}
-                                >
-                                    <th scope="row" className="px-6 py-4 text-left font-normal">
-                                        <div className="flex flex-col">
-                                            <span className="font-medium text-[color:var(--ui-table-text)]">{ms.name}</span>
-                                            <div className="flex flex-wrap gap-1 mt-1">
-                                                {ms.components.map(c => (
-                                                    <span key={c.shiftId} className="rounded border border-[color:var(--ui-table-border)] bg-[color:var(--ui-table-action-bg)] px-1.5 py-0.5 text-[9px] text-[color:var(--ui-table-muted)]">
-                                                        {c.shiftName}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    </th>
-                                    <td className="px-6 py-4">
-                                        <Badge variant="purple">
-                                            {t("MULTI-SHIFT")}</Badge>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <span className="text-xs text-[color:var(--ui-table-subtle)]">{t("{count} slots combined", { count: ms.components.length })}</span>
-                                    </td>
-                                    <td className="px-6 py-4 text-right font-medium tabular-nums text-[color:var(--ui-table-text)]">{formatPrice(ms.price)}</td>
-                                    <td className="px-6 py-4 text-right">
-                                        {showManageActions ? (
-                                            <RowActions actions={multiShiftActions(ms)} />
-                                        ) : (
-                                            <span className="text-xs text-[color:var(--ui-table-subtle)]" title={shiftManageHelpText}>
-                                                {t("View only")}</span>
-                                        )}
-                                    </td>
+                                    <th scope="row"><div>{record.name}</div>{!("components" in record) && shiftQueue(record)}</th>
+                                    <td>{shiftKind(record)}</td>
+                                    <td>{renderTimings(record)}</td>
+                                    <td className="text-right"><strong>{formatPrice(record.price)}</strong></td>
+                                    <td className="text-right">{renderActions(record)}</td>
                                 </tr>
                             ))}
                         </tbody>
