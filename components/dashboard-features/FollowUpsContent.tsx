@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/ui/DateField";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -37,7 +38,7 @@ export function FollowUpsContent({ branchId, access }: { branchId: string; acces
         <AppButton density="compact" variant="secondary" disabled={!write.allowed} onClick={() => setEditing(row)}>{t("Update follow-up")}</AppButton>
         {row.phone && <a href={`tel:${row.phone.replace(/[^+\d]/g, "")}`} className={appActionClassName("quiet")}>{t("Call")}</a>}
     </div>;
-    return <RecordListPage title={t("Follow-ups")} description={t("Plan your next conversation and record its outcome. Completing a follow-up does not settle a fee.")}
+    return <RecordListPage className="ui-operations ui-follow-ups" title={t("Follow-ups")} description={t("Plan your next conversation and record its outcome. Completing a follow-up does not settle a fee.")}
         actions={<>{followUpId && <Link className={appActionClassName("secondary")} href={`/branch/${branchId}/follow-ups`}>{t.owned("Show all follow-ups")}</Link>}<Link className={appActionClassName("secondary")} href={`/branch/${branchId}/renewals`}>{t("Renewals & dues")}</Link></>}
         notices={!write.allowed && <p className="text-sm text-[color:var(--text-muted)]">{t.error(write.reason)}</p>}
         overlays={editing && <FollowUpEditor key={editing.id} branchId={branchId} row={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void resource.reload(); }} />}>
@@ -67,9 +68,9 @@ function FollowUpEditor({ branchId, row, onClose, onSaved }: { branchId: string;
     const [date, setDate] = useState(row.nextFollowUpAt?.slice(0, 10) ?? ""); const [completed, setCompleted] = useState(Boolean(row.completedAt));
     const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
     async function save() { if (busy) return; setBusy(true); setError(null); try { await dashboardRequest(`/api/branches/${branchId}/dashboard/follow-ups/${row.id}`, "PATCH", { note, outcome, nextFollowUpAt: date || null, completed }); onSaved(); } catch (error) { setError(error instanceof Error ? error.message : "Something went wrong. Try again."); } finally { setBusy(false); } }
-    return <Dialog density="compact" languagePlacement="header" overlayClassName="ui-record-edit-overlay" open title={t("Follow-up · {name}", { name: row.studentName })} onClose={onClose} closeDisabled={busy} footer={<><AppButton density="compact" variant="secondary" onClick={onClose} disabled={busy}>{t("Cancel")}</AppButton><AppButton density="compact" variant="primary" onClick={() => void save()} isLoading={busy}>{t("Save follow-up")}</AppButton></>}><div className="space-y-4">
+    return <Dialog density="compact" languagePlacement="header" className="ui-operations-editor" contentClassName="ui-operations-fields" overlayClassName="ui-record-edit-overlay" open title={t("Follow-up · {name}", { name: row.studentName })} onClose={onClose} closeDisabled={busy} footer={<><AppButton density="compact" variant="secondary" onClick={onClose} disabled={busy}>{t("Cancel")}</AppButton><AppButton density="compact" variant="primary" onClick={() => void save()} isLoading={busy}>{t("Save follow-up")}</AppButton></>}><div className="space-y-4">
         <ResourceError error={error} /><AppSelect label={t("Contact outcome")} value={outcome} onValueChange={setOutcome} disabled={busy} options={Object.entries(followUpOutcomes).map(([value, label]) => ({ value, label: t.owned(label) }))} />
-        <label className="block text-sm">{t("Next follow-up date")}<input className={inputClass} type="date" value={date} disabled={busy} onChange={event => setDate(event.target.value)} /></label>
+        <DateField label={t("Next follow-up date")} value={date} disabled={busy} onValueChange={setDate} />
         <label className="block text-sm">{t("Follow-up note")}<textarea className={inputClass} maxLength={2000} rows={4} value={note} disabled={busy} onChange={event => setNote(event.target.value)} /></label>
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={completed} disabled={busy} onChange={event => setCompleted(event.target.checked)} />{t("Follow-up completed")}</label>
         <p className="text-xs text-[color:var(--text-muted)]">{t("Completing this follow-up records your contact work only. Payments and delivery status are unchanged.")}</p>

@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/ui/DateField";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -81,7 +82,7 @@ export function RenewalsContent({ branchId, access }: { branchId: string; access
         return () => { window.removeEventListener("focus", refresh); window.removeEventListener("pageshow", refresh); };
     }, [load]);
 
-    return <RecordListPage title={t("Renewals & dues")} description={t("Upcoming fees, unpaid periods and your latest follow-ups.")}
+    return <RecordListPage className="ui-operations ui-renewals" title={t("Renewals & dues")} description={t("Upcoming fees, unpaid periods and your latest follow-ups.")}
         actions={<AppButton density="compact" variant="secondary" onClick={() => void load()} disabled={loading}>{t("Refresh")}</AppButton>}
         notices={<><p className="text-sm text-[color:var(--text-muted)]">{t("Expected fees are estimates, not confirmed debt. Fee dates do not indicate membership expiry.")}</p>
             {notice && <p role="status" className="text-sm">{t.owned(notice)}</p>}</>}
@@ -102,13 +103,18 @@ export function RenewalsContent({ branchId, access }: { branchId: string; access
                 <div><dt>{t("Expected fees · today through next {days} days", { days })}</dt><dd>{page ? money(page.expectedAmount) : "—"}</dd></div>
             </dl>
             <RecordListSurface label={t("Renewals & dues")} busy={loading} toolbar={<div className="w-full space-y-3">
-                <div className="flex flex-wrap gap-2" aria-label={t("Fee filters")}>
+                <AppSelect containerClassName="sm:hidden" aria-label={t("Fee filters")} value={filter}
+                    onValueChange={value => setFilter(value as RenewalFilter)}
+                    options={renewalFilters.map(value => ({
+                        value, label: t.owned(labels[value]) + (page ? ` (${page.counts[value]})` : ""),
+                    }))} />
+                <div className="hidden flex-wrap gap-2 sm:flex" aria-label={t("Fee filters")}>
                 {renewalFilters.map(value => <AppButton density="compact" key={value} variant={filter === value ? "primary" : "secondary"}
                     aria-pressed={filter === value} onClick={() => setFilter(value)}>
                     {t.owned(labels[value])}{page ? ` (${page.counts[value]})` : ""}
                 </AppButton>)}
                 </div>
-                <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
+                <div className="ui-renewal-search grid gap-3 sm:grid-cols-[1fr_12rem]">
                 <label className="space-y-1 text-sm">{t("Search by name or phone")}<input className={`${formControlClass} min-h-11 px-3 py-2`} type="search" maxLength={100} value={search}
                         onChange={event => setSearch(event.target.value)} placeholder={t("Student name or phone")} /></label>
                 <AppSelect label={t("Upcoming window")} value={String(days)} onValueChange={value => setDays(value === "3" ? 3 : 7)}
@@ -123,10 +129,10 @@ export function RenewalsContent({ branchId, access }: { branchId: string; access
             {loading ? <RecordListState kind="loading" title="Loading renewals & dues…" />
                 : error ? <RecordListState kind="error" title="Something went wrong" description={t.error(error)} onRetry={() => void load()} />
                 : page?.items.length === 0 ? <RecordListState kind="empty" title="No fees in this view" description="Try another filter or search." />
-                : <div className="grid gap-3">{page?.items.map(row => <AppPanel density="compact" key={row.key} title={row.studentName}
+                : <div className="grid gap-3">{page?.items.map(row => <AppPanel density="compact" className="ui-renewal-card" key={row.key} title={row.studentName}
                     action={<Badge variant={row.expected ? "warning" : "cyan"}>{row.expected ? t("Expected fee") : t("Recorded due")}</Badge>}>
                     <div className="space-y-4">
-                        <div className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
+                        <div className="ui-renewal-facts grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
                             <div><p className="text-[color:var(--text-muted)]">{t("Contact")}</p><p className="ui-phone">{row.phone || t.owned("No phone recorded")}</p>
                                 {row.studentStatus !== "ACTIVE" && <p>{t("Inactive · existing debt")}</p>}</div>
                             <div><p className="text-[color:var(--text-muted)]">{row.type === "LOCKER_RENT" ? t("Locker rent") : row.type === "ADMISSION" ? t("Admission period") : t("Billing period")}</p>
@@ -137,11 +143,11 @@ export function RenewalsContent({ branchId, access }: { branchId: string; access
                         {row.allocations.length > 0 && <p className="text-sm">{t("Seat / shift: {allocations}", { allocations: row.allocations.map(a => `${a.seat} · ${a.shift}`).join(", ") })}</p>}
                         <div className="rounded-lg border border-[color:var(--ui-form-surface-border)] p-3 text-sm">
                             <p className="font-medium">{t.owned(followUpOutcomes[row.followUp?.outcome ?? "NOT_CONTACTED"])}</p>
-                            {row.followUp && <><p className="whitespace-pre-wrap break-words">{row.followUp.note || "No note"}</p>
+                            {row.followUp && <><p className="whitespace-pre-wrap break-words">{row.followUp.note || t.owned("No note")}</p>
                                 <p className="mt-2 text-[color:var(--text-muted)]">{t("Latest: {name} · {date}", { name: row.followUp.author?.name || t("Team member"), date: formatDateTime(row.followUp.updatedAt) })}</p></>}
                             <p className="mt-1">{t("Next follow-up: {date}", { date: row.followUp?.nextFollowUpAt ? formatDate(row.followUp.nextFollowUpAt) : t("Not scheduled") })}</p>
                         </div>
-                        <div className="flex flex-wrap gap-2">
+                        <div className="ui-renewal-actions flex flex-wrap gap-2">
                             {access.permissions.students && <Link className={appActionClassName("quiet")} href={getOverdueStudentHref(branchId, row.studentId)}>{t("Open student profile")}</Link>}
                             {row.paymentId && <AppButton density="compact" variant="primary" disabled={!record.allowed} title={record.reason ? t.error(record.reason) : undefined}
                                 onClick={() => { setCollect(row); }}>{t("Collect fee")}</AppButton>}
@@ -173,7 +179,7 @@ function FollowUpDialog({ row, branchId, onClose, onSaved }: {
         catch (err) { setError(err instanceof Error ? err.message : "Unable to save follow-up."); }
         finally { saving.current = false; setBusy(false); }
     }
-    return <Dialog density="compact" languagePlacement="header" overlayClassName="ui-record-edit-overlay" open onClose={onClose} closeDisabled={busy} title={t("Follow-up · {name}", { name: row.studentName })}
+    return <Dialog density="compact" languagePlacement="header" className="ui-operations-editor" contentClassName="ui-operations-fields" overlayClassName="ui-record-edit-overlay" open onClose={onClose} closeDisabled={busy} title={t("Follow-up · {name}", { name: row.studentName })}
         description={t("Record the latest contact outcome. Scheduling a follow-up does not change the fee date.")}
         footer={<><AppButton density="compact" variant="quiet" onClick={onClose} disabled={busy}>{t("Cancel")}</AppButton><AppButton density="compact" variant="primary" onClick={() => void save()} isLoading={busy}>{t("Save follow-up")}</AppButton></>}>
         <div className="space-y-4">
@@ -182,8 +188,7 @@ function FollowUpDialog({ row, branchId, onClose, onSaved }: {
                 options={Object.entries(followUpOutcomes).map(([value, label]) => ({ value, label: t.owned(label) }))} />
             <label className="block space-y-1 text-sm">{t("Follow-up note")}<textarea className={`${formControlClass} px-3 py-2`} rows={4} maxLength={2000} value={note}
                 disabled={busy} onChange={event => setNote(event.target.value)} /></label>
-            <label className="block space-y-1 text-sm">{t("Next follow-up date")}<input className={`${formControlClass} min-h-11 px-3 py-2`} type="date" value={nextDate}
-                disabled={busy} onChange={event => setNextDate(event.target.value)} /></label>
+            <DateField label={t("Next follow-up date")} value={nextDate} disabled={busy} onValueChange={setNextDate} />
             <AppButton variant="quiet" onClick={() => setNextDate("")} disabled={busy || !nextDate}>{t("Clear follow-up date")}</AppButton>
         </div>
     </Dialog>;
@@ -202,7 +207,7 @@ function ReminderDialog({ row, branchId, canSend, blockedReason, onClose }: {
         try { await navigator.clipboard.writeText(text); setNotice(MANUAL_REMINDER_COPIED); }
         catch { setNotice("Copy failed. Select the message text and copy it manually."); }
     }
-    return <Dialog density="compact" languagePlacement="header" open onClose={onClose} title={t("Reminder · {name}", { name: row.studentName })} className="max-w-3xl">
+    return <Dialog density="compact" languagePlacement="header" open onClose={onClose} title={t("Reminder · {name}", { name: row.studentName })} className="max-w-3xl ui-operations-editor">
         <div className="space-y-5">
             {row.paymentId && <ApprovedPaymentReminderReview branchId={branchId} paymentIds={[row.paymentId]} canSend={canSend} blockedReason={blockedReason} />}
             <AppPanel title={t("Manual reminder")} description={t("When automated delivery is unavailable, review and copy for your normal contact channel. Copying does not send a message.")}>

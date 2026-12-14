@@ -290,7 +290,7 @@ function OverdueContent({
     }
 
     return (
-        <RecordListPage eyebrow={t("Collections queue")} title={t("Overdue collections")}
+        <RecordListPage className="ui-operations ui-overdue" eyebrow={t("Collections queue")} title={t("Overdue collections")}
             description={t("Work the collection queue by urgency, fix missing contact details, then copy reminder drafts for manual follow-up.")}
             actions={<>
                 <AppButton density="compact" variant="quiet" icon={ArrowLeft} onClick={() => router.back()}>{t("Back")}</AppButton>
@@ -337,7 +337,7 @@ function OverdueContent({
                         <RecordListSurface label={t("Collection Queue")} busy={refreshing || loadingMore} toolbar={<div className="w-full space-y-3">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div><h2 className="text-sm font-semibold">{t("Collection Queue")}</h2><p className="text-xs text-[color:var(--text-muted)]">{t("Oldest dues first. Counts and selection apply to the records shown.")}</p></div>
-                                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                                <div className={cn("ui-reminder-tools flex flex-col gap-2 sm:flex-row sm:items-center", !selectedPayments.length && "max-sm:hidden")}>
                                     <AppSelect
                                         aria-label={t("Reminder language")}
                                         className="h-11 w-full text-xs sm:w-32 lg:min-h-9 lg:h-9"
@@ -359,7 +359,7 @@ function OverdueContent({
                                     >{t("Draft selected ({count})", { count: selectedPayments.length })}</AppButton>
                                 </div>
                             </div>
-                            <div className="grid gap-2 md:grid-cols-3">
+                            <div className="ui-overdue-filters grid gap-2 md:grid-cols-3">
                                 {filters.map(item => {
                                     const active = filter === item.value;
                                     const count = item.value === "ALL"
@@ -387,7 +387,7 @@ function OverdueContent({
                                 })}
                             </div>
                         </div>}>
-                            <div className="space-y-4 p-4">
+                            <div className="ui-overdue-results space-y-4 p-4">
                             <div className={cn("flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between", pageInsetSurfaceClass)}>
                                 <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-[color:var(--text-primary)]">
                                     <input
@@ -423,8 +423,8 @@ function OverdueContent({
                                 <DataTable density="compact" caption="Overdue payments completion queue"
                                     data={visiblePayments.map(payment => ({ ...payment, id: payment.paymentId }))}
                                     columns={[
-                                        { header: "Select payment", accessor: payment => <input type="checkbox" checked={selectedIds.has(payment.paymentId)} onChange={event => togglePayment(payment.paymentId, event.target.checked)} aria-label={`Select ${payment.studentName}'s overdue payment`} className="h-5 w-5 rounded border-[color:var(--ui-form-input-border)] accent-[color:var(--ui-focus-ring)]" />, className: "w-14" },
-                                        { header: "Student", accessor: payment => <><Link href={getOverdueStudentHref(branchId, payment.studentId)} className="font-semibold text-[color:var(--text-primary)] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ui-focus-ring)]">{payment.studentName}</Link><p className={cn("mt-1 text-xs", pageSubtleTextClass)}>{severityFor(payment.daysOverdue).helper}</p></>, rowHeader: true },
+                                        { header: "Select payment", accessor: payment => <input type="checkbox" checked={selectedIds.has(payment.paymentId)} onChange={event => togglePayment(payment.paymentId, event.target.checked)} aria-label={t("Select {name}'s overdue payment", { name: payment.studentName })} className="h-5 w-5 rounded border-[color:var(--ui-form-input-border)] accent-[color:var(--ui-focus-ring)]" />, className: "w-14" },
+                                        { header: "Student", accessor: payment => <><Link href={getOverdueStudentHref(branchId, payment.studentId)} className="font-semibold text-[color:var(--text-primary)] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ui-focus-ring)]">{payment.studentName}</Link><p className={cn("mt-1 text-xs", pageSubtleTextClass)}>{t.owned(severityFor(payment.daysOverdue).helper)}</p></>, rowHeader: true },
                                         { header: "Contact", accessor: payment => payment.phone ? <span className={cn("inline-flex items-center gap-1.5", pageMutedTextClass)}><Phone size={13} aria-hidden="true" />{payment.phone}</span> : <Badge variant="warning">{t("No phone")}</Badge> },
                                         { header: "Age", accessor: payment => <Badge variant={severityFor(payment.daysOverdue).variant}>{t("{days} day(s)", { days: formatNumber(payment.daysOverdue) })}</Badge> },
                                         { header: "Due date", accessor: payment => formatDate(payment.dueDate) },
@@ -485,7 +485,7 @@ function OverdueContent({
                                                 <div className="min-w-0">
                                                     <p className="truncate font-semibold text-[color:var(--text-primary)]">{draft.studentName}</p>
                                                     <p className={cn("mt-1 flex items-center gap-1.5 text-xs", pageSubtleTextClass)}>
-                                                        <Phone size={12} /> {draft.phone || "Phone not added"}
+                                                        <Phone size={12} /> {draft.phone || t("Phone number missing")}
                                                     </p>
                                                 </div>
                                                 {!draft.phone && <Badge variant="warning">{t("Needs phone")}</Badge>}
@@ -586,11 +586,11 @@ function OverduePaymentCard({
         <article className={cn(pageGridCardClass, pageGridCardHoverClass, "ui-record-card")}>
             <div className="ui-record-card-identity">
                 <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
-                    <input type="checkbox" checked={selected} onChange={event => onSelectedChange(event.target.checked)} aria-label={`Select ${payment.studentName}'s overdue payment`}
+                    <input type="checkbox" checked={selected} onChange={event => onSelectedChange(event.target.checked)} aria-label={t("Select {name}'s overdue payment", { name: payment.studentName })}
                         className="h-5 w-5 rounded border-[color:var(--ui-form-input-border)] accent-[color:var(--ui-focus-ring)]" />
                 </label>
                 <div className="min-w-0 flex-1"><Link href={getOverdueStudentHref(branchId, payment.studentId)} className="ui-record-card-name underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ui-focus-ring)]">{payment.studentName}</Link>
-                    <p className="ui-record-card-meta">{severity.helper}</p></div>
+                    <p className="ui-record-card-meta">{t.owned(severity.helper)}</p></div>
                 <Badge variant={severity.variant}>{t("{days} day(s)", { days: formatNumber(days) })}</Badge>
             </div>
             <div className={cn("ui-record-card-context", payment.phone ? pageMutedTextClass : formHelpTextClass)}><Phone size={14} aria-hidden="true" /><span className="ui-phone">{payment.phone || t("Phone number missing")}</span></div>

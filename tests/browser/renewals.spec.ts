@@ -60,7 +60,15 @@ test("collection refreshes the affected entry and totals; failure stays in the d
     const reads = state.reads;
     await page.getByRole("button", { name: "Confirm collection", exact: true }).click();
     await expect(page.getByRole("button", { name: "Collect fee", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Outstanding dues (0)", exact: true })).toBeVisible();
+    if (page.viewportSize()!.width < 640) {
+        const filters = page.getByRole("combobox", { name: "Fee filters" });
+        await filters.click();
+        await expect(page.getByRole("option", { name: "Outstanding dues (0)", exact: true })).toBeVisible();
+        await filters.press("Escape");
+        await expect(filters).toBeFocused();
+    } else {
+        await expect(page.getByRole("button", { name: "Outstanding dues (0)", exact: true })).toBeVisible();
+    }
     await expect(page.getByText("Expected fee", { exact: true })).toBeVisible();
     expect(state.reads).toBeGreaterThan(reads);
     expect(state.collectionAttempts).toBe(2);
