@@ -9,10 +9,11 @@ import { dashboardRequest, inputClass, ResourceError, useDashboardResource } fro
 import { CollectFeeDialog } from "@/components/payments/CollectFeeDialog";
 import { AppButton, Dialog, Drawer, useToast } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
+import { DateField } from "@/components/ui/DateField";
 import { appActionClassName } from "@/components/ui/AppButton";
 import { RecordListPage, RecordListState, RecordListSurface } from "@/components/ui/RecordList";
 import { useTranslation } from "@/components/settings/LocalizedText";
-import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
+import { formatPreferenceDate, useUserPreferences } from "@/components/settings/UserPreferencesApplier";
 import { getBranchCapabilityDecision, hasBranchCapability } from "@/lib/branchCapabilities";
 import type { LockerCommand, LockerHistoryRow, LockerInventory, LockerPage, LockerRow, LockerStudent } from "@/lib/lockers";
 import type { BranchAccess } from "@/types";
@@ -38,7 +39,7 @@ function Pages({ cursor, next, change }: { cursor: string; next?: string | null;
 
 function Person({ student }: { student: LockerStudent }) {
     const t = useTranslation();
-    return <span className="grid min-w-0 gap-1 break-words text-sm">
+    return <span className="ui-locker-person grid min-w-0 gap-1 break-words text-sm">
         <strong>{student.name}</strong>
         <span className="text-xs text-textSecondary">
             {student.seatAllocations.map(a => a.seat.label + " · " + a.shift.name).join(", ") || t.owned("No seat assigned")}
@@ -92,7 +93,7 @@ function Inventory({ branchId, access, studentId }: { branchId: string; access: 
         } catch (e) { setError(e instanceof Error ? e.message : "Invalid locker request."); }
         finally { busy.current = false; setSaving(false); }
     }
-    return <RecordListPage eyebrow={t.owned("Seats & shifts")} title={t("Lockers")}
+    return <RecordListPage className="ui-lockers" eyebrow={t.owned("Seats & shifts")} title={t("Lockers")}
         description={t.owned("Choose a locker, hand the key to a student and record its return. Rent is optional.")}
         actions={<>
             {hasBranchCapability(access, "lockersCreate") && <AppButton density="compact" icon={Plus} variant="primary"
@@ -110,7 +111,7 @@ function Inventory({ branchId, access, studentId }: { branchId: string; access: 
                 <input type="search" className={inputClass + " max-w-sm"} maxLength={100} value={search}
                     aria-label={t("Find a locker")} placeholder={t.owned("Find by locker, student or seat")}
                     onChange={event => { setCursor(""); setSearch(event.target.value); }} />
-                <div className="flex flex-wrap gap-1">{filters.map(([value, label, count]) =>
+                <div className="ui-locker-filters">{filters.map(([value, label, count]) =>
                     <AppButton key={value} aria-pressed={value === status} variant={value === status ? "primary" : "quiet"} density="compact"
                         onClick={() => { setStatus(value); setCursor(""); }}>{t.owned(label)} {count ?? ""}</AppButton>)}</div>
             </>} footer={(cursor || data?.next) && <Pages cursor={cursor} next={data?.next} change={setCursor} />}>
@@ -118,10 +119,10 @@ function Inventory({ branchId, access, studentId }: { branchId: string; access: 
             {inventory.loading && !data && <RecordListState kind="loading" title="Loading…" />}
             {data && !data.items.length && <RecordListState kind="empty" title="No lockers found."
                 action={(search || status || cursor) && <AppButton onClick={() => { setStatus(""); setSearch(""); setCursor(""); }}>{t.owned("Clear filters")}</AppButton>} />}
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="ui-locker-grid">
                 {data?.items.map(locker => {
                     const rental = locker.rentals[0];
-                    return <article key={locker.id} className="ui-panel--compact ui-record-card grid min-w-0 gap-4 p-4">
+                    return <article key={locker.id} className="ui-panel--compact ui-record-card ui-locker-card">
                         <header className="flex flex-wrap items-center justify-between gap-2">
                             <h2 className="flex min-w-0 items-center gap-2 text-base font-semibold">
                                 <KeyRound size={17} className="shrink-0 text-primary" aria-hidden="true" />
@@ -131,7 +132,7 @@ function Inventory({ branchId, access, studentId }: { branchId: string; access: 
                         </header>
                         {rental ? <Link href={root + "/students/" + rental.student.id} className="hover:underline">
                             <Person student={rental.student} /></Link> : <p className="text-sm text-textSecondary">{t.owned("Key at the desk")}</p>}
-                        <div className="mt-auto flex flex-wrap items-center gap-2">
+                        <div className="ui-locker-actions">
                             {rental && canIssue && <AppButton density="compact" onClick={() => open(locker, "return")}>{t("Record key return")}</AppButton>}
                             {!rental && canAssign && <AppButton variant="primary" density="compact" onClick={() => open(locker, "issue")}>{t("Issue locker")}</AppButton>}
                             <AppButton density="compact" variant="quiet" onClick={() => open(locker, "history")}>{t("View locker")}</AppButton>
@@ -140,7 +141,7 @@ function Inventory({ branchId, access, studentId }: { branchId: string; access: 
                 })}
             </div>
         </RecordListSurface>
-        {adding && <Dialog open title={t("Add locker")} onClose={() => !busy.current && setAdding(false)} className="max-w-md">
+        {adding && <Dialog open title={t("Add locker")} closeDisabled={saving} onClose={() => !busy.current && setAdding(false)} className="ui-desk-dialog max-w-md">
             <form className="grid gap-4" onSubmit={event => {
                 event.preventDefault();
                 void save({ action: "create", label: String(new FormData(event.currentTarget).get("label")) });
@@ -150,7 +151,7 @@ function Inventory({ branchId, access, studentId }: { branchId: string; access: 
                 <AppButton type="submit" variant="primary" isLoading={saving}>{t("Add locker")}</AppButton>
             </form>
         </Dialog>}
-        {selected && <Drawer open title={selected.locker.label} onClose={() => !busy.current && setSelected(null)} closeDisabled={saving}>
+        {selected && <Drawer open className="ui-desk-dialog ui-locker-drawer" title={selected.locker.label} onClose={() => !busy.current && setSelected(null)} closeDisabled={saving}>
             <div className="grid gap-4">
                 <ResourceError error={error} />
                 {selected.mode === "issue" && <IssueLocker {...{ base, saving, save }} locker={selected.locker} student={student}
@@ -179,7 +180,8 @@ function IssueLocker({ base, locker, student, canCharge, saving, save }: {
     saving: boolean; save: (command: LockerCommand) => Promise<void>;
 }) {
     const t = useTranslation();
-    const { formatNumber } = useUserPreferences();
+    const preferences = useUserPreferences();
+    const { formatNumber } = preferences;
     const [chosen, setChosen] = useState<LockerStudent | null>(student ?? null);
     const [review, setReview] = useState<Extract<LockerCommand, { action: "issue" }> | null>(null);
     const [paid, setPaid] = useState(false);
@@ -195,10 +197,16 @@ function IssueLocker({ base, locker, student, canCharge, saving, save }: {
     if (review) return <div className="grid gap-4">
         <h2 className="text-lg font-semibold">{t.owned("Review key handover")}</h2>
         <Person student={chosen} />
-        <p className="rounded-lg bg-app p-3">{review.charge
-            ? <>{t("Locker rent")} · ₹{formatNumber(review.charge.amount)}<br />{t("Charge through date")} · {review.charge.through}<br />{t.owned("This will add a due to the student’s fees.")}</>
-            : t.owned("No rental fee")}</p>
-        <div className="flex flex-wrap gap-2">
+        {review.charge ? <>
+            <dl className="ui-locker-charge">
+                <div><dt>{t("Locker rent")}</dt><dd>₹{formatNumber(review.charge.amount)}</dd></div>
+                <div><dt>{t("Charge through date")}</dt><dd><time dateTime={review.charge.through}>
+                    {formatPreferenceDate(review.charge.through, { ...preferences, timezone: "UTC" })}
+                </time></dd></div>
+            </dl>
+            <p className="text-sm">{t.owned("This will add a due to the student’s fees.")}</p>
+        </> : <p className="rounded-lg bg-app p-3">{t.owned("No rental fee")}</p>}
+        <div className="ui-locker-actions">
             <AppButton disabled={saving} onClick={() => setReview(null)}>{t.owned("Back")}</AppButton>
             <AppButton variant="primary" isLoading={saving} onClick={() => save(review)}>{t.owned("Confirm key handover")}</AppButton>
         </div>
@@ -209,7 +217,7 @@ function IssueLocker({ base, locker, student, canCharge, saving, save }: {
             <Person student={chosen} />
             {!student && <AppButton density="compact" onClick={() => setChosen(null)}>{t.owned("Change student")}</AppButton>}
         </div>
-        {canCharge && <label className="flex items-center gap-2 text-sm">
+        {canCharge && <label className="ui-locker-charge-toggle flex items-center gap-2 text-sm">
             <input type="checkbox" checked={paid} onChange={event => setPaid(event.target.checked)} />
             {t.owned("Add a one-time rental fee")}
         </label>}
@@ -217,8 +225,7 @@ function IssueLocker({ base, locker, student, canCharge, saving, save }: {
             <label className="grid gap-1 text-sm">{t("Locker rent")} (₹)
                 <input className={inputClass} type="number" min="1" required max="2147483647" step="1"
                     value={amount} onChange={event => setAmount(event.target.value)} /></label>
-            <label className="grid gap-1 text-sm">{t("Charge through date")}
-                <input className={inputClass} type="date" required value={through} onChange={event => setThrough(event.target.value)} /></label>
+            <DateField label={t("Charge through date")} required value={through} onValueChange={setThrough} />
         </>}
         <AppButton type="submit" variant="primary">{t.owned("Review key handover")}</AppButton>
     </form>;
@@ -265,7 +272,11 @@ function RentalHistory({ base, branchId, access, locker }: { base: string; branc
             <strong>{row.student.name}</strong>
             <p>{t("Issued")} · {formatDate(row.issuedAt)} · {row.issuedBy.name}</p>
             {row.returnedAt && <p>{t("Returned")} · {formatDate(row.returnedAt)} · {row.returnedBy?.name}</p>}
-            {row.payment && <><p>{t("Locker rent")} · ₹{formatNumber(row.payment.amount)} · {t("Charge through date")} {formatDate(row.payment.periodEnd)} · {t("Remaining due")} ₹{formatNumber(row.payment.remaining)}</p>
+            {row.payment && <><dl className="ui-locker-charge">
+                <div><dt>{t("Locker rent")}</dt><dd>₹{formatNumber(row.payment.amount)}</dd></div>
+                <div><dt>{t("Charge through date")}</dt><dd>{formatDate(row.payment.periodEnd)}</dd></div>
+                <div><dt>{t("Remaining due")}</dt><dd>₹{formatNumber(row.payment.remaining)}</dd></div>
+            </dl>
                 {row.payment.remaining > 0 && hasBranchCapability(access, "paymentsRecord") && <AppButton onClick={() => setCollect({ studentId: row.student.id, paymentId: row.payment!.id })}>{t("Collect fee")}</AppButton>}</>}
         </li>)}</ul><Pages cursor={cursor} next={history.data?.next} change={setCursor} />
         {collect && <CollectFeeDialog branchId={branchId} {...collect} onSaved={() => { void history.reload(); }} onClose={() => setCollect(null)} />}
