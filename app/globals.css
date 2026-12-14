@@ -6,6 +6,7 @@
 @import "../styles/reference-dashboard.css";
 @import "../styles/account-navigation.css";
 @import "../styles/mobile-forms.css";
+@import "../styles/choice-controls.css";
 @plugin "tailwind-scrollbar";
 
 body {
