@@ -24,6 +24,12 @@ const confirmSchema = z.union([command.extend({ seatId: short }), command.extend
 const live = ["WAITING", "OFFERED"];
 const changed = () => new DeskInputError("The waiting list changed. Refresh before continuing.");
 
+// A seated entry retains its join digest and appends the exact assignment's digest.
+// A later move back to the same seat creates a different allocation.
+function seatingDigest(allocation: { id: string; seatId: string }) {
+    return requestFingerprint([allocation.id, allocation.seatId]);
+}
+
 async function matchedStudent(tx: Prisma.TransactionClient, branchId: string, entry: { name: string; phone: string }) {
     const matches = await tx.student.findMany({
         where: { branchId, status: "ACTIVE", name: { equals: entry.name, mode: "insensitive" } },
@@ -102,7 +108,7 @@ export class ShiftWaitlistService {
             await AccessPolicy.authorizeAction(actor, branchId, "students", tx, true);
             const previous = await tx.shiftWaitlistEntry.findFirst({ where: { id: input.id, branchId } });
             if (previous) {
-                if (previous.fingerprint === fingerprint) return;
+                if (previous.fingerprint.split(":", 1)[0] === fingerprint) return;
                 throw changed();
             }
             if (!(await tx.shift.findFirst({ where: { id: input.shiftId, branchId, status: "ACTIVE" } })))
@@ -177,7 +183,19 @@ export class ShiftWaitlistService {
             const access = await AccessPolicy.authorizeAction(actor, branchId, "students", tx, true);
             await AccessPolicy.authorizeAction(actor, branchId, "seat_allocation", tx, true);
             const row = await tx.shiftWaitlistEntry.findFirst({ where: { id: data.id, branchId } });
-            if (row?.status === "SEATED") return;
+            if (row?.status === "SEATED") {
+                const [, receipt] = row.fingerprint.split(":");
+                if (!receipt || !row.studentId || row.version !== data.version + 1) throw changed();
+                const allocation = await tx.seatAllocation.findFirst({
+                    where: {
+                        branchId, studentId: row.studentId, shiftId: row.shiftId, endDate: null,
+                        ...("seatId" in data ? { seatId: data.seatId } : { seat: { branchId, label: data.seatLabel } }),
+                    },
+                    select: { id: true, seatId: true },
+                });
+                if (!allocation || seatingDigest(allocation) !== receipt) throw changed();
+                return;
+            }
             if (!row || row.status !== "OFFERED" || row.version !== data.version) throw changed();
             if (!row.offerUntil || row.offerUntil < attendanceDay(new Date(), access.timezone))
                 throw new DeskInputError("Renew this offer before assigning a seat.");
@@ -191,8 +209,9 @@ export class ShiftWaitlistService {
                 select: { id: true },
             });
             if (!seat) throw new DeskInputError("Choose a seat at this branch.");
+            let receipt: string;
             try {
-                await SeatAllocationService.assignSeatToShiftsInTransaction(
+                const [allocation] = await SeatAllocationService.assignSeatToShiftsInTransaction(
                     actor,
                     seat.id,
                     studentId,
@@ -201,6 +220,7 @@ export class ShiftWaitlistService {
                     tx,
                     branchId,
                 );
+                receipt = seatingDigest(allocation);
             } catch (error) {
                 if (
                     error instanceof Error &&
@@ -215,6 +235,7 @@ export class ShiftWaitlistService {
                 data: {
                     studentId,
                     status: "SEATED",
+                    fingerprint: `${row.fingerprint}:${receipt}`,
                     actorId: actor,
                     version: { increment: 1 },
                 },

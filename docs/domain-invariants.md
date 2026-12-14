@@ -1477,6 +1477,8 @@ Before changing any rule above:
 
 Waiting entries are branch- and shift-scoped. A live queue permits one normalized name and phone per shift, so different family members can share a telephone. Skipping an earlier waiting applicant requires a recorded reason. Confirmation resolves a unique active member by branch, name and phone and uses the existing allocator in the same serializable transaction as the queue transition. Expiry uses the branch organization’s calendar.
 
+- **Service-layer contract—not DB-enforced:** A seated entry accepts a confirmation retry only for the original offer version and the original active allocation for the same branch, student, shift and seat. A conflicting choice, later move or missing assignment receipt requires a refresh.
+
 ## Seat repairs — local implementation, 30 November 2026
 
 Blocking requires a seat with no active allocations. The repair revision prevents stale reopening, and a repair cannot evict or move a current student. Assignment availability excludes blocked seats. Historical occupancy snapshots and the physical utilization denominator still count physical seats.

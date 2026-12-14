@@ -2134,6 +2134,8 @@ Each active queue entry has its own **Confirm a seat** action for staff with wri
 
 The waiting list opens from Seats or Shifts, with the selected primary shift carried into the queue. Staff can add a prospect or look up a registered student, contact applicants in order and renew or close a dated offer. **Confirm a seat** checks for a matching active student and opens the offered shift’s seat map. A new prospect must complete admission first. The seat becomes occupied when staff choose **Assign seat** and the assignment succeeds.
 
+The seating transaction appends a digest of the allocation ID and seat ID to the entry’s existing join fingerprint. An identical retry succeeds while that assignment remains active. Other confirmations, including retries for older seated entries without this receipt, prompt staff to refresh the waiting list.
+
 ## Seat repairs — local implementation, 30 November 2026
 
 On Seats, authorized managers can mark an unallocated seat under repair, record the reason and later reopen it. The seat’s status is visible in the map and list. A repair blocks assignment across shifts. Repair records retain the reason, actor, time and revision. Assignment, moves, shift reassignment and imports use the same block.

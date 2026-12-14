@@ -1,8 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { createTestWorld, createUser, createSaasSubscription, createStudent, createSeat } from "@/tests/factories";
+import { createTestWorld, createUser, createStaff, createSaasSubscription, createStudent, createSeat } from "@/tests/factories";
 import { testPrisma as db, resetDatabase, disconnectDatabase } from "@/tests/setup/db";
 import { ShiftWaitlistService as Queue } from "@/services/shiftWaitlist.service";
+import { SeatAllocationService } from "@/services/seatAllocation.service";
 async function setup() {
     const w = await createTestWorld();
     await createSaasSubscription({ organizationId: w.org.id, plan: "STANDARD" });
@@ -38,6 +39,54 @@ describe("Shift waiting list", () => {
         await Queue.seat(actor, b, { id: next.id, version: 2, seatId: secondSeat.id });
         expect((await Queue.list(actor, b, shift.id, false, 1)).rows.map(r => r.id)).toEqual([other.id]);
         expect(await db.seatAllocation.count({ where: { branchId: b, studentId: { in: [firstMember.id, admitted.id] }, endDate: null } })).toBe(2);
+    });
+    it("rejects a competing seat choice while allowing a retry of the winning confirmation", async () => {
+        const { actor, b, shift, seat } = await setup();
+        const manager = await createUser();
+        await createStaff({ userId: manager.id, branchId: b, role: "MANAGER" });
+        const other = await createSeat({ branchId: b, label: "W-02" });
+        const entry = { id: randomUUID(), name: "Waiting Member", phone: "9800008105", shiftId: shift.id, alternatives: "" };
+        const student = await createStudent({ branchId: b, name: entry.name, phone: entry.phone });
+        await Queue.join(actor, b, entry);
+        await Queue.offer(actor, b, { id: entry.id, version: 1, until: "2090-12-31", note: "" });
+        const offer = { id: entry.id, version: 2 };
+        for (const user of [actor, manager.id]) {
+            await expect(Queue.offeredStudent(user, b, offer)).resolves.toEqual({ state: "ready", studentId: student.id });
+        }
+
+        const winner = { ...offer, seatId: seat.id };
+        await Queue.seat(actor, b, winner);
+        const changed = "The waiting list changed. Refresh before continuing.";
+        await expect(Queue.seat(manager.id, b, { ...offer, seatId: other.id })).rejects.toThrow(changed);
+        await expect(Queue.seat(actor, b, { ...offer, seatLabel: other.label })).rejects.toThrow(changed);
+        await expect(Queue.seat(actor, b, { ...winner, version: 1 })).rejects.toThrow(changed);
+        await expect(Queue.seat(actor, b, winner)).resolves.toBeUndefined();
+        await expect(Queue.seat(actor, b, { ...offer, seatLabel: seat.label })).resolves.toBeUndefined();
+        await expect(Queue.join(actor, b, entry)).resolves.toBeUndefined();
+        await expect(Queue.join(actor, b, { ...entry, name: "Another applicant" })).rejects.toThrow(changed);
+        expect(await db.seatAllocation.findMany({
+            where: { branchId: b, studentId: student.id, shiftId: shift.id },
+            select: { seatId: true, endDate: true },
+        })).toEqual([{ seatId: seat.id, endDate: null }]);
+        expect(await db.shiftWaitlistEntry.findFirst({ where: { id: entry.id, branchId: b } }))
+            .toMatchObject({ status: "SEATED", actorId: actor, studentId: student.id, version: 3 });
+    });
+    it("does not confuse a later move back to the same seat with the original allocation", async () => {
+        const { actor, b, shift, seat } = await setup();
+        const other = await createSeat({ branchId: b, label: "W-02" });
+        const entry = { id: randomUUID(), name: "Moved Member", phone: "9800008106", shiftId: shift.id, alternatives: "" };
+        const student = await createStudent({ branchId: b, name: entry.name, phone: entry.phone });
+        await Queue.join(actor, b, entry);
+        await Queue.offer(actor, b, { id: entry.id, version: 1, until: "2090-12-31", note: "" });
+        const command = { id: entry.id, version: 2, seatId: seat.id };
+        await Queue.seat(actor, b, command);
+        const active = { branchId: b, shiftId: shift.id, studentId: student.id, endDate: null };
+        const original = await db.seatAllocation.findFirstOrThrow({ where: active });
+        const [moved] = await SeatAllocationService.updateAllocation(actor, [original.id], other.id, student.id, [shift.id]);
+        await expect(Queue.seat(actor, b, { ...command, seatId: other.id })).rejects.toThrow(/waiting list changed/);
+        const [back] = await SeatAllocationService.updateAllocation(actor, [moved.id], seat.id, student.id, [shift.id]);
+        await expect(Queue.seat(actor, b, command)).rejects.toThrow(/waiting list changed/);
+        expect(await db.seatAllocation.findMany({ where: active, select: { id: true } })).toEqual([{ id: back.id }]);
     });
     it("routes an expired offer back to renewal before showing available seats", async () => {
         const { actor, b, shift, seat } = await setup();
