@@ -16,3 +16,34 @@ test("populated attendance keeps complete dates, identities and actions readable
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:info.outputPath("attendance-populated-records.png"),animations:"disabled"});
 });
+
+test("closing unavailable attendance history keeps the selected page", async ({ page, context }) => {
+    await context.route("**/*", route =>
+        new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort()
+    );
+    const cursors: string[] = [];
+    await page.route("**/api/branches/pilot/attendance?*", route => {
+        const params = new URL(route.request().url()).searchParams;
+        if (params.has("studentId")) return route.fulfill({ status: 503, json: {} });
+        const cursor = params.get("cursor") ?? "";
+        cursors.push(cursor);
+        return route.fulfill({ json: {
+            items: [cursor ? rows[1] : rows[0]], nextCursor: cursor ? null : "second",
+            total: 2, date: day, today: day, timezone: "Asia/Kolkata", shifts: [],
+            counts: { attended: 1, absent: 0, notMarked: 1, open: 0 },
+        } });
+    });
+    await page.goto("/branch/pilot/attendance?mode=after&lang=en");
+    await page.getByTestId("synthetic-pilot-label").evaluate(node => node.remove());
+    await page.getByRole("button", { name: "Next page" }).click();
+    const record = page.getByRole("article", { name: "Attendance for " + rows[1].name });
+    await record.getByRole("button", { name: "History & QR" }).click();
+    await expect(page.getByRole("button", { name: "Retry history" })).toBeVisible();
+    const count = cursors.length;
+    await page.keyboard.press("Escape");
+    await expect.poll(() => cursors.length).toBeGreaterThan(count);
+    expect(cursors.at(-1)).toBe("second");
+    await expect(record).toBeVisible();
+    await page.getByRole("button", { name: "Previous page" }).click();
+    await expect(page.getByRole("article", { name: "Attendance for " + rows[0].name })).toBeVisible();
+});
