@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { installSettingsRouteFixture } from "./settings-route-closeout-fixture";
 
 async function openPilot(page: Page, path: string, query: Record<string, string> = {}) {
     const params = new URLSearchParams({ mode: "after", lang: "en", ...query });
@@ -9,15 +10,19 @@ async function openPilot(page: Page, path: string, query: Record<string, string>
 
 test("baseline and after modes use the same real shell with isolated theme activation", async ({ page }, testInfo) => {
     await openPilot(page, "/branch/pilot", { mode: "baseline" });
-    await expect(page.locator("[data-app-design-pilot]")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Shanti Study Library" })).toBeVisible();
+    await expect(page.locator("[data-app-design-pilot] main")).toHaveCount(0);
 
     await openPilot(page, "/branch/pilot", { mode: "after" });
-    await expect(page.locator('[data-app-design-pilot="workspace"]')).toBeVisible();
-    if (!testInfo.project.name.startsWith("desktop")) {
-        await expect(page.getByLabel("Open navigation")).toBeVisible();
+    await expect(page.locator('[data-app-design-pilot="workspace"] main')).toBeVisible();
+    if (testInfo.project.name.startsWith("mobile")) {
+        const daily = page.getByRole("navigation", { name: "Daily navigation", exact: true });
+        await expect(daily.getByRole("button", { name: "More navigation", exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toHaveCount(0);
+    } else if (testInfo.project.name.startsWith("tablet")) {
+        await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toBeVisible();
     } else {
-        await expect(page.getByLabel("Branch navigation")).toBeVisible();
+        await expect(page.getByRole("complementary", { name: "Branch navigation" })).toBeVisible();
     }
 });
 
@@ -45,7 +50,10 @@ test("student search, details, and edit keep the active roster context", async (
 test("seat scope exposes availability and completes a synthetic allocation interaction", async ({ page }) => {
     await openPilot(page, "/branch/pilot/seats");
     await expect(page.getByRole("heading", { name: "Seats" })).toBeVisible();
-    await page.getByRole("button", { name: /Morning/ }).first().click();
+    const scope = page.getByRole("combobox", { name: "Shift scope" });
+    await scope.click();
+    await page.getByRole("option", { name: /^Morning\b/ }).click();
+    await expect(scope).toContainText("Morning");
 
     const availableSeat = page.getByRole("article", { name: "Seat A3" });
     await expect(availableSeat.getByText("Available", { exact: true }).first()).toBeVisible();
@@ -150,20 +158,27 @@ test("onboarding recovers one saved command after response loss, reload, and acc
 
     await openPilot(page, "/onboarding", { identity: "pilot-owner" });
     expect(await page.evaluate(() => typeof navigator.locks?.request)).toBe("function");
-    await page.locator('input[name="orgName"]').fill("Synthetic Recovery Library");
-    await page.locator('input[name="ownerPhone"]').fill("9876543210");
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.locator('input[name="branchName"]').fill("Synthetic Main Branch");
-    await page.locator('input[name="seatCount"]').fill("8");
-    await page.getByRole("button", { name: "Choose plan" }).click();
-    await page.getByRole("button", { name: /^Standard\b/ }).click();
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("button", { name: /Begin with a clean workspace/ }).click();
-    await page.getByRole("button", { name: "Start Standard trial" }).click();
+    await page.getByLabel("Library / centre name", { exact: true }).fill("Synthetic Main Branch");
+    await page.getByLabel("Owner phone", { exact: true }).fill("9876543210");
+    await page.locator("summary").filter({ hasText: "Workspace name (optional)" }).click();
+    await page.getByLabel("Workspace name", { exact: true }).fill("Synthetic Recovery Library");
+    const next = page.getByRole("button", { name: "Continue", exact: true });
+    await next.click();
+    await page.getByLabel("How many physical seats are here?", { exact: true }).fill("8");
+    await page.getByLabel("Student monthly fee (₹)", { exact: true }).fill("600");
+    await next.click();
+    await page.getByRole("button").filter({ has: page.getByText("Standard", { exact: true }) }).click();
+    await next.click();
+    await page.getByRole("button", { name: /Add students manually/ }).click();
+    await page.getByRole("button", { name: "Create my workspace", exact: true }).click();
 
     await expect(page.getByRole("heading", { name: "Recover your saved setup" })).toBeVisible();
     expect(attempts).toHaveLength(1);
     expect(attempts[0].account).toBe("pilot-owner");
+    expect(JSON.parse(attempts[0].body!)).toMatchObject({
+        orgName: "Synthetic Recovery Library", branchName: "Synthetic Main Branch", seatCount: 8,
+        trialPlan: "STANDARD", shifts: [{ price: 600 }],
+    });
     expect(attempts[0].key).toMatch(/^[0-9a-f-]{36}$/i);
     expect(JSON.parse(attempts[0].saved!)).toMatchObject({
         accountId: "pilot-owner", pending: { commandId: attempts[0].key, body: attempts[0].body },
@@ -173,7 +188,8 @@ test("onboarding recovers one saved command after response loss, reload, and acc
     await expect(page.getByRole("heading", { name: "Recover your saved setup" })).toBeVisible();
     expect(attempts).toHaveLength(1); // Reload never dispatches on its own.
     await page.goto("/onboarding?mode=after&lang=en&identity=other-owner");
-    await expect(page.getByRole("heading", { name: "Organization details" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tell us about your business" })).toBeVisible();
+    await expect(page.getByLabel("Library / centre name", { exact: true })).toHaveValue("");
     expect(await page.evaluate(() => localStorage.getItem("lab-lords:onboarding:v1:other-owner"))).toBeNull();
     expect(attempts).toHaveLength(1);
 
@@ -211,24 +227,32 @@ test("empty, no-results, failed, restricted, and read-only fixture states stay d
 });
 
 test("English, Hindi, and Hinglish are selected by app preference rather than browser locale", async ({ page }, testInfo) => {
+    await installSettingsRouteFixture(page);
     for (const [language, htmlLanguage] of [["en", "en-IN"], ["hi", "hi-IN"], ["hinglish", "hi-Latn-IN"]] as const) {
         await openPilot(page, "/branch/pilot/students", { lang: language });
         await expect(page.locator("html")).toHaveAttribute("lang", htmlLanguage);
-        await expect(page.getByLabel(/Interface language|स्क्रीन की भाषा|Screen ki language/)).toHaveValue(language);
         if (language === "hi") {
             await expect(page.getByLabel("शिफ्ट के हिसाब से छात्र देखें")).toContainText("सभी शिफ्ट");
             await expect(page.getByText("सक्रिय", { exact: true }).filter({ visible: true }).first()).toBeVisible();
-            if (!testInfo.project.name.startsWith("desktop")) {
-                await expect(page.getByRole("link", { name: "ब्रांच डैशबोर्ड पर वापस जाएँ" })).toBeVisible();
+            if (testInfo.project.name.startsWith("mobile")) {
+                const daily = page.getByRole("navigation", { name: "रोज़ के काम", exact: true });
+                await expect(daily.getByRole("link", { name: "एक नज़र में" })).toHaveAttribute("href", "/branch/pilot");
+                await expect(daily.getByRole("button", { name: "और पेज" })).toBeVisible();
+            } else if (testInfo.project.name.startsWith("tablet")) {
+                await page.getByRole("button", { name: "मेन्यू खोलें" }).click();
+                await expect(page.getByRole("link", { name: "डैशबोर्ड", exact: true })).toHaveAttribute("href", "/branch/pilot");
             }
         }
+        await openPilot(page, "/account/preferences", { lang: language });
+        await expect(page.locator('select[id$="interfaceLanguage"]')).toHaveValue(language);
     }
 });
 
 test("compact shell mounts one reachable navigation drawer", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name.startsWith("desktop"), "Compact-shell-only assertion");
     await openPilot(page, "/branch/pilot");
-    const trigger = page.getByRole("button", { name: /Open navigation|नेविगेशन खोलें|Navigation kholein/ });
+    const phone = testInfo.project.name.startsWith("mobile");
+    const trigger = page.getByRole("button", { name: phone ? "More navigation" : "Open navigation", exact: true });
     const organization = page.getByLabel("Current organization", { exact: true });
     const switcher = page.getByRole("combobox", { name: "Switch branch", exact: true });
     const search = page.getByRole("button", { name: "Search current branch" });
@@ -242,7 +266,12 @@ test("compact shell mounts one reachable navigation drawer", async ({ page }, te
     expect(searchBox).not.toBeNull();
     await expect(organization).toBeVisible();
     expect(switcherBox!.width).toBeGreaterThanOrEqual(85);
-    expect(triggerBox!.x + triggerBox!.width).toBeLessThanOrEqual(switcherBox!.x);
+    if (phone) {
+        expect(triggerBox!.y).toBeGreaterThanOrEqual(switcherBox!.y + switcherBox!.height);
+        await expect(trigger).toBeInViewport();
+    } else {
+        expect(triggerBox!.x + triggerBox!.width).toBeLessThanOrEqual(switcherBox!.x);
+    }
     expect(switcherBox!.x + switcherBox!.width).toBeLessThanOrEqual(searchBox!.x);
     await search.click();
     const searchDialog = page.getByRole("dialog", { name: "Search this branch" });
@@ -255,6 +284,12 @@ test("compact shell mounts one reachable navigation drawer", async ({ page }, te
     const drawer = page.getByRole("dialog", { name: /Branch navigation|ब्रांच मेन्यू/ });
     await expect(drawer).toBeVisible();
     await expect(page.getByRole("complementary", { name: "Branch navigation" })).toHaveCount(1);
+    if (phone) {
+        await expect(drawer.getByRole("link", { name: "Attendance", exact: true })).toBeVisible();
+        await expect(drawer.getByRole("link", { name: "Tasks", exact: true })).toBeVisible();
+    } else {
+        await drawer.getByRole("button", { name: "Setup and access", exact: true }).click();
+    }
     const settings = drawer.getByRole("link", { name: "Branch Settings" });
     // The full navigation has more destinations than fit on a phone: verify
     // its scroll region can expose the lower links without moving the dialog.
@@ -264,6 +299,9 @@ test("compact shell mounts one reachable navigation drawer", async ({ page }, te
     expect(settingsBox).not.toBeNull();
     expect(settingsBox!.y).toBeGreaterThanOrEqual(0);
     expect(settingsBox!.y + settingsBox!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(trigger).toBeFocused();
 });
 
 test("collection baseline and after modes use different scoped overlay themes", async ({ page }) => {

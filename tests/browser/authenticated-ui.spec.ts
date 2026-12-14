@@ -239,7 +239,10 @@ for (const session of roleSessions) {
       test.skip(testInfo.project.name !== "mobile-chromium", "Mobile drawer coverage runs in the Pixel 7 project.");
 
       await page.goto(`/branch/${branchId}`);
-      const trigger = page.getByRole("button", { name: "Open navigation" });
+      const daily = page.getByRole("navigation", { name: "Daily navigation", exact: true });
+      const trigger = daily.getByRole("button", { name: "More navigation", exact: true });
+      await expect(trigger).toBeInViewport();
+      await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toHaveCount(0);
       await page.bringToFront();
       await trigger.focus();
       await trigger.click();
@@ -339,7 +342,8 @@ for (const session of roleSessions) {
 
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`/branch/${branchId}/payments`);
-      await expect(page.getByRole("link", { name: "Back to branch dashboard" })).toHaveAttribute("href", `/branch/${branchId}`);
+      const daily = page.getByRole("navigation", { name: "Daily navigation", exact: true });
+      await expect(daily.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("href", `/branch/${branchId}`);
       await expect(page.getByRole("button", { name: "Table view" })).toBeHidden();
 
       await page.goto(`/branch/${branchId}`);

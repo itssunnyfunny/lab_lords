@@ -29,7 +29,7 @@ test("failed edits retain input, language and allocation context until a success
     await page.goto("/branch/pilot/students?mode=after&lang=en");
     await page.getByLabel("Search students by name or phone").fill("Aarav");
     await expect(page.locator('[data-record-list] [aria-busy="true"]')).toHaveCount(0);
-    await expect(page.getByText("Showing 1 of 1 active students", { exact: true })).toBeVisible();
+    await expect(page.getByText("1 active student", { exact: true })).toBeVisible();
     await page.locator('button[aria-label="Actions"]:visible').first().click();
     await page.getByRole("menuitem", { name: /Edit Details/ }).click();
     const dialog = page.getByRole("dialog");
@@ -133,7 +133,7 @@ test("admission validation preserves entered values and loaded bulk consent stay
     await page.keyboard.press("Escape"); await expect(admission).toHaveCount(0);
     await refreshInterfaceLanguage(page, "en");
     await page.getByLabel("Search students by name or phone").fill("Aarav");
-    await expect(page.getByText("Showing 1 of 1 active students", { exact: true })).toBeVisible();
+    await expect(page.getByText("1 active student", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Tools", exact: true }).click();
     await page.getByRole("menuitem", { name: "Bulk WhatsApp consent", exact: true }).click();
     const bulk = page.getByRole("dialog", { name: "Bulk WhatsApp operational consent" });
