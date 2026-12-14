@@ -2,17 +2,18 @@
 import type { ReactNode } from "react";
 import { ListFilter } from "lucide-react";
 import { useTranslation } from "@/components/settings/LocalizedText";
+import { cn } from "@/lib/utils";
 import { PageShell } from "./PageShell";
 import { AppPanel } from "./AppPanel";
 import { ErrorState } from "./ErrorState";
 import { LoadingTableSkeleton } from "./LoadingSkeleton";
 
 /** Presentation slots only. The caller owns records, permissions and workflows. */
-export function RecordListPage({ title, eyebrow, description, actions, notices, children, overlays }: {
-    title: ReactNode; eyebrow?: ReactNode; description?: ReactNode;
+export function RecordListPage({ title, eyebrow, description, actions, notices, children, overlays, className }: {
+    title: ReactNode; eyebrow?: ReactNode; description?: ReactNode; className?: string;
     actions?: ReactNode; notices?: ReactNode; children: ReactNode; overlays?: ReactNode;
 }) {
-    return <PageShell className="ui-record-page" data-record-list="true">
+    return <PageShell className={cn("ui-record-page", className)} data-record-list="true">
         <header className="ui-record-header">
             <div className="min-w-0">
                 {eyebrow && <p className="ui-record-eyebrow">{eyebrow}</p>}
