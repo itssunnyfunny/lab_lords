@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { AddStudentDialog } from "@/app/branch/[branchId]/students/AddStudentDialog";
 import { SeatPicker, type ShiftCapacity } from "@/components/allocations/SeatPicker";
 import { students } from "@/lib/api/students";
@@ -127,7 +128,9 @@ describe("admission bundle seat availability", () => {
         const renderPicker = () => {
             hooks.current = state;
             state.cursor = 0;
-            return elements(SeatPicker(props));
+            // Render the nested, filterable seat grid too. A shallow walk of
+            // the picker only sees the grid component, not the actual buttons.
+            return renderToStaticMarkup(SeatPicker(props));
         };
         renderPicker();
         state.collectEffects = false;
@@ -136,9 +139,12 @@ describe("admission bundle seat availability", () => {
         expect(props.selectedMultiShiftId).toBe("full_day");
 
         await vi.waitFor(() => {
-            const seats = renderPicker().filter(element => element.type === "button");
+            const seats = renderPicker().match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
             expect(seats).toHaveLength(3);
-            expect(seats.map(seat => seat.props.disabled)).toEqual([true, false, true]);
+            expect(seats[0]).toContain(">A1</span>");
+            expect(seats[1]).toContain(">A2</span>");
+            expect(seats[2]).toContain(">A3</span>");
+            expect(seats.map(seat => /\sdisabled=/.test(seat))).toEqual([true, false, true]);
         });
     });
 
