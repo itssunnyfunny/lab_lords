@@ -187,7 +187,7 @@
 }
 @media(max-width:680px) {
     /* Size the bar to the permitted areas, including staff with just one or two. */
-    .bp-prototype[data-basic-workspace] { --bp-nav-clearance:calc(80px + env(safe-area-inset-bottom)); }
+    .bp-prototype { --bp-nav-clearance:calc(80px + env(safe-area-inset-bottom)); }
     .bp-prototype .bp-mobile-nav {
         grid-template-columns:none;
         grid-auto-flow:column;
