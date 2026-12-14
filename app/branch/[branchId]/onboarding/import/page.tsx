@@ -134,6 +134,12 @@ function ImportAssistantContent({
     const [pdfAccepted, setPdfAccepted] = useState(false);
     const [sessions, setSessions] = useState<ImportSessionListItem[]>([]);
     const [visibleSessions, setVisibleSessions] = useState(8);
+    const recentList = useRef<HTMLDivElement>(null);
+    function showMoreSessions() {
+        const next = visibleSessions;
+        setVisibleSessions(next + 8);
+        requestAnimationFrame(() => recentList.current?.querySelectorAll<HTMLButtonElement>(".ui-import-session")[next]?.focus());
+    }
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [loadingSessions, setLoadingSessions] = useState(true);
@@ -273,7 +279,7 @@ function ImportAssistantContent({
     };
 
     return (
-        <PageShell>
+        <PageShell className="ui-import-start">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                     <div>
                         <h1 className={pageTitleClass}>{t("Import assistant")}</h1>
@@ -325,7 +331,7 @@ function ImportAssistantContent({
 
                             {sourceMode === "file" ? (
                                 <div
-                                    className={cn("mt-4 flex min-h-52 flex-col items-center justify-center gap-4 rounded-[var(--ui-radius-control)] border border-dashed p-6 text-center", pageInsetSurfaceClass)}
+                                    className={cn("ui-import-upload mt-4 flex min-h-52 flex-col items-center justify-center gap-4 rounded-[var(--ui-radius-control)] border border-dashed p-6 text-center", pageInsetSurfaceClass)}
                                     onDragOver={(event) => event.preventDefault()}
                                     onDrop={(event) => {
                                         event.preventDefault();
@@ -335,7 +341,7 @@ function ImportAssistantContent({
                                 >
                                     <div className="flex h-12 w-12 items-center justify-center rounded-[var(--ui-radius-control)] bg-[color:var(--ui-tone-info-bg)] text-[color:var(--ui-tone-info-text)]"><UploadCloud size={22} /></div>
                                     <div>
-                                        <p className="break-all text-sm font-semibold text-[color:var(--text-primary)]">{file ? file.name : t("Drop a file here")}</p>
+                                        <p className="break-all text-sm font-semibold text-[color:var(--text-primary)]">{file ? file.name : <span className="hidden sm:inline">{t("Drop a file here")}</span>}</p>
                                         <p className={cn("mt-1 text-xs", pageMutedTextClass)}>{file ? `${(file.size / 1024).toFixed(1)} KiB selected` : t("CSV, XLSX, XLS, or PDF up to 4 MiB")}</p>
                                     </div>
                                     <div className="flex flex-wrap justify-center gap-2">
@@ -537,7 +543,7 @@ function ImportAssistantContent({
                             ) : sessions.length === 0 ? (
                                 <p className={cn("p-4 text-sm", pageMutedTextClass)}>{t("No import sessions yet.")}</p>
                             ) : (
-                                <div className={pageTableBodyDividerClass}>
+                                <div ref={recentList} className={pageTableBodyDividerClass}>
                                     {sessions.slice(0, visibleSessions).map(session => {
                                         const sessionGoal = session.goal ?? "STUDENTS";
                                         const readiness = session.summary?.readinessScore ?? 0;
@@ -553,12 +559,12 @@ function ImportAssistantContent({
                                                 key={session.id}
                                                 type="button"
                                                 onClick={() => router.push(`/branch/${branchId}/onboarding/import/${session.id}`)}
-                                                className="block w-full p-4 text-left transition-colors hover:bg-[color:var(--ui-form-surface-hover-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--ui-focus-ring)]"
+                                                className="ui-import-session block w-full p-4 text-left transition-colors hover:bg-[color:var(--ui-form-surface-hover-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--ui-focus-ring)]"
                                                 aria-label={`${action} ${session.fileName ?? session.sourceType}`}
                                             >
                                                 <span className="flex items-start justify-between gap-3">
                                                     <span className="min-w-0">
-                                                        <span className="block truncate text-sm font-semibold text-[color:var(--text-primary)]">{session.fileName ?? session.sourceType}</span>
+                                                        <span className="ui-import-filename block font-semibold text-[color:var(--text-primary)]">{session.fileName ?? session.sourceType}</span>
                                                         <span className={cn("mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs", pageMutedTextClass)}>
                                                             <span>{goalLabel(sessionGoal)}</span>
                                                             <span>{t("{formatNumber} rows", { formatNumber: formatNumber(session.summary?.totalRows ?? 0) })}</span>
@@ -577,11 +583,11 @@ function ImportAssistantContent({
                                         );
                                     })}
                                     {sessions.length > 8 && (
-                                        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+                                        <div className="ui-import-pagination flex flex-wrap items-center justify-between gap-3 p-4">
                                             <p role="status" className={cn("text-sm", pageMutedTextClass)}>
                                                 {t("Showing {shown} of {total} recent imports", { shown: formatNumber(Math.min(visibleSessions, sessions.length)), total: formatNumber(sessions.length) })}
                                             </p>
-                                            {visibleSessions < sessions.length && <AppButton density="compact" variant="secondary" onClick={() => setVisibleSessions(current => current + 8)}>{t("Show more imports")}</AppButton>}
+                                            {visibleSessions < sessions.length && <AppButton density="compact" variant="secondary" onClick={showMoreSessions}>{t("Show more imports")}</AppButton>}
                                         </div>
                                     )}
                                 </div>
