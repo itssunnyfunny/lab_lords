@@ -1,0 +1,33 @@
+/* Staff dialogs and the two standalone attendance screens can all display long names. */
+:is(.ui-attendance-desk, .ui-attendance-link, .ui-attendance-invite, .ui-attendance-removal,
+    .ui-attendance-member, .ui-attendance-reception, .ui-attendance-history) {
+    overflow-wrap: anywhere;
+}
+:is(.ui-attendance-desk, .ui-attendance-link, .ui-attendance-invite, .ui-attendance-reception)
+    .ui-action--compact {
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+}
+.ui-attendance-link input[type="search"] { font-size: 16px; }
+.ui-attendance-link li .ui-action--compact { padding-inline: 6px; }
+.ui-attendance-invite .ui-context-help > summary {
+    min-height: 44px;
+    padding-block: 12px;
+    color: var(--ui-form-accent);
+    font-size: 14px;
+}
+.ui-attendance-removal .ui-dialog-footer { flex-direction: column-reverse; }
+.ui-attendance-removal .ui-dialog-footer button { min-height: 44px; white-space: normal; }
+
+/* Reserve the square during each rotation so the display and pause control stay still. */
+.ui-attendance-reception .ui-reception-code { aspect-ratio: 1; max-width: min(24rem, 80dvh); }
+:is(.ui-attendance-member, .ui-attendance-reception) svg { flex-shrink: 0; }
+@media screen and (max-width: 639px) {
+    :is(.ui-attendance-invite, .ui-attendance-link) .ui-action--compact { width: 100%; }
+    .ui-attendance-member, .ui-attendance-reception {
+        padding: max(16px, env(safe-area-inset-top)) 12px max(20px, env(safe-area-inset-bottom));
+    }
+    .ui-attendance-reception header > a { width: 100%; }
+}

@@ -29,7 +29,11 @@ export function AttendanceActionDialog({ branchId, title, description, command, 
             setError(err instanceof Error ? err.message : "Unable to confirm attendance");
         } finally { inFlight.current = false; setBusy(false); }
     }
-    return <Dialog open density="compact" languagePlacement="header" closeDisabled={busy || uncertain} onClose={() => { if (!busy && !uncertain) onClose(); }} title={title} description={description}>
+    return <Dialog open className="ui-operations-editor" density="compact" languagePlacement="header" closeDisabled={busy || uncertain} onClose={() => { if (!busy && !uncertain) onClose(); }} title={title}
+        description={command.kind === "MARK" ? <>
+            <strong>{t(command.status === "PRESENT" ? "Mark Present" : command.status === "ABSENT" ? "Mark Absent" : "Clear mark")}</strong>
+            {description && <span className="block">{description}</span>}
+        </> : description}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); void submit(); }}>
             {command.kind === "CORRECT_VISIT" && <>
                 <p className="text-sm leading-6 text-[color:var(--text-secondary)]">{t("Enter UTC timestamps ending in Z, or timestamps with an explicit offset (for example +05:30). Leave checkout empty only if the visit is still open.")}</p>

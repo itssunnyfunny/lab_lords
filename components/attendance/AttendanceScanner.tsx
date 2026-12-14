@@ -38,7 +38,7 @@ export function AttendanceScanner({ branchId, onClose, onSaved }: { branchId: st
         setCommand(mode === "CHECK_IN" ? { key: crypto.randomUUID(), kind: "CHECK_IN", studentId: identity.student.id, source: "QR" }
             : { key: crypto.randomUUID(), kind: "CHECK_OUT", studentId: identity.student.id, visitId: identity.openVisit!.id, version: identity.openVisit!.version });
     }
-    return <Dialog open density="compact" languagePlacement="header" closeDisabled={!!command} title={t("Front-desk QR scanner")} onClose={() => { if (!command) onClose(); }}>
+    return <Dialog open density="compact" className="ui-operations-editor ui-attendance-scanner" languagePlacement="header" closeDisabled={!!command} title={t("Front-desk QR scanner")} onClose={() => { if (!command) onClose(); }}>
         <div className="space-y-4">
             <p className="text-sm leading-6 text-[color:var(--text-secondary)]">{t("Confirm the student's identity before recording attendance. Scanning is supervised and does not prove identity.")}</p>
             <div className="flex flex-wrap gap-2">{(["CHECK_IN", "CHECK_OUT"] as const).map(value => <AppButton key={value} density="compact" variant={mode === value ? "primary" : "secondary"} aria-pressed={mode === value} disabled={!!identity || loading || !!command} onClick={() => setMode(value)}>{value === "CHECK_IN" ? t("Check in") : t("Check out")}</AppButton>)}</div>

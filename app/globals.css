@@ -15,6 +15,7 @@
 @import "../styles/date-fields.css";
 @import "../styles/desk-records.css";
 @import "../styles/desk-admissions.css";
+@import "../styles/desk-attendance.css";
 @import "../styles/desk-capacity.css";
 @plugin "tailwind-scrollbar";
 
