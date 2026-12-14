@@ -85,7 +85,7 @@ export function PaymentAuditLog({
             title={t("Payment history")}
             description={studentName}
             closeLabel={t("Close payment history")}
-            className="max-w-lg"
+            className="ui-payment-audit max-w-lg"
             icon={(
                 <div className="rounded-full bg-[color:var(--ui-dialog-icon-info-bg)] p-2">
                     <History className="h-4 w-4 text-[color:var(--ui-dialog-icon-info-text)]" aria-hidden="true" />
@@ -146,7 +146,7 @@ export function PaymentAuditLog({
                                         </span>
                                     )}
                                 </div>
-                                <div className={cn("mt-1.5 flex items-center gap-1 text-xs", formHelpTextClass)}>
+                                <div className={cn("ui-audit-author mt-1.5 flex items-center gap-1 text-xs", formHelpTextClass)}>
                                     <span className="truncate font-medium text-[color:var(--ui-form-label)]">
                                         {log.user.name || log.user.email}
                                     </span>
@@ -155,7 +155,7 @@ export function PaymentAuditLog({
                                         {financialDateTime(log.createdAt, interfaceLanguage, timezone)}
                                     </span>
                                 </div>
-                                <div className="mt-1 flex flex-col gap-0.5 text-[10px] text-[color:var(--ui-table-subtle)]">
+                                <div className="ui-audit-changes mt-1 flex flex-col gap-0.5 text-[10px] text-[color:var(--ui-table-subtle)]">
                                     <span>{t.owned(log.details.from)} → {t.owned(log.details.to)}</span>
                                     {log.details.reason && <span>{t("Reason:")} {log.details.reason}</span>}
                                     {log.details.referenceId && (

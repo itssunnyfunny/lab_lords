@@ -9,10 +9,10 @@ const branchId = process.env.PLAYWRIGHT_OWNER_BRANCH_ID ?? "fee-browser";
 test.use({ storageState: available ? statePath : { cookies: [], origins: [] } });
 test.beforeEach(() => test.skip(!available, "Requires the existing saved development Clerk session; API responses below are mocked."));
 
-test("partial collection, lost-response recovery and PDF failure never double-record", async ({ page }) => {
+test("partial collection, lost-response recovery and PDF failure never double-record", async ({ page, isMobile }) => {
     const state = await mockFeeCollections(page, branchId);
     await page.route(`**/api/branches/${branchId}/access`, route => route.fulfill({ json: {
-        branchId, branchName: "Sample Library", organizationId: "org", isOwner: true, role: "OWNER", effectivePlan: "BASIC", entitlements: [],
+        branchId, branchName: "Sample Library", organizationId: "org", isOwner: true, role: "OWNER", effectivePlan: "STANDARD", entitlements: [],
         permissions: { view_payments: true, mark_payment_paid: true, students: true, seat_allocation: true },
     } }));
     await page.route(`**/api/branches/${branchId}/renewals?**`, route => route.fulfill({ json: {
@@ -65,9 +65,8 @@ test("partial collection, lost-response recovery and PDF failure never double-re
     });
     // Continue through the restored navigation, retaining the active workspace
     // and Clerk session throughout the collection-to-correction workflow.
-    const openNavigation = page.getByRole("button", { name: "Open navigation", exact: true });
-    if (await openNavigation.isVisible()) await openNavigation.click();
-    await page.getByRole("link", { name: "Payments", exact: true }).click();
+    const navigation = page.getByRole("navigation", { name: isMobile ? "Daily navigation" : "Branch navigation", exact: true });
+    await navigation.getByRole("link", { name: isMobile ? "Fees" : "Payments", exact: true }).click();
     await expect(page).toHaveURL(`/branch/${branchId}/payments`);
     await page.getByRole("button", { name: "View receipt", exact: true }).first().click();
     await expect(page.getByRole("dialog", { name: "Fee payment receipt" })).toBeVisible();

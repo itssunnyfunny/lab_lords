@@ -14,7 +14,7 @@ export function PaymentCollectionPicker({ branchId, onClose, onSelect }: { branc
     const recordedDues = resource.data?.items.filter(row => row.paymentId) ?? [];
     return <Dialog open density="compact" languagePlacement="header" title={t("Record payment")}
         description={t("Choose a recorded due to open the collection form. No payment is recorded until you confirm.")}
-        onClose={onClose} className="max-w-2xl"><div className="space-y-4">
+        onClose={onClose} className="ui-collection-picker max-w-2xl"><div className="space-y-4">
         <label className={`block space-y-1 ${formLabelClass}`}>{t("Search by name or phone")}
             <input autoFocus type="search" className={`${formControlClass} min-h-11 w-full px-3`} value={search} maxLength={100} onChange={event => { setSearch(event.target.value); setCursor(""); }} />
         </label>
