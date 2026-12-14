@@ -1,0 +1,6 @@
+interface:
+  display_name: "Lab Lords UI"
+  short_description: "Align Lab Lords screens across phones and desktop"
+  default_prompt: "Use $lab-lords-ui to review changed screens and hidden flows, apply the shared design and run the relevant checks."
+policy:
+  allow_implicit_invocation: true

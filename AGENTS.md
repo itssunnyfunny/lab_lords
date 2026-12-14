@@ -30,6 +30,10 @@ AI-assisted workflows.
 - Application presentation: `docs/ai/application-design-system.md`. Reuse its
   shared owners and safe scoped checks; track local migration evidence, owner
   review and release separately in `docs/redesign/page-family-migration.md`.
+  Automatically use the [Lab Lords UI skill](.agents/skills/lab-lords-ui/SKILL.md)
+  for signed-in UI design, implementation and review, even when the request
+  does not name it. This includes new visible states in feature work. Read
+  the skill and run its review helper with the affected paths before editing.
 
 - Domain behavior: `docs/domain-invariants.md`.
 - Authentication, authorization, tenancy, billing, imports, secrets, or AI data
