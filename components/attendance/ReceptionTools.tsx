@@ -8,7 +8,7 @@ import { appActionClassName } from "@/components/ui/AppButton";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { memberAttendanceFetch } from "@/lib/api/memberAttendance";
 import { AttendanceRequestError } from "@/lib/api/attendance";
-import { memberAttendancePath, type AttendanceInviteStatus } from "@/lib/memberAttendance";
+import { memberAttendancePath, type AttendanceInviteStatus, type DeskAttendanceInput } from "@/lib/memberAttendance";
 
 type Code = { token: string; expiresAt: string };
 const subscribeLocation = () => () => {};
@@ -155,23 +155,32 @@ export function MemberInvite({ branchId, studentId, studentName, active }: {
         poll = setTimeout(checkClaim, 5000);
         return () => { activeRequest = false; clearTimeout(poll); clearTimeout(expiry); };
     }, [code, endpoint, studentId, status, busy]);
-    async function act(kind: "INVITE" | "REVOKE") {
+    async function act(command: Exclude<DeskAttendanceInput, { kind: "DISPLAY" }>) {
         if (busy) return;
         setBusy(true); setMessage(""); setRemoveError(""); setCode(null);
         try {
-            const result = await memberAttendanceFetch<Code | { revoked: true }>(endpoint, { kind, studentId });
+            const result = await memberAttendanceFetch<Code | { revoked: true }>(endpoint, command);
             focusResult.current = true;
             if ("token" in result) { setCode(result); setStatus("pending"); }
-            else { setConfirm(false); setStatus("none"); setMessage("Member attendance access removed."); }
+            else {
+                setConfirm(false); setStatus("none");
+                setMessage(command.kind === "REVOKE" && command.expectedStatus === "pending"
+                    ? "Account invitation cancelled." : "Member attendance access removed.");
+            }
         } catch (err) {
             const error = err instanceof Error ? err.message : "Attendance unavailable";
-            if (kind === "REVOKE") {
+            if (command.kind === "REVOKE") {
                 // A pending invitation may have been accepted while the request was in flight.
                 // Only offer the same removal again if the desk still sees the same state.
                 const latest = await memberAttendanceFetch<{ status: AttendanceInviteStatus }>(
                     endpoint + "?studentId=" + encodeURIComponent(studentId)
                 ).catch(() => null);
-                if (latest?.status === status) { setRemoveError(error); return; }
+                if (latest?.status === command.expectedStatus) { setRemoveError(error); return; }
+                if (latest) {
+                    focusResult.current = true;
+                    setMessage(error); setConfirm(false); setStatus(latest.status);
+                    return;
+                }
             }
             focusResult.current = true;
             setMessage(error);
@@ -191,7 +200,7 @@ export function MemberInvite({ branchId, studentId, studentName, active }: {
         </div>}
         {active && status === "linked" && <div className="space-y-3"><p className="text-sm leading-5">{t.owned("This student can now scan the reception QR when arriving and leaving.")}</p>
             <a className={appActionClassName("primary")} href={"/student-attendance/reception/" + encodeURIComponent(branchId)} target="_blank" rel="noopener noreferrer">{t.owned("Show reception QR")}<span className="sr-only">{t.owned("Opens in a new tab")}</span></a></div>}
-        {active && !code && (status === "none" || status === "pending") && <AppButton density="compact" variant="primary" disabled={busy} onClick={() => void act("INVITE")}>
+        {active && !code && (status === "none" || status === "pending") && <AppButton density="compact" variant="primary" disabled={busy} onClick={() => void act({ kind: "INVITE", studentId })}>
             {t.owned(status === "pending" ? "Replace account invitation" : "Create account invitation")}</AppButton>}
         {readError && <AppButton density="compact" variant="secondary" disabled={busy} onClick={refresh}>{t("Retry")}</AppButton>}
         {(status === "linked" || status === "pending") && <details key={status} className="ui-context-help text-sm">
@@ -204,13 +213,13 @@ export function MemberInvite({ branchId, studentId, studentName, active }: {
         </details>}
         {confirm && (status === "linked" || status === "pending") && <ConfirmDialog
             isOpen title={removeAction} confirmText={removeAction} variant="danger" loading={busy}
-            className="ui-attendance-removal" onClose={() => setConfirm(false)} onConfirm={() => act("REVOKE")}
+            className="ui-attendance-removal" onClose={() => setConfirm(false)} onConfirm={() => act({ kind: "REVOKE", studentId, expectedStatus: status })}
             description={<>
                 <strong className="block">{studentName}</strong>
-                {t.owned(status === "pending" ? "Account invitation pending." : "Student account linked.")}
+                {t.owned(status === "pending" ? "The student will need a new invitation to link their account." : "This student will lose self check-in access.")}
                 {removeError && <span role="alert" className="mt-2 block text-[color:var(--ui-form-error-text)]">{t.owned(removeError)}</span>}
             </>}
         />}
-        {message && <p role={message === "Member attendance access removed." ? "status" : "alert"}>{t.owned(message)}</p>}
+        {message && <p role={message === "Member attendance access removed." || message === "Account invitation cancelled." ? "status" : "alert"}>{t.owned(message)}</p>}
     </AppPanel>;
 }

@@ -113,6 +113,7 @@ test("member access removal restores focus on cancel and retries only the select
     const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
     await expect(cancel).toBeFocused();
     await expect(dialog.getByText(student.name, { exact: true })).toBeVisible();
+    await expect(dialog).toContainText("This student will lose self check-in access.");
     await cancel.click();
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
@@ -125,7 +126,7 @@ test("member access removal restores focus on cancel and retries only the select
     await expect(dialog.getByRole("alert")).toHaveText("Attendance unavailable");
     await expect(confirm).toBeEnabled();
     expect(statusReads.slice(initialReads)).toEqual([student.id]);
-    const command = { kind: "REVOKE", studentId: student.id };
+    const command = { kind: "REVOKE", studentId: student.id, expectedStatus: "linked" };
     expect(removals).toEqual([command]);
     expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
     await dialog.screenshot({ path: info.outputPath("member-removal-retry.png"), animations: "disabled" });
@@ -138,7 +139,8 @@ test("member access removal restores focus on cancel and retries only the select
 });
 
 test("a changed invitation returns focus to the refreshed account status without retrying removal", async ({ page, context }) => {
-    let attempts = 0;
+    const attempts: unknown[] = [];
+    const conflict = "The account status changed. Check the latest status before trying again.";
     await context.route("**/*", route =>
         new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort()
     );
@@ -148,10 +150,10 @@ test("a changed invitation returns focus to the refreshed account status without
     } }));
     await page.route("**/api/branches/pilot/attendance/reception**", route => {
         if (route.request().method() === "GET") {
-            return route.fulfill({ json: { status: attempts ? "linked" : "pending" } });
+            return route.fulfill({ json: { status: attempts.length ? "linked" : "pending" } });
         }
-        attempts++;
-        return route.fulfill({ status: 409, json: { error: "Attendance unavailable" } });
+        attempts.push(route.request().postDataJSON());
+        return route.fulfill({ status: 409, json: { error: conflict } });
     });
     await page.goto("/branch/pilot/attendance?mode=after&lang=en");
     await page.getByRole("button", { name: "Link a student" }).click();
@@ -161,9 +163,11 @@ test("a changed invitation returns focus to the refreshed account status without
     await picker.getByText("Manage invitation", { exact: true }).click();
     await picker.getByRole("button", { name: "Cancel account invitation" }).click();
     const confirmation = page.getByRole("alertdialog");
+    await expect(confirmation).toContainText("The student will need a new invitation to link their account.");
     await confirmation.getByRole("button", { name: "Cancel account invitation", exact: true }).click();
     await expect(confirmation).toHaveCount(0);
     await expect(picker.getByText("Student account linked.", { exact: true })).toBeFocused();
     await expect(picker.getByText("Manage account access", { exact: true })).toBeVisible();
-    expect(attempts).toBe(1);
+    await expect(picker.getByRole("alert")).toHaveText(conflict);
+    expect(attempts).toEqual([{ kind: "REVOKE", studentId: rows[0].id, expectedStatus: "pending" }]);
 });

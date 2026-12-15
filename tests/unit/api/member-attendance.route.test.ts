@@ -7,6 +7,7 @@ vi.mock("@/services/memberAttendanceAccess", async original => ({ ...await origi
     getMemberAttendance: api.state, claimAttendanceInvitation: api.claim, manageAttendanceLink: api.manage, getAttendanceInviteStatus: api.invitation }));
 import { GET, POST } from "@/app/api/member-attendance/route";
 import { GET as inviteStatus, POST as desk } from "@/app/api/branches/[branchId]/attendance/reception/route";
+import { AttendanceLinkConflict } from "@/services/memberAttendanceAccess";
 const context = { params: Promise.resolve({ branchId: "branch" }) };
 const url = "http://localhost/api/member-attendance";
 const post = (data: unknown, origin = "http://localhost") => new NextRequest(url, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(data) });
@@ -45,7 +46,22 @@ describe("member attendance endpoints", () => {
         expect((await POST(post({ kind: "CHECK_IN", token, key: crypto.randomUUID(), studentId: "other" }))).status).toBe(400);
         expect(api.visit).not.toHaveBeenCalled();
         api.manage.mockResolvedValue({ revoked: true });
-        expect((await desk(post({ kind: "REVOKE", studentId: "student" }), context)).status).toBe(200);
-        expect(api.manage).toHaveBeenCalledWith("session-actor", "branch", { kind: "REVOKE", studentId: "student" });
+        const unlink = { kind: "REVOKE", studentId: "student", expectedStatus: "linked" };
+        expect((await desk(post(unlink), context)).status).toBe(200);
+        expect(api.manage).toHaveBeenCalledWith("session-actor", "branch", unlink);
+    });
+    it("rejects ambiguous removals and reports a changed link as a private conflict", async () => {
+        const revoke = { kind: "REVOKE", studentId: "student" };
+        expect((await desk(post(revoke), context)).status).toBe(400);
+        expect((await desk(post({ ...revoke, expectedStatus: "none" }), context)).status).toBe(400);
+        expect(api.manage).not.toHaveBeenCalled();
+        const cancel = { ...revoke, expectedStatus: "pending" };
+        const conflict = new AttendanceLinkConflict();
+        api.manage.mockRejectedValueOnce(conflict);
+        const response = await desk(post(cancel), context);
+        expect(api.manage).toHaveBeenCalledWith("session-actor", "branch", cancel);
+        expect(response.status).toBe(409);
+        expect(response.headers.get("cache-control")).toContain("private, no-store");
+        expect(await response.json()).toEqual({ error: conflict.message });
     });
 });

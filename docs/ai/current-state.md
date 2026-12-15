@@ -88,6 +88,11 @@ In the full workspace, authorized staff can open Lockers from the sidebar, Seats
 
 Attendance offers staff-assisted card scanning and student self check-in. Authorized managers can select **Link a student** or use the student drawer to issue a private invitation. The desk checks its status while the invitation is visible. The roster-free reception screen identifies the branch and rotates its QR. A linked member sees their own current visit start time and explicitly confirms arrival or departure. Staff can review the recording method in the existing register. The attendance service records the actor and preserves checkout retry identity. Deployment and a real-device pilot remain pending. [Workflow](basic-attendance.md#student-self-check-in)
 
+The desk distinguishes cancelling a pending invitation from removing linked
+access. The service checks that intent in the database update. A concurrent
+claim causes a stale cancellation to return HTTP 409 and the desk refreshes
+the status. See the [rollout instructions](../production-runbook.md#student-self-check-in).
+
 ## Branch expense register
 
 **Monthly bills** shows the previous month's non-reversed payments to authorized managers. They can update the amount, note and date before confirming payment. Only the new entry changes the selected month's total. A similar manual entry prompts a warning. Reusing a previous bill twice through this action is blocked, including when two staff members try at the same time. No payment is scheduled or sent.

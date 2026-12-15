@@ -7,7 +7,7 @@ export type AttendanceInviteStatus = "none" | "pending" | "linked";
 export const deskAttendanceSchema = z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("DISPLAY") }),
     z.strictObject({ kind: z.literal("INVITE"), studentId }),
-    z.strictObject({ kind: z.literal("REVOKE"), studentId }),
+    z.strictObject({ kind: z.literal("REVOKE"), studentId, expectedStatus: z.enum(["pending", "linked"]) }),
 ]);
 export const memberAttendanceSchema = z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("CLAIM"), token }),
