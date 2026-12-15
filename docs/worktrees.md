@@ -83,6 +83,29 @@ The pilot and visual fixtures identify both their checkout and fixture. Tests an
 
 For the root suite, choose a free `PLAYWRIGHT_APP_PORT` and run `pnpm test:browser` through the launcher with `PLAYWRIGHT_BASE_URL` unset. Playwright starts its own app on localhost in the same slot and fails if something else owns the address. An explicit `PLAYWRIGHT_BASE_URL` selects a separately managed, independently verified test app. Signed-in cases require the correct fixture and development session, and some explicitly require the `localhost` hostname. Inspect skipped cases as well as passes. [Browser configuration](../playwright.config.ts)
 
+### Public pages without a Clerk instance
+
+Build in the assigned checkout immediately before the public tests. Run
+both commands through the Windows launcher with the same checkout and
+branch so the server serves the current offline build.
+
+```powershell
+& $runner -Worktree $checkout -ExpectedBranch $expected node scripts/verify-offline-build.mjs
+if ($LASTEXITCODE) { throw 'Offline build failed' }
+& $runner -Worktree $checkout -ExpectedBranch $expected pnpm exec playwright test --config playwright.public-offline.config.ts
+```
+
+The [offline configuration](../playwright.public-offline.config.ts) starts
+its own Next server on `localhost:4473` with the build's provider and
+database isolation. It selects public billing, site and localization tests.
+The [browser fixture](../tests/browser/helpers/public-test.ts) requests
+allowlisted public documents as anonymous reads to avoid the development
+handshake on the placeholder domain. It supplies a signed-out client and
+blocks external browser requests. The app still renders the pages and
+metadata. The fixture grants no session or protected access. Use the
+normal configuration with development credentials for Clerk redirects
+and forms. Keep snapshot updates off when verifying existing baselines.
+
 ## Git tracking and local rollout
 
 A local feature branch can work without an upstream. Check `git branch -vv` before a pull or push. To compare committed history, `git rev-list --left-right --count main...HEAD` reports commits unique to local main and to this checkout, respectively. Use `git status --short --branch` to see pending work. When publication is authorized, set the intended feature remote explicitly.

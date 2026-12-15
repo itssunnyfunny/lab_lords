@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/public-test";
 import AxeBuilder from "@axe-core/playwright";
 import { getSoftwarePagePath, softwarePageSlugs } from "../../lib/softwarePages";
 import { publicRoute } from "../../lib/public-i18n/routes";
