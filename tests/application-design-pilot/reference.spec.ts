@@ -119,7 +119,7 @@ test("stale old-branch responses never enter the new scope", async ({ page }) =>
         await route.fulfill({json:data});
     });
     await page.evaluate(() => { history.pushState({}, "", "/branch/new-scope?mode=after&lang=en"); dispatchEvent(new PopStateEvent("popstate")); });
-    await expect(page.locator(".rd-heading h1")).toHaveText("New scoped library");
+    await expect(page.locator(".rd-heading h1")).toHaveAccessibleName("New scoped library");
     release?.();
     await expect(page.locator(".rd-metrics article").nth(1)).toContainText("₹900");
 });
