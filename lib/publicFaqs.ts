@@ -1,4 +1,4 @@
-import copy from "@/lib/marketingCopy.json";
+import copy from "@/lib/marketingCopy.json" with { type: "json" };
 import { publicBillingPlans } from "@/lib/billingPlans";
 import { publicBranchBillingCopy } from "@/lib/publicBranchBillingCopy";
 
