@@ -1,5 +1,36 @@
 # Application page-family migration
 
+## Basic student actions · 15 December 2026
+
+At 320px on `ea7d1c34`, the new browser assertion caught “student”
+breaking inside the word in Add student. The student roster now gives
+Add student its own row on phones. QR applications and Import students
+can wrap onto separate rows. The shorter search hint fits in English,
+Hindi and Hinglish. The first tablet seat has no leading separator and
+desktop fee labels stay inside their column. The final student was
+reachable above daily navigation before and after the change.
+
+Local checks used the Windows launcher, one worker and synthetic data.
+Reports and 24 screenshot pairs are under `test-results/basic-repair-1215`.
+
+- `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=1 completion-records.spec.ts visual-consistency.spec.ts -g 'Basic|calendar access refresh'`
+  passed 60 cases and skipped four phone-only cases at wider widths.
+- After the tablet and desktop adjustments, the same command with
+  `completion-records.spec.ts -g 'Basic'` passed 12 overlapping cases.
+  The checks measure word boundaries and search text, open the last
+  record and check the fee label and arrow at 320, 390, 834 and 1440px.
+- `pnpm test:unit basicNavigation localization BasicReceipt BranchWorkspaceShell workspacePresentation`
+  passed 59 tests in six files.
+- `pnpm exec eslint components/basic/BasicWorkspace.tsx lib/i18n/basicProduct.ts tests/visual-consistency/completion-records.spec.ts`,
+  `node tests/shared-system/check-presentation.mjs ea7d1c34`,
+  `git diff --check` and `node scripts/verify-offline-build.mjs` passed.
+  The build generated 82 pages and verified both import workflows.
+
+Only signed-in Basic presentation changed. Home, Features, Pricing and
+FAQ need no copy changes. Physical device and owner review remain open.
+The Vercel deployment of the preceding revision failed after compilation.
+The existing five-minute WhatsApp sender schedule is unchanged.
+
 ## Calendar draft protection and public pages · 15 December 2026
 
 The original `047c0fa7` lost a calendar-only rejoining date on the next
