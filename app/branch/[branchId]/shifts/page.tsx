@@ -1350,6 +1350,7 @@ function ShiftsContent({
     ];
 
     const records = [...shifts, ...multiShifts];
+    const shiftsById = new Map(shifts.map(shift => [shift.id, shift]));
     const shiftKind = (record: Shift | MultiShift) =>
         "components" in record ? t("Multi-shift") : record.isReserved ? t("Reserved shift") : t("Primary");
     const timeWindow = (slot: Pick<Shift, "startTime" | "endTime">) =>
@@ -1357,12 +1358,15 @@ function ShiftsContent({
 
     const renderTimings = (record: Shift | MultiShift) => (
         <div className="capacity-shift-lines">
-            {"components" in record ? record.components.map(slot => (
-                <div className="capacity-shift-window" key={slot.shiftId}>
-                    <span>{slot.shiftName}</span>
-                    <span>{timeWindow(slot)}</span>
-                </div>
-            )) : <span className="capacity-time">{timeWindow(record)}</span>}
+            {"components" in record ? record.components.map(slot => {
+                const primary = shiftsById.get(slot.shiftId);
+                return (
+                    <div className="capacity-shift-window" key={slot.shiftId}>
+                        <span>{primary?.name ?? slot.shiftName}</span>
+                        <span>{timeWindow(primary ?? slot)}</span>
+                    </div>
+                );
+            }) : <span className="capacity-time">{timeWindow(record)}</span>}
         </div>
     );
 

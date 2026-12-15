@@ -37,6 +37,17 @@ test("allocated seats show identity, timing and a separate assignment action", a
     await expect(inspect).toHaveAttribute("aria-pressed", "true");
 });
 
+test("read-only staff can view the exact allocation without gaining release access", async ({ page }) => {
+    await open(page, "seats", "&role=readonly");
+    await page.getByRole("button", { name: "View seat A1", exact: true }).click();
+    const details = page.getByRole(page.viewportSize()!.width < 1024 ? "dialog" : "complementary", { name: "Seat A1", exact: true });
+    await expect(details.getByRole("button", { name: "Release", exact: true })).toBeDisabled();
+    await expectFit(details.locator(".ui-seat-assignment"));
+    await details.getByRole("button", { name: "View allocation", exact: true }).click();
+    await expect(page.locator(".ui-allocation-card[aria-current=true]:visible, .capacity-allocation-table tr[aria-current=true]:visible")).toContainText("Aarav Mehta");
+    expect(new URL(page.url()).searchParams.get("allocationId")).toBe("allocation-1");
+});
+
 test("changing allocation view preserves seat identity, actual shift times and separate end action", async ({ page }, info) => {
     await open(page, "allocations", "&allocationId=allocation-1");
     if (page.viewportSize()!.width >= 768) {
@@ -90,6 +101,31 @@ test("the bundle caption counts displayed groups while status tabs retain the so
     await ended.click();
     await expect(records).toHaveCount(2);
     await expect(summary).toHaveText("2");
+});
+
+test("editing a primary shift immediately updates the matching bundle window", async ({ page }) => {
+    await page.route("/api/branches/pilot/shifts/shift-morning", async route => {
+        expect(route.request().method()).toBe("PATCH");
+        const changes = route.request().postDataJSON();
+        expect(changes).toMatchObject({ name: "Early morning", startTime: "06:30", endTime: "12:00" });
+        await route.fulfill({ json: { id: "shift-morning", ...changes } });
+    });
+    await open(page, "shifts");
+    const primary = page.locator("#shift-card-shift-morning:visible, #shift-row-shift-morning:visible");
+    const bundle = page.locator("#shift-card-multi-full-day:visible, #shift-row-multi-full-day:visible");
+    const windows = bundle.locator(".capacity-shift-window");
+    await expect(windows.first()).toContainText("06:00 – 12:00");
+    await primary.locator('[aria-haspopup="menu"]').click();
+    await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "Edit shift" });
+    await editor.locator("#shift-name").fill("Early morning");
+    await editor.getByLabel("Start time").fill("06:30");
+    await editor.getByRole("button", { name: "Save changes" }).click();
+    await expect(editor).toBeHidden();
+    await expect(primary).toContainText("Early morning");
+    await expect(windows.first()).toContainText("Early morning");
+    await expect(windows.first()).toContainText("06:30 – 12:00");
+    await expect(windows.last()).toContainText("14:00 – 21:00");
 });
 
 test("the visible linked shift retains focus and communicates each separate time range", async ({ page }, info) => {

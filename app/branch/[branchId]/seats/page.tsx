@@ -233,6 +233,7 @@ export default function SeatsPage({ params }: { params: Promise<{ branchId: stri
                     <SeatsContent
                         branchId={branchId}
                         seatManageDecision={getBranchCapabilityDecision(access, "seatsManage")}
+                        canViewAllocations={getBranchCapabilityDecision(access, "allocationsView").allowed}
                         allocationDecision={getBranchCapabilityDecision(access, "allocationsManage")}
                         showWaitingList={access.permissions.students}
                         showLockers={getBranchCapabilityDecision(access, "lockersView").allowed}
@@ -246,12 +247,14 @@ export default function SeatsPage({ params }: { params: Promise<{ branchId: stri
 function SeatsContent({
     branchId,
     seatManageDecision,
+    canViewAllocations,
     allocationDecision,
     showWaitingList,
     showLockers,
 }: {
     branchId: string;
     seatManageDecision: CapabilityDecision;
+    canViewAllocations: boolean;
     allocationDecision: CapabilityDecision;
     showWaitingList: boolean;
     showLockers: boolean;
@@ -879,6 +882,7 @@ function SeatsContent({
 
             <SeatDetailsDrawer
                 seat={selectedSeat}
+                canViewAllocations={canViewAllocations}
                 repairAvailable={canManageBranch && !!selectedSeat && !selectedSeat.hasActiveAllocation}
                 onRepairChanged={refreshSeatView}
                 blockedSeatAllocations={selectedSeat?.status === "Blocked"
@@ -1395,6 +1399,7 @@ function SeatEmptyState({
 
 function SeatDetailsDrawer({
     seat,
+    canViewAllocations,
     repairAvailable,
     onRepairChanged,
     blockedSeatAllocations,
@@ -1409,6 +1414,7 @@ function SeatDetailsDrawer({
     onRelease,
 }: {
     seat: SeatWithStatus | null;
+    canViewAllocations: boolean;
     repairAvailable: boolean;
     onRepairChanged: () => Promise<void>;
     blockedSeatAllocations?: SeatAllocationSummary[];
@@ -1514,8 +1520,8 @@ function SeatDetailsDrawer({
 
                                 return (
                                 <div key={allocation.id} className={cn("ui-seat-assignment p-4", formSurfaceClass)}>
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div className="min-w-0">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div className="min-w-0 basis-full">
                                             <div className="flex min-w-0 items-center gap-2">
                                                 <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-[color:var(--ui-tone-success-border)] bg-[color:var(--ui-tone-success-bg)] text-[color:var(--ui-tone-success-text)]">
                                                     <User size={15} />
@@ -1536,13 +1542,11 @@ function SeatDetailsDrawer({
                                                 </div>
                                             </div>
                                         </div>
-                                        {showAllocationActions && showActions && compact && (
+                                        {canViewAllocations && showActions && (
                                             <AppButton
                                                 type="button"
                                                 variant="secondary"
                                                 size="sm"
-                                                disabled={!canAllocateSeats}
-                                                title={canAllocateSeats ? undefined : allocationDisabledReason}
                                                 onClick={() => onViewAllocation(allocation.id)}
                                             >
                                                 {t("View allocation")}
