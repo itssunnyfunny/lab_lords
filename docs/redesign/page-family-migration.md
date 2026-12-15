@@ -1,5 +1,87 @@
 # Application page-family migration
 
+## Locker fees, applications, attendance and seating · 15 December 2026
+
+On `62463c6f` a 390px access refresh dropped a dropdown-only change in
+both QR form settings and the admission seating decision. Filtering fee
+history raised a false warning. Three checks failed and the unchanged
+choice passed. On the update, the confirmation keeps both edits through
+Cancel. A successful settings save, a dismissed choice and a history
+search or month filter leave no draft. Access denial still clears drafts.
+
+Two ₹200 charges for the same student now show L-11 and L-12 on their
+cards and waiver confirmations. Cancelling the first waiver and confirming
+the second affected L-12 alone. The desk can cancel a pending attendance
+invitation only while it is unclaimed. If the claim wins, the account
+remains linked and removal needs a fresh decision.
+
+A primary shift edit now updates the bundle immediately. Seat changes
+retain shift names, including after a partial bundle selection. Read-only
+staff with viewing permission can open the exact allocation from the
+drawer and desktop panel. Release stays disabled. A waiting-list search
+with no usable phone shows the names and how to proceed.
+
+### Local regression checks
+
+The Windows launcher serialized these runs. Local reports are under
+`test-results/ui-findings-1215`. Browser fixtures used synthetic data.
+The following arguments follow
+`pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=2`.
+Reruns overlap. Width-specific skips are excluded from passes.
+
+- `visual-consistency.spec.ts -g 'QR .*dropdown|student fee history search'`
+  passed 16 cases after the initial reproduction with
+  `--workers=1 --project mobile-390 --timeout=20000`.
+- `visual-consistency.spec.ts -g 'calendar access refresh|access (401|403|404)'`
+  passed 52, including the saved settings case.
+- `card-details.spec.ts mobile-corrections.spec.ts -g 'locker|waiver|fee cards'`
+  passed 10 and skipped two.
+- `capacity-records.spec.ts mobile-seat-actions.spec.ts mobile-allocations.spec.ts waiting-list-retry.spec.ts`
+  passed 50 and skipped 18 before expanding read-only coverage.
+- `date-fields.spec.ts choice-controls.spec.ts join-retry.spec.ts` passed 56.
+- `capacity-records.spec.ts mobile-seat-actions.spec.ts choice-controls.spec.ts`
+  passed 42 and skipped six after the desktop panel and keyboard timing changes.
+- `pnpm exec playwright test --config tests/shared-system/playwright.config.ts --workers=1 attendance-family.spec.ts`
+  passed 12. The conflict response is simulated in the browser.
+- The local replay of `tests/browser/renewals.spec.ts` passed 12 with
+  `pnpm exec playwright test --config .agent/renewals-offline/playwright.config.ts --workers=1`.
+  It used the same assertions and API fixtures with synthetic navigation
+  and identity. The test now verifies and closes the collection receipt
+  before checking the refreshed filters on Standard.
+
+`pnpm test:unit member-attendance memberAttendanceAccess locker-rentals renewals UpdateAllocationDialog AllocateSeatDialog waiting-list-actions BranchWorkspaceShell AppSelect workspace-navigation-guard`
+passed 64 tests.
+`pnpm test:unit allocation-student-selector AddStudentDialog desk-form-draft studentRejoiningDate`
+passed 21.
+`pnpm test --maxWorkers=1 tests/integration/services/student-self-attendance.test.ts`
+passed seven tests on an empty disposable PostgreSQL 15 database after
+71 migrations. These included accepting just before cancellation and
+racing both operations. The test database was removed.
+
+The local comparison initially expected a desktop drawer and clicked the
+waiver menu during a focus refresh. The guide now inspects the desktop
+side panel and focuses payment history before choosing a charge. The
+gallery shows 36 pairs at 320, 390, 834 and 1440px. Its checks loaded
+both images for each task and width. The local comparison also verified
+that a sample waiver stays in the chosen frame, reset restores the two
+charges and a QR edit survives simulated access refresh.
+
+Scoped `pnpm exec eslint` initially reported a purity issue in the
+dropdown's keyboard timing. Using the event timestamp fixed it. ESLint
+passed on all 28 changed TypeScript files, including the new service test.
+`node .agents/skills/lab-lords-ui/scripts/review.mjs` covered all 14
+affected presentation paths. `node tests/shared-system/check-presentation.mjs 62463c6f`,
+`git diff --check` and `node scripts/verify-offline-build.mjs` passed.
+The build generated 82 pages and verified both import workflows.
+
+Home, Features, Pricing and FAQ need no copy change. These corrections
+preserve the advertised capabilities. Deploy the attendance handler and
+controls together as described in the [runbook](../production-runbook.md#student-self-check-in).
+No new schema, migration, environment or scheduling change is needed.
+Live Clerk, physical devices, owner approval and deployment remain open.
+Keep the five-minute WhatsApp schedule and hold the merge until hosting
+supports it.
+
 ## Basic student actions · 15 December 2026
 
 At 320px on `ea7d1c34`, the new browser assertion caught “student”
