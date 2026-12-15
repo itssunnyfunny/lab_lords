@@ -39,6 +39,7 @@
 .bp-date { display:inline-flex; align-items:center; background:#edf3e8; color:#527751; border-radius:6px; padding:8px 12px; font-size:12px; white-space:nowrap; }
 .bp-button { border:1px solid var(--bp-line); border-radius:7px; padding:11px 18px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:9px; font-size:13px; font-weight:500; background:#fffefa; line-height:1.5; }
 .bp-button-primary { background:#1b6549; color:white; border-color:#1b6549; box-shadow:0 3px 6px #183d2910; }.bp-button-primary:hover:not(:disabled) { background:#12553b; }
+.bp-roster-actions > .ui-action--compact,
 .bp-button-secondary { color:#246548; background:#f5f9f1; border-color:#d8e3d2; }.bp-button-secondary:hover { background:#eaf2e3; }
 .bp-button-quiet { background:transparent; color:#637164; border-color:transparent; }
 .bp-text-button { display:inline-flex; justify-content:center; align-items:center; gap:8px; border:0; background:transparent; color:#38754e; min-height:44px; font-size:12px; padding:8px 0; }
@@ -155,6 +156,13 @@
 /* Shared application type and rhythm, with Basic's simpler navigation retained. */
 .bp-prototype :is(.bp-metrics dd,.bp-amount-due strong,.bp-fee-summary strong,.bp-receipt-amount,.bp-chosen-seat strong) { font-family:var(--ui-font-body,Inter),sans-serif; font-variant-numeric:tabular-nums; }
 .bp-prototype .bp-page-heading { margin-bottom:18px; gap:16px; }
+.bp-roster-heading { flex-wrap:wrap; }
+.bp-roster-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.bp-roster-actions > .ui-action--compact {
+    min-height:44px;
+    border-radius:7px;
+    box-shadow:none;
+}
 .bp-prototype .bp-topbar { height:auto; min-height:76px; padding-block:10px; flex-wrap:nowrap; justify-content:flex-start; gap:12px; }
 .bp-prototype .bp-metrics { margin-bottom:20px; }
 .bp-prototype .bp-student-row { padding-block:14px; min-height:76px; }
@@ -178,8 +186,14 @@
 .bp-prototype .bp-student-heading-actions { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; }
 .bp-prototype .bp-student-heading-actions .bp-button { margin:0; min-height:44px; padding:10px 14px; font-size:13px; }
 @media(min-width:1100px) { .bp-prototype .bp-student-heading { grid-template-columns:auto minmax(0,1fr) auto; }.bp-prototype .bp-student-heading-actions { grid-column:3; max-width:360px; justify-content:flex-end; } }
+@media(min-width:901px) {
+ .bp-prototype .bp-student-row { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 9rem 20px; }
+ .bp-prototype .bp-student-row .bp-fee-status { max-width:100%; overflow-wrap:anywhere; }
+ .bp-prototype .bp-student-row .bp-row-chevron { grid-column:4; }
+}
 @media(max-width:900px) {
  .bp-prototype .bp-student-row { grid-template-columns:minmax(0,1fr) 18px; gap:6px 10px; }
+ .bp-prototype .bp-roster-seat small:first-child::before { content:none; }
  .bp-prototype .bp-student-row .bp-person { grid-column:1; grid-row:1; }
  .bp-prototype .bp-student-row .bp-roster-seat { grid-column:1; grid-row:2; margin:0; }
  .bp-prototype .bp-student-row .bp-fee-status { grid-column:1; grid-row:3; justify-self:start; margin-left:53px; font-size:12px; }
@@ -223,8 +237,20 @@
     .bp-prototype .bp-page-heading p:not(.bp-eyebrow) { margin-top:3px; font-size:13px; }
     .bp-prototype .bp-eyebrow { display:none; }
     .bp-prototype .bp-date { font-size:12px; padding:4px 8px; }
-    .bp-prototype .bp-page-heading > .flex { flex:1 0 100%; }
-    .bp-prototype .bp-page-heading > .flex .bp-button { flex:1 1 0; min-width:0; }
+    /* Give the primary action its own row. Let the other actions stack before a word splits. */
+    .bp-prototype .bp-roster-actions { flex:1 0 100%; }
+    .bp-prototype .bp-roster-actions > :is(button,a) {
+        flex:1 1 8rem;
+        min-width:min-content;
+        white-space:normal;
+        overflow-wrap:normal;
+        padding-inline:8px;
+        font-size:14px;
+        font-weight:600;
+        line-height:1.35;
+        text-align:center;
+    }
+    .bp-prototype .bp-roster-actions > .bp-button-primary { flex-basis:100%; }
     .bp-prototype .bp-button, .bp-prototype .bp-dialog-footer .bp-button {
         min-height:44px;
         padding:9px 10px;
@@ -278,7 +304,6 @@
     .bp-prototype .bp-person strong { font-size:15px; font-weight:600; }
     .bp-prototype .bp-student-row .bp-roster-seat { font-size:13px; overflow-wrap:anywhere; }
     .bp-prototype .bp-student-row .bp-roster-seat small { font-size:13px; }
-    .bp-prototype .bp-roster-seat small:first-child::before { content:none; }
     .bp-prototype .bp-student-row .bp-fee-status { width:fit-content; max-width:calc(100% - 45px); margin-left:45px; overflow-wrap:anywhere; font-weight:600; }
     .bp-prototype .bp-student-heading-identity p { font-size:13px; }
     .bp-prototype .bp-back { margin-bottom:6px; }

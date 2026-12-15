@@ -282,8 +282,19 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                         {can("seatsView")&&<BasicSeatMap onAvailability={setAvailability} branchId={access.branchId} shifts={data.shifts} shiftId={activeShift} selected="" sourceIds="" revision={revision} onShift={setShift} onSeat={choice=>{setSeat(choice);go(root+"/seats");}}/>}
                     </>}
                     {area==="students" && !studentId && <>
-                        <div className="bp-page-heading"><div><h1>{t.owned("Your students")}</h1><p>{data.students.length} {t("Students")}</p></div><div className="flex flex-wrap gap-2">{can("studentsView") && <AdmissionDeskButton access={access} disabled={disabled} onChanged={()=>setRevision(v=>v+1)} /> }{can("importView") && <Link className="bp-button bp-button-secondary" href={root+"/onboarding/import"}><UploadCloud size={18}/>{t.owned("Import students")}</Link>}<button className="bp-button bp-button-primary" disabled={disabled||!can("studentsManage")} onClick={()=>setModal({kind:"student"})}><Plus size={18}/>{t("Add student")}</button></div></div>
-                        <div className="bp-list-panel"><label className="bp-search"><Search size={19}/><input aria-label={t.owned("Search students")} placeholder={t.owned("Find a student by name or phone")} value={query} onChange={e=>{setQuery(e.target.value);setLimit(50);}}/></label>
+                        <div className="bp-page-heading bp-roster-heading">
+                            <div><h1>{t.owned("Your students")}</h1><p>{data.students.length} {t("Students")}</p></div>
+                            <div className="bp-roster-actions">
+                                <button type="button" className="bp-button bp-button-primary" disabled={disabled || !can("studentsManage")} onClick={() => setModal({ kind: "student" })}>
+                                    <Plus size={18} aria-hidden="true" />{t("Add student")}
+                                </button>
+                                {can("studentsView") && <AdmissionDeskButton access={access} disabled={disabled} onChanged={() => setRevision(v => v + 1)} />}
+                                {can("importView") && <Link className="bp-button bp-button-secondary" href={root + "/onboarding/import"}>
+                                    <UploadCloud size={18} aria-hidden="true" />{t.owned("Import students")}
+                                </Link>}
+                            </div>
+                        </div>
+                        <div className="bp-list-panel"><label className="bp-search"><Search size={19} aria-hidden="true"/><input aria-label={t.owned("Search students")} placeholder={t.owned("Name or phone")} value={query} onChange={e=>{setQuery(e.target.value);setLimit(50);}}/></label>
                             {roster.slice(0,limit).map(s=><button className="bp-student-row" key={s.id} onClick={()=>go(root+"/students/"+s.id)}><span className="bp-person"><StudentMark className="bp-avatar" name={s.name} /><span><strong>{s.name}</strong><small className="bp-person-meta"><span className="bp-phone">{s.phone??t.owned("No mobile number")}</span><span>{t.owned(s.status)}</span></small></span></span><span className="bp-roster-seat">{activeAllocations(s).map(a=><small key={a.id}>{a.seat.label} · {a.shift.name}</small>)}{!activeAllocations(s).length&&t("No seat assigned")}</span>{can("paymentsView")&&<span className={"bp-fee-status "+(!balance(s.id)?"is-paid":"")}>{balance(s.id)?money(balance(s.id))+" "+t("Due"):t.owned("No outstanding dues")}</span>}<ChevronRight className="bp-row-chevron" size={18} aria-hidden="true"/></button>)}
                             {!roster.length&&<div className="bp-empty"><Users size={28}/><h2>{t.owned("No students found")}</h2><p>{t.owned("Try another name or add a student.")}</p></div>}
                             {roster.length>limit&&<button className="bp-button" onClick={()=>setLimit(v=>v+50)}>{t("Load more")}</button>}

@@ -266,9 +266,13 @@ export const basicProductMessages = {
     "सीट चुनें",
     "Seat chunein"
   ],
-  "Find a student by name or phone": [
-    "नाम या फोन से खोजें",
-    "Naam ya phone se dhoondhein"
+  "Search students": [
+    "छात्र खोजें",
+    "Students khojein"
+  ],
+  "Name or phone": [
+    "नाम या फोन",
+    "Naam ya phone"
   ],
   "A place to settle in": [
     "पढ़ने की अपनी जगह",
