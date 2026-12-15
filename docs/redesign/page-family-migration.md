@@ -22,16 +22,50 @@ owner acceptance and deployment remain separate.
   mobile. The branch-switch test checks the accessible heading and the
   pending balance after releasing a delayed response. It passed at all
   four widths.
-- 46 cases also failed against the original application source in the
-  same fixtures. Six organization and eight localization cases expect
-  earlier action or language controls. Sixteen dashboard reference cases
-  expect older card counts. Sixteen navigation cases expect the previous
-  account, branch removal, sidebar or loading styles. The comparisons
-  reran failing cases and the complete localization suite. Saved Clerk
-  sessions were unavailable for connected browser checks.
+- The initial comparison reproduced 46 failures against `5d468d5f` in
+  the same synthetic fixtures. It covered failing cases and the complete
+  localization suite. Saved Clerk sessions were unavailable for connected
+  browser checks.
 
-The corrections affect preview layout and test isolation. No public copy,
-domain rules, database schema or deployment settings changed.
+### Browser test follow-up
+
+The organization journeys now use the branch sidebar or mobile More menu
+and check the return to the same roster. Navigation tests cover Profile &
+security, Preferences and branch removal in Account billing, including
+cancel, retry with the original request key and undo. Dashboard checks
+cover the four current metrics, the actionable count, empty and restricted
+states, and the destinations for follow-up work.
+
+Language changes while a dialog is open use the existing preference refresh
+helper. The tests check the draft and submitted values across language
+changes. Only the attendance fixture needs Standard access. The localization
+server now serves the app's fonts so the Hindi receipt test can download
+and check the PDF.
+
+The reports in `test-results/ui-regression-1215` match all 46 earlier
+failures by file, test title and Playwright project. All 46 passed on the
+branch, with no new skips or retries. The wider rerun passed 81 cases.
+The table gives the arguments to `pnpm exec playwright test --config`
+through the worktree launcher. The standard projects used
+`--fully-parallel --workers=3`. The native project used one worker.
+
+| Config and selection | Passed | Previously failing | Report |
+| --- | ---: | ---: | --- |
+| `tests/application-design-pilot/organization-preview/playwright.config.ts` | 28 | 6 | `org.json` |
+| `playwright.localization.config.ts` | 16 | 8 | `languages2.json` |
+| `tests/application-design-pilot/playwright.config.ts reference.spec.ts` | 20 | 16 | `dashboard2.json` |
+| `tests/navigation-restoration/playwright.config.ts -g 'restored navigation stays\|branch billing removal\|account settings retain\|cold loading fills'` | 16 | 16 | `nav.json` |
+| `tests/application-design-pilot/reference.playwright.config.ts --project=desktop-native -g 'native reference geometry'` | 1 | 0 | `native.json` |
+
+The four standard widths skipped the native-only case by design. It
+passed at 1491px, including the dashboard accessibility scan and reduced
+motion. `pnpm exec eslint` on the seven changed test and fixture files,
+`node tests/shared-system/check-presentation.mjs 5d468d5f`,
+`node scripts/verify-offline-build.mjs` and `git diff --check` passed.
+
+This follow-up changed tests, fixtures and local validation evidence.
+No production UI, public copy, domain rules, database schema or deployment
+settings changed.
 
 ## Student icons · 14 December 2026
 
