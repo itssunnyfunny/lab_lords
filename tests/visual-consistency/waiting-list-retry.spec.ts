@@ -1,5 +1,43 @@
 import { expect, test } from "@playwright/test";
 
+test("registered applicants without a mobile number get a recovery path before joining", async ({ context, page }) => {
+    const joins: Record<string, string>[] = [];
+    await context.exposeFunction("joinWaitingList", (input: Record<string, string>) => {
+        joins.push(input);
+        return { ok: true, message: "Added to the waiting list" };
+    });
+    await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
+    await context.route("**/main.tsx*", route => route.fulfill({
+        contentType: "text/javascript", body: 'import "/waiting-list-retry.tsx";',
+    }));
+    await context.route("**/api/branches/pilot/students?*", route => {
+        const items = [{ id: "no-phone", name: "Nisha Verma", phone: null as string | null }];
+        if (new URL(route.request().url()).searchParams.get("q") === "Verma") {
+            items.push({ id: "phone", name: "Asha Verma", phone: "9000000011" });
+        }
+        return route.fulfill({ json: { items } });
+    });
+    await page.goto("/branch/pilot/desk/waiting-list?applicant=1");
+    await page.getByRole("button", { name: "Join waiting list" }).click();
+    const dialog = page.getByRole("dialog", { name: "Join waiting list" });
+    await dialog.getByRole("radio", { name: "Registered student" }).check();
+    const search = dialog.getByRole("searchbox");
+    await search.fill("Nisha");
+    await expect(dialog.getByText("Add a mobile number in Students, then search again.")).toBeVisible();
+    await expect(dialog.getByRole("combobox")).toHaveCount(0);
+    const join = dialog.getByRole("button", { name: "Join waiting list" });
+    await join.click();
+    await expect(search).toBeFocused();
+    expect(joins).toEqual([]);
+    await search.fill("Verma");
+    await dialog.getByRole("combobox").click();
+    await expect(page.getByRole("option", { name: /Nisha Verma.*No mobile number/ })).toBeDisabled();
+    await page.getByRole("option", { name: /Asha Verma/ }).click();
+    await join.click();
+    await expect(dialog).toBeHidden();
+    expect(joins).toEqual([{ applicantType: "member", name: "Asha Verma", phone: "9000000011" }]);
+});
+
 test("a conflicting waiting-list confirmation stays open for refresh without claiming success", async ({ context, page }, info) => {
     const calls: [number, string][] = [];
     await context.exposeFunction("confirmWaitingSeat", (version: number, seatId: string) => {
