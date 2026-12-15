@@ -70,7 +70,7 @@ export function CollectionHistory({ branchId, studentId, owner = false, refreshK
         <AppPanel className="ui-collection-history" density="compact" padding="none" title={t("Collections & receipts")}
             description={t("Each instalment has its own receipt. Historical and imported payments without a generated receipt remain in fee history.")}
             aria-busy={loading || undefined}>
-            <div className="ui-record-toolbar">
+            <div className="ui-record-toolbar" data-workspace-filter>
                 <label className={cn("block min-w-0 flex-1 space-y-1 sm:min-w-64", formLabelClass)}>
                     {t("Search student, receipt or reference")}
                     <input type="search" className={`${formControlClass} min-h-11 w-full px-3`} value={search} maxLength={100} onChange={e => setSearch(e.target.value)} />

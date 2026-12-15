@@ -169,6 +169,7 @@ export function AppSelect({
     const [highlightedIndex, setHighlightedIndex] = useState(-1);
     const [filter, setFilter] = useState("");
     const triggerRef = useRef<HTMLButtonElement>(null);
+    const pendingSelection = useRef<string | null>(null);
     const popupRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
     const searchRef = useRef<HTMLInputElement>(null);
@@ -209,9 +210,18 @@ export function AppSelect({
 
     function selectOption(option: FlatOption) {
         if (disabled || option.disabled) return;
+        if (option.value !== value) pendingSelection.current = option.value;
         onValueChange(option.value);
         close(true);
     }
+
+    // The option is in a portal. Notify the owning form only after its
+    // controlled value commits, never for a highlight or a cancelled search.
+    useLayoutEffect(() => {
+        const selected = pendingSelection.current;
+        pendingSelection.current = null;
+        if (selected === value) triggerRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
+    }, [open, value]);
 
     useLayoutEffect(() => {
         const trigger = triggerRef.current;
@@ -263,8 +273,7 @@ export function AppSelect({
         if (open && listRef.current && !pointerHighlight.current) revealActiveOption(listRef.current);
     }, [activeIndex, open, query]);
 
-    function handleTypeahead(key: string) {
-        const now = Date.now();
+    function handleTypeahead(key: string, now: number) {
         const prefix = now - typeahead.current.time < 700 ? typeahead.current.query : "";
         const char = key.toLocaleLowerCase();
         const next = prefix === char ? char : prefix + char;
@@ -325,7 +334,7 @@ export function AppSelect({
             setHighlightedIndex(enabledOptions[next].index);
         } else if (!searching && key.length === 1 && !event.altKey && !event.ctrlKey && !event.metaKey) {
             event.preventDefault();
-            handleTypeahead(key);
+            handleTypeahead(key, event.timeStamp);
         }
     }
 
@@ -378,7 +387,7 @@ export function AppSelect({
     const menu = open && portalHost ? createPortal(
         <div ref={popupRef} className="ui-choice-popup" data-searchable={searchable || undefined}>
             {searchable && (
-                <label className="ui-choice-search">
+                <label className="ui-choice-search" data-workspace-filter>
                     <Search size={17} aria-hidden="true" />
                     <input
                         ref={searchRef}

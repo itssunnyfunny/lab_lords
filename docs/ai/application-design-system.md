@@ -74,6 +74,12 @@ application listboxes. A list with more than ten choices offers search.
 Opening it leaves the keyboard closed on touch until a user enters the
 search field. Selection, keyboard focus and hover have distinct cues.
 The branch switcher retains its native control.
+For a changed selection, `AppSelect` sends one bubbling input event from
+the trigger after the controlled value commits. Highlighting an option,
+searching the popup or choosing the current value leaves drafts alone.
+When a saved settings panel remounts inside an open dialog, mark its
+keyed root with `data-workspace-editor` so a completed edit expires with
+the old panel. Keep read-only history filters separate from corrections.
 
 Use `components/ui/DateField.tsx` and `styles/date-fields.css` for civil days
 and months. Keep the input value in YYYY-MM-DD or YYYY-MM. Supply the

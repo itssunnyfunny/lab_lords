@@ -135,7 +135,8 @@ function WorkspaceContent({children,designPilot}:{children:ReactNode;designPilot
                     // Observe the edit after it reaches its field; header search is outside main.
                     // A read-only history filter may itself be inside a drawer.
                     if (!(event.target instanceof HTMLElement) || event.target.closest("[data-workspace-filter]")) return;
-                    const form = event.target.closest("form,[role=dialog]");
+                    // A settings editor can be replaced on save while its desk stays open.
+                    const form = event.target.closest("form,[data-workspace-editor],[role=dialog]");
                     if (form && (fullDraft?.form !== form || fullDraft.path !== pathname)) {
                         setFullDraft({ path: pathname, form });
                     }

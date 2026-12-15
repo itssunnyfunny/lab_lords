@@ -14,7 +14,7 @@ export function IntakeFormSettings({ saved, branchName, locked, onSave }: {
     const [draft, setDraft] = useState(saved), [preview, setPreview] = useState(false);
     const [previewResult, setPreviewResult] = useState("");
     const valid = intakeFields.safeParse(draft).success;
-    return <div className="mt-3 space-y-3">
+    return <div className="mt-3 space-y-3" data-workspace-editor>
             <p>{t("Choose what students fill in after scanning. Staff confirm the fees and seat at the desk.")}</p>
             {intakeFieldKeys.map(key => <AppSelect key={key} label={t(intakeFieldLabels[key])} value={draft[key]} disabled={locked}
                 onValueChange={value => {

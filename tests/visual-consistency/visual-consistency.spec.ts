@@ -484,6 +484,102 @@ test.describe("calendar access refresh", () => {
         expect(session.writes).toEqual([]);
     });
 
+    async function openApplications(page: Page) {
+        const link = { revision: 1, code: null, fields: { name: "required", phone: "required", preference: "optional" } };
+        await page.route("**/api/branches/pilot/admissions", route => {
+            if (route.request().method() === "POST") {
+                const change = route.request().postDataJSON();
+                expect(change).toMatchObject({ action: "configure", revision: link.revision });
+                link.fields = change.fields;
+                link.revision++;
+                return route.fulfill({ json: { status: "SAVED" } });
+            }
+            return route.fulfill({ json: {
+                link, defaultFee: 1200, defaultAdmissionFee: 150, nextCursor: null,
+                rows: [{ id: "preview", name: "Synthetic applicant", phone: null, studentId: null,
+                    preference: "Evening", status: "PENDING", possibleMatches: [] }],
+            } });
+        });
+        const session = await openFull(page, "students");
+        if (page.viewportSize()!.width < 640) {
+            await page.getByRole("button", { name: "Tools", exact: true }).click();
+            await page.getByRole("menuitem", { name: "QR applications" }).click();
+        } else {
+            await page.getByRole("button", { name: "QR applications" }).click();
+        }
+        return { session, desk: page.getByRole("dialog", { name: "QR applications" }) };
+    }
+
+    for (const settings of [true, false]) test(`QR ${settings ? "settings" : "seating"} dropdown alone protects a draft`, async ({ page }) => {
+        const { session, desk } = await openApplications(page);
+        if (settings) await desk.getByText("QR form settings", { exact: true }).click();
+        else await desk.getByRole("button", { name: /Synthetic applicant/ }).click();
+        const select = desk.getByRole("combobox", { name: settings ? "Preferred shift" : "Seating decision" });
+        const selection = settings ? "Staff fill at the desk" : "Admit without assigning a seat";
+        if (settings) {
+            await select.press("End");
+            await select.press("Enter");
+        } else {
+            await select.click();
+            await page.getByRole("option", { name: selection }).click();
+        }
+        await expect(select).toHaveText(selection);
+        await session.switchToBasic();
+        const transition = page.getByRole("dialog", { name: "Workspace access changed" });
+        await expect(transition).toBeVisible();
+        await transition.getByRole("button", { name: "Continue to the updated workspace" }).click();
+        await cancel(page);
+        await expect(transition).toBeVisible();
+        // The underlying desk is inert until transition, but its selected value must survive Cancel.
+        await expect(page.locator(".ui-admission-desk .ui-choice-value").filter({ hasText: selection })).toHaveCount(1);
+        expect(session.writes).toEqual([]);
+    });
+
+    test("saving a QR dropdown change clears its draft while the desk stays open", async ({ page }) => {
+        const { session, desk } = await openApplications(page);
+        await desk.getByText("QR form settings", { exact: true }).click();
+        const preference = desk.getByRole("combobox", { name: "Preferred shift" });
+        await preference.click();
+        await page.getByRole("option", { name: "Staff fill at the desk" }).click();
+        const save = desk.getByRole("button", { name: "Save form settings" });
+        const originalId = await preference.getAttribute("id");
+        await save.click();
+        await expect(desk.getByText("Saved.", { exact: true })).toBeVisible();
+        await expect(preference).not.toHaveAttribute("id", originalId!);
+        await expect(preference).toHaveText("Staff fill at the desk");
+        await expect(save).toBeDisabled();
+        await session.switchToBasic();
+        await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+        expect(session.writes).toEqual(["POST /api/branches/pilot/admissions"]);
+    });
+
+    test("QR dropdown browsing and choosing the existing value leave no draft", async ({ page }) => {
+        const { session, desk } = await openApplications(page);
+        await desk.getByText("QR form settings", { exact: true }).click();
+        const control = desk.getByRole("combobox", { name: "Preferred shift" });
+        await control.press("End");
+        await control.press("Escape");
+        await control.click();
+        await page.getByRole("option", { name: "Student may skip" }).click();
+        await session.switchToBasic();
+        await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+        expect(session.writes).toEqual([]);
+    });
+
+    test("student fee history search and calendar leave no draft inside the drawer", async ({ page }) => {
+        const session = await openFull(page, "students");
+        await page.locator(".ui-student-roster .ui-record-results").getByRole("button", { name: "Actions", exact: true }).first().click();
+        await page.getByRole("menuitem", { name: /View Fees/ }).click();
+        const history = page.locator(".ui-student-fees .ui-collection-history");
+        await history.getByRole("searchbox").fill("Aarav");
+        await history.getByRole("button", { name: "Open calendar for Collection month" }).click();
+        await page.getByRole("dialog", { name: "Collection month" }).getByRole("button", { name: "August 2026" }).click();
+        await expect(history.getByLabel("Collection month", { exact: true })).toHaveValue("2026-08");
+        await session.switchToBasic();
+        await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+        expect(session.writes).toEqual([]);
+    });
+
     test("a month filter is not an unsaved edit", async ({ page }) => {
         const session = await openFull(page, "payments");
         await page.getByRole("button", { name: "Open calendar for Collection month" }).click();
