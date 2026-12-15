@@ -1,5 +1,53 @@
 # Application page-family migration
 
+## Calendar draft protection and public pages · 15 December 2026
+
+The original `047c0fa7` lost a calendar-only rejoining date on the next
+Standard-to-Basic access poll at 320, 390, 834 and 1440px. The new picker
+notifies the owning field once when React commits a changed value. The
+existing workspace confirmation keeps the draft through Cancel. Continuing
+twice moves to Basic without reactivating the student. Month and year
+browsing, closing the picker, selecting the same value, and filtering
+attendance history or payments leave the workspace guard alone. Closing
+Reactivate Student discards the draft, so a later refresh on the same page
+does not ask about a closed form.
+
+Local Chromium reports and the 20-pair comparison gallery are in
+`test-results/ui-calendar-public-1215`. The visual fixtures used synthetic
+students and access responses. Both versions were checked with the same
+date and branch. The gallery, sample write, restart and independent preview
+states passed. Physical devices and owner review remain outstanding.
+
+Through the assigned launcher, `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts date-fields.spec.ts visual-consistency.spec.ts desk-controls.spec.ts --workers=3 --fully-parallel`
+passed 126 cases with six phone-only exclusions at larger widths. After
+the closed-editor correction, a focused run of the first two files with
+`-g 'date-fields.spec.ts|calendar access refresh|Basic access refresh errors|access (401|403|404)'`
+passed all 64 cases. This covered Standard and Pro, Today, Clear, keyboard
+selection, temporary refresh failures and revoked access. The earlier
+and focused runs overlap. `pnpm test:worktrees` passed all 17 cases.
+
+The earlier public run stopped at a development authentication redirect
+to `offline-build.invalid`. The [offline public configuration](../worktrees.md#public-pages-without-a-clerk-instance)
+serves a local build and simulates the signed-out client only in Playwright.
+Home, Features, Pricing and FAQ already describe the independent branch
+plans documented in [public claims](../product/public-claims.md). The
+pricing and FAQ tests now check those facts. The Windows landing baselines
+show the current branch-plan sentence, which wraps to one fewer line at
+390px. No public wording, provider checks or plan rules changed.
+
+After `node scripts/verify-offline-build.mjs` generated 82 pages and
+verified both import workflows, `pnpm exec playwright test --config playwright.public-offline.config.ts --workers=3 --fully-parallel --update-snapshots=none`
+passed 134 cases in desktop and mobile Chromium. Matching the earlier
+report by file, title and project accounted for all 154 cases. All 132
+previously failing cases and both previous successes passed on the
+first attempt in the final run. The same 20 cases were skipped
+because they require a real Clerk instance. This run did not exercise
+the provider handshake or real sign-in.
+
+`pnpm test:unit studentRejoiningDate BranchWorkspaceShell workspacePresentation workspace-navigation-guard desk-form-draft public-localization public-site.test PublicProofSection PublicConsent AddStudentDialog EditStudentDialog`
+passed 75 tests in 11 files. Scoped `pnpm exec eslint` passed for the
+13 changed application, browser, configuration and launcher files.
+
 ## Mobile workspace PR checks · 15 December 2026
 
 Compared `codex/mobile-workspace-ui` with `5d468d5f` using the Windows
