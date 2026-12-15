@@ -128,7 +128,9 @@ test("offline wrapper invokes a fixture launcher with its provider and database 
     writeFileSync(cli, `#!${process.execPath}
 const env = process.env, args = process.argv.slice(2);
 const hasFixtureFile = require("node:fs").existsSync(".env.production.local");
-const valid = args.at(-1) === "build" && env.DATABASE_URL === env.DIRECT_URL && new URL(env.DATABASE_URL).port === "1"
+const expected = env.EXPECT_PUBLIC_SERVER ? "start --hostname localhost --port 4473" : "build";
+const valid = args.slice(-expected.split(" ").length).join(" ") === expected
+    && env.DATABASE_URL === env.DIRECT_URL && new URL(env.DATABASE_URL).port === "1"
     && env.RAZORPAY_BILLING_WRITES_ENABLED === "false" && env.WHATSAPP_INTEGRATION_ENABLED === "false"
     && env.COREPACK_ENABLE_NETWORK === "0" && env.COREPACK_ENABLE_AUTO_PIN === "0"
     && env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY === "pk_test_" + Buffer.from("offline-build.invalid$").toString("base64")
@@ -156,6 +158,11 @@ process.exitCode = valid ? 0 : 1;
     });
     assert.equal(overridden.status, 0, overridden.stderr);
     assert.match(overridden.stdout, /fixture guard check passed/);
+    const server = run(process.execPath, [wrapper, "--serve-public"], main, {
+        ...env, EXPECT_PUBLIC_SERVER: "1", CLERK_JWT_KEY: "fixture_process_jwt",
+    });
+    assert.equal(server.status, 0, server.stderr);
+    assert.match(server.stdout, /fixture guard check passed/);
 });
 
 function linkedFixture(t) {
