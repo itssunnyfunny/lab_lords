@@ -1,5 +1,38 @@
 # Application page-family migration
 
+## Mobile workspace PR checks · 15 December 2026
+
+Compared `codex/mobile-workspace-ui` with `5d468d5f` using the Windows
+worktree launcher. Local reports are in `test-results/pr-mobile-ui-1214`.
+These are Chromium checks with synthetic records. Physical device testing,
+owner acceptance and deployment remain separate.
+
+- `pnpm test:coverage --maxWorkers=1` passed 3,725 tests across 428 files.
+  The test run and both import browser journeys used disposable PostgreSQL.
+  The workflow, worktree and organization model checks passed. Lint passed
+  with one warning in generated coverage output. The offline build generated
+  82 pages and verified both import workflows.
+- The visual consistency and shared system suites passed 672 applicable
+  cases across 320, 390, 834 and 1440px. Four passed on rerun after a host
+  pause. The suites skipped 124 width-specific cases. All 99 billing and
+  36 onboarding checks passed after isolating the seat repair server action
+  from the onboarding fixture.
+- The Basic organization preview now reserves space for its bottom
+  navigation. The normal seat assignment and payment journey passed on
+  mobile. The branch-switch test checks the accessible heading and the
+  pending balance after releasing a delayed response. It passed at all
+  four widths.
+- 46 cases also failed against the original application source in the
+  same fixtures. Six organization and eight localization cases expect
+  earlier action or language controls. Sixteen dashboard reference cases
+  expect older card counts. Sixteen navigation cases expect the previous
+  account, branch removal, sidebar or loading styles. The comparisons
+  reran failing cases and the complete localization suite. Saved Clerk
+  sessions were unavailable for connected browser checks.
+
+The corrections affect preview layout and test isolation. No public copy,
+domain rules, database schema or deployment settings changed.
+
 ## Student icons · 14 December 2026
 
 `StudentMark` replaces initials in student cards, the roster table, payment
