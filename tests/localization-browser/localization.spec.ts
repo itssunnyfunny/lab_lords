@@ -1,5 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { mockFeeCollections } from "../browser/helpers/fee-collection";
+import { refreshInterfaceLanguage } from "../browser/helpers/preferences-refresh";
 
 async function fixture(page: Page) {
     const profiles: Record<string, { interfaceLanguage: string; documentLanguage: string; defaultMessageLanguage: string }> = {
@@ -43,6 +45,13 @@ async function fixture(page: Page) {
 }
 const ui = /Interface language|स्क्रीन की भाषा|Screen ki language/;
 const doc = /Document language|रसीद और रिपोर्ट की भाषा|Receipt aur report ki language/;
+
+// A preference saved elsewhere can arrive while a dialog or an uncertain request is open.
+async function refreshWhileOpen(page: Page, language: "hi" | "hinglish") {
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await refreshInterfaceLanguage(page, language, "one");
+    await expect(page.locator("html")).toHaveAttribute("lang", language === "hi" ? "hi-IN" : "hi-Latn-IN");
+}
 
 test("public URL language survives a late account read and app preferences resume afterward", async ({ page }) => {
     const { patches } = await fixture(page);
@@ -122,28 +131,28 @@ test("full collection uses the same fee amount after a Hinglish language switch"
     const state = await fixture(page);
     await page.getByRole("button", { name: "Collection fixture" }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel(ui).selectOption("hinglish");
-    await dialog.locator('input[inputmode="numeric"]').fill("1200");
+    await expect(dialog.getByLabel("Amount received (whole ₹)")).toHaveValue("1200");
+    await refreshWhileOpen(page, "hinglish");
+    await expect(dialog.getByLabel("Mile hue paise (poore rupees mein)")).toHaveValue("1200");
     await dialog.getByRole("button", { name: "Payment record karna confirm karein", exact: true }).click();
     await expect(dialog.getByRole("heading", { name: "Payment record ho gaya" })).toBeVisible();
     expect(state.fees.attempts).toHaveLength(1);
     expect(state.fees.records.size).toBe(1);
-    expect(JSON.stringify(state.fees.attempts[0])).toContain("1200");
+    expect(state.fees.attempts[0]).toMatchObject({ amount: 1200, studentId: "student", paymentIds: ["payment"] });
 });
 
 test("admission validates locally and preserves entered details across all three languages", async ({ page }) => {
     const state = await fixture(page);
     await page.getByRole("button", { name: "Admission fixture" }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel(ui).selectOption("hi");
+    await refreshWhileOpen(page, "hi");
     await dialog.locator('button[type="submit"]').click();
-    await expect(dialog.locator("#add-student-name-error")).not.toBeEmpty();
-    await expect(dialog.locator("#add-student-name-error")).not.toContainText("is required");
+    await expect(dialog.locator("#add-student-name-error")).toContainText("भरना ज़रूरी है");
     expect(state.admissions).toHaveLength(0);
     await dialog.locator("#add-student-name").fill("Original नाम {count}");
     await dialog.locator("#add-student-phone").fill("9876543210");
     await dialog.locator("#add-student-monthly-fee").fill("1350");
-    await dialog.getByLabel(ui).selectOption("hinglish");
+    await refreshWhileOpen(page, "hinglish");
     await expect(dialog.locator("#add-student-name")).toHaveValue("Original नाम {count}");
     await expect(dialog.locator("#add-student-monthly-fee")).toHaveValue("1350");
     await dialog.locator('button[type="submit"]').click();
@@ -177,25 +186,33 @@ test("collection edits and the uncertain request survive language switches; Hind
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Amount received (whole ₹)").fill("700");
     await dialog.getByLabel("Note (shown on receipt, optional)").fill("Original नोट {name}");
-    await dialog.getByLabel(ui).selectOption("hi");
+    await refreshWhileOpen(page, "hi");
     await expect(dialog.getByLabel("मिले हुए पैसे (पूरे रुपये में)")).toHaveValue("700");
     await expect(dialog.getByLabel("नोट (रसीद पर दिखेगा, ज़रूरी नहीं)")).toHaveValue("Original नोट {name}");
     await page.screenshot({ path: info.outputPath("collection-hi.png"), fullPage: true });
     state.fees.loseResponse = true;
     await dialog.getByRole("button", { name: "फीस दर्ज करने की पुष्टि करें", exact: true }).click();
     await expect(dialog.getByRole("button", { name: "उसी पेमेंट की पुष्टि फिर करें" })).toBeVisible();
-    await dialog.getByLabel(ui).selectOption("hinglish");
+    await refreshWhileOpen(page, "hinglish");
+    await expect(dialog.getByLabel("Mile hue paise (poore rupees mein)")).toBeDisabled();
     await dialog.getByRole("button", { name: "Usi payment ko dobara confirm karein" }).click();
     await expect(dialog.getByRole("heading", { name: "Payment record ho gaya" })).toBeVisible();
     expect(state.fees.attempts).toHaveLength(2);
+    expect(state.fees.attempts[0]).toMatchObject({ amount: 700, note: "Original नोट {name}", paymentIds: ["payment"] });
     expect(state.fees.attempts[0]).toEqual(state.fees.attempts[1]);
     expect(state.fees.records.size).toBe(1);
     await dialog.getByLabel(doc).selectOption("hi");
     await expect(dialog.getByRole("heading", { name: "फीस की रसीद" })).toBeVisible();
+    await expect(dialog.getByRole("article")).toHaveAttribute("lang", "hi-IN");
+    await expect(page.locator("html")).toHaveAttribute("lang", "hi-Latn-IN");
     await expect(dialog.getByText("Original नोट {name}", { exact: false })).toBeVisible();
-    const download = page.waitForEvent("download");
-    await dialog.getByRole("button", { name: "PDF download karein", exact: true }).click();
-    await (await download).saveAs(info.outputPath("receipt-hi.pdf"));
+    const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        dialog.getByRole("button", { name: "PDF download karein", exact: true }).click(),
+    ]);
+    const file = info.outputPath("receipt-hi.pdf");
+    await download.saveAs(file);
+    expect((await readFile(file)).subarray(0, 5).toString()).toBe("%PDF-");
     await page.screenshot({ path: info.outputPath("receipt-hi.png"), fullPage: true });
     expect(state.fees.records.size).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -207,23 +224,29 @@ test("attendance retries keep the command and follow-up notes survive language c
     await page.getByRole("button", { name: "बातचीत की जानकारी बदलें", exact: true }).click();
     let dialog = page.getByRole("dialog");
     await dialog.getByLabel("बातचीत का नोट").fill("Original follow-up note");
-    await dialog.getByLabel(ui).selectOption("hinglish");
+    await refreshWhileOpen(page, "hinglish");
     await expect(dialog.getByLabel("Follow-up note")).toHaveValue("Original follow-up note");
     await page.screenshot({ path: info.outputPath("follow-up-hinglish.png"), fullPage: true });
     await dialog.getByRole("button", { name: "Follow-up save karein" }).click();
     await expect(page.getByText("Follow-up save ho gaya. Fee ki date wahi hai.")).toBeVisible();
     expect(state.followups).toHaveLength(1);
+    expect(state.followups[0]).toMatchObject({ studentId: "student", note: "Original follow-up note", outcome: "NOT_CONTACTED" });
     await page.getByRole("button", { name: "Attendance fixture" }).click();
     await page.getByRole("button", { name: "Present mark karein", exact: true }).click();
     dialog = page.getByRole("dialog");
     await dialog.getByLabel("Note (optional)").fill("Original attendance note");
     await dialog.getByRole("button", { name: "Confirm karein", exact: true }).click();
     await expect(dialog.getByRole("button", { name: "Usi action se dobara try karein" })).toBeVisible();
-    await dialog.getByLabel(ui).selectOption("hi");
+    await refreshWhileOpen(page, "hi");
     await expect(dialog.getByLabel("नोट (ज़रूरी नहीं)")).toHaveValue("Original attendance note");
+    await expect(dialog.getByLabel("नोट (ज़रूरी नहीं)")).toBeDisabled();
     await dialog.getByRole("button", { name: "उसी कार्रवाई से फिर कोशिश करें" }).click();
     await expect(page.getByText("1 चुने छात्रों की हाजिरी: हाजिर")).toBeVisible();
     expect(state.attendanceRequests).toHaveLength(2);
+    expect(state.attendanceRequests[0]).toMatchObject({
+        key: expect.any(String), kind: "MARK", date: "2026-09-10", status: "PRESENT",
+        students: [{ studentId: "student", version: 0 }], note: "Original attendance note",
+    });
     expect(state.attendanceRequests[0]).toEqual(state.attendanceRequests[1]);
     await page.screenshot({ path: info.outputPath("attendance-hi.png"), fullPage: true });
 });

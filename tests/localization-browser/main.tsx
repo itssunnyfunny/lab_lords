@@ -15,6 +15,8 @@ const access = { branchId: "localization", branchName: "Sample Library", organiz
     role: "OWNER", effectivePlan: "BASIC", entitlements: [],
     permissions: { students: true, manage_branch: true, view_payments: true, mark_payment_paid: true, seat_allocation: true },
 } as unknown as BranchAccess;
+// Recording attendance requires a full workspace. Keep the other fixtures on Basic.
+const attendanceAccess: BranchAccess = { ...access, effectivePlan: "STANDARD" };
 function Fixture() {
     const [user, setUser] = useState(() => sessionStorage.getItem("fixture-user") ?? "one");
     const [view, setView] = useState("renewals");
@@ -35,7 +37,7 @@ function Fixture() {
             <LanguageControls />
             {view === "collection" ? <CollectFeeDialog branchId="localization" studentId="student" onClose={() => setView("renewals")} onSaved={() => {}} />
                 : view === "admission" ? <AddStudentDialog isOpen branchId="localization" allocationDecision={{ allowed: true, blocker: null, reason: null, recoveryHref: null }} onClose={() => setView("renewals")} onSuccess={() => setView("renewals")} />
-                : view === "attendance" ? <AttendanceContent branchId="localization" access={access} />
+                : view === "attendance" ? <AttendanceContent branchId="localization" access={attendanceAccess} />
                 : <RenewalsContent branchId="localization" access={access} />}
         </UserPreferencesProvider>
     </div>;
