@@ -53,7 +53,7 @@ export function StudentAttendance({ branchId, studentId, access }: { branchId: s
         <div className="space-y-2"><h2 className="text-lg font-semibold text-[color:var(--text-primary)]">{t("Attendance history & QR")}</h2>
             <p className="text-sm leading-6 text-[color:var(--text-secondary)]">{t("Recorded facts only. No historical absence or attendance percentage is inferred from the current roster. Times shown in {timezone}.", { timezone: data?.timezone ?? "Asia/Kolkata" })}</p></div>
         <AppPanel density="compact" contentClassName="space-y-3">
-            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2"><DateField label={t("From")} value={from || data?.from || ""} today={data?.today} onValueChange={setFrom} />
+            <div data-workspace-filter className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2"><DateField label={t("From")} value={from || data?.from || ""} today={data?.today} onValueChange={setFrom} />
                 <DateField label={t("Through")} value={to || data?.to || ""} today={data?.today} onValueChange={setTo} /></div>
             <p className="text-xs leading-5 text-[color:var(--text-muted)]">{t("Maximum range: 93 days. Visits are paginated in groups of 50.")}</p>
         </AppPanel>

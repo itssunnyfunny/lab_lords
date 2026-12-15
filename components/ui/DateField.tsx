@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { useId, useRef, useState, type ComponentPropsWithoutRef, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type KeyboardEvent } from "react";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { formatPreferenceDate, useUserPreferences } from "@/components/settings/UserPreferencesApplier";
 import { dashboardToday } from "@/lib/dashboardMath";
@@ -43,6 +43,15 @@ export function DateField({ id, label, value, type = "date", today, onValueChang
     const preferences = useUserPreferences();
     const t = useTranslation();
     const [open, setOpen] = useState(false);
+    const field = useRef<HTMLInputElement>(null);
+    const calendarEdit = useRef<string | null>(null);
+    // Notify input-based draft guards from the owning field after React has
+    // committed the selection. Typing already sends its own input event.
+    useLayoutEffect(() => {
+        const selected = calendarEdit.current;
+        calendarEdit.current = null;
+        if (selected === value) field.current?.dispatchEvent(new Event("input", { bubbles: true }));
+    }, [open, value]);
     const disabled = input.disabled || input.readOnly;
     const name = input["aria-label"] || label || t("Date");
     const day = type === "month" ? value + "-01" : value;
@@ -55,7 +64,7 @@ export function DateField({ id, label, value, type = "date", today, onValueChang
         <div className="ui-calendar-field">
             {label && <label className={formLabelClass} htmlFor={controlId}>{label}</label>}
             <div className="ui-calendar-control">
-                <input {...input} id={controlId} className={cn(formControlClass, className)}
+                <input {...input} ref={field} id={controlId} className={cn(formControlClass, className)}
                     type={type} value={value} min={min} max={max}
                     onChange={event => onValueChange(event.currentTarget.value)}
                     onKeyDown={event => {
@@ -77,7 +86,12 @@ export function DateField({ id, label, value, type = "date", today, onValueChang
             {open && !disabled && <Calendar
                 title={name} selected={validDay ? value : ""} monthOnly={type === "month"}
                 min={min} max={max} today={today || dashboardToday(new Date(), preferences.timezone)}
-                onClose={() => setOpen(false)} onSelect={next => { setOpen(false); onValueChange(next); }}
+                onClose={() => setOpen(false)} onSelect={next => {
+                    setOpen(false);
+                    if (next === value) return;
+                    calendarEdit.current = next;
+                    onValueChange(next);
+                }}
             />}
         </div>
     );
@@ -152,7 +166,8 @@ function Calendar({ title, selected, monthOnly, min, max, today, onSelect, onClo
             </button>
             <button type="button" disabled={!selected} onClick={() => onSelect("")}>{t("Clear")}</button>
         </>}>
-        <div className="ui-calendar-nav">
+        {/* Browsing years or months in this portal does not edit the underlying form. */}
+        <div className="ui-calendar-nav" onInput={event => event.stopPropagation()}>
             <button type="button" disabled={period(previous) === period(cursor)}
                 aria-label={monthOnly ? t("Previous year") : t("Previous month")} onClick={() => setCursor(previous)}>
                 <ChevronLeft size={18} aria-hidden="true" />
