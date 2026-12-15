@@ -18,7 +18,7 @@ import {
     formSurfaceHoverClass,
 } from "@/components/ui/formSurface";
 import { FieldError, useInlineFieldErrors } from "@/components/ui/InlineFieldError";
-import { SeatPicker, ShiftCapacity } from "./SeatPicker";
+import { SeatPicker, shiftSelectionLabel, type ShiftCapacity } from "./SeatPicker";
 import { cn } from "@/lib/utils";
 import { getStudentDisplayName } from "@/lib/studentRoster";
 
@@ -75,11 +75,10 @@ export function AllocateSeatDialog({
 
     // Shift selection state
     const [selectedShiftIds, setSelectedShiftIds] = useState<string[]>(preselectedShiftIds ?? []);
-    const [selectedShiftNames, setSelectedShiftNames] = useState<string[]>(preselectedShiftNames ?? []);
+    const [shiftChoices, setShiftChoices] = useState<ShiftCapacity[] | null>(null);
     const [selectedSeatId, setSelectedSeatId] = useState<string | null>(preselectedSeatId ?? null);
     // Multi-shift tracking
     const [selectedMultiShiftId, setSelectedMultiShiftId] = useState<string | null>(preselectedMultiShiftId ?? null);
-    const [selectedMultiShiftName, setSelectedMultiShiftName] = useState<string | null>(preselectedMultiShiftName ?? null);
     const [linkFeeToSelection, setLinkFeeToSelection] = useState(false);
 
     // Submission
@@ -101,12 +100,13 @@ export function AllocateSeatDialog({
     } = useInlineFieldErrors<"student" | "selection">();
 
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen) {
+            setShiftChoices(null);
+            return;
+        }
         setSelectedShiftIds(preselectedShiftIds ?? []);
-        setSelectedShiftNames(preselectedShiftNames ?? []);
         setSelectedSeatId(preselectedSeatId ?? null);
         setSelectedMultiShiftId(preselectedMultiShiftId ?? null);
-        setSelectedMultiShiftName(preselectedMultiShiftName ?? null);
         setLinkFeeToSelection(false);
         setSubmitError(null);
         setStudentId(preselectedStudentId ?? "");
@@ -117,9 +117,7 @@ export function AllocateSeatDialog({
         isOpen,
         preselectedSeatId,
         preselectedShiftIds,
-        preselectedShiftNames,
         preselectedMultiShiftId,
-        preselectedMultiShiftName,
         preselectedStudentId,
         resetFieldErrors,
     ]);
@@ -179,27 +177,19 @@ export function AllocateSeatDialog({
             if (selectedMultiShiftId === shift.shiftId) {
                 // deselect
                 setSelectedMultiShiftId(null);
-                setSelectedMultiShiftName(null);
                 setSelectedShiftIds([]);
-                setSelectedShiftNames([]);
             } else {
                 // select multishift - store component IDs for the submission payload
                 setSelectedMultiShiftId(shift.shiftId);
-                setSelectedMultiShiftName(shift.name);
                 setSelectedShiftIds(shift.componentShiftIds ?? []);
-                setSelectedShiftNames([shift.name]);
             }
         } else {
             // Primary shift toggle - clear any active multi-shift selection first
             setSelectedMultiShiftId(null);
-            setSelectedMultiShiftName(null);
-            const names = selectedMultiShiftId ? [] : selectedShiftNames;
             if (selectedShiftIds.includes(shift.shiftId)) {
                 setSelectedShiftIds(selectedShiftIds.filter(id => id !== shift.shiftId));
-                setSelectedShiftNames(names.filter(name => name !== shift.name));
             } else {
                 setSelectedShiftIds([...selectedShiftIds, shift.shiftId]);
-                setSelectedShiftNames([...names, shift.name]);
             }
         }
     };
@@ -230,9 +220,8 @@ export function AllocateSeatDialog({
         setStudentSearch("");
         setSelectedSeatId(preselectedSeatId ?? null);
         setSelectedShiftIds(preselectedShiftIds ?? []);
-        setSelectedShiftNames(preselectedShiftNames ?? []);
+        setShiftChoices(null);
         setSelectedMultiShiftId(preselectedMultiShiftId ?? null);
-        setSelectedMultiShiftName(preselectedMultiShiftName ?? null);
         setLinkFeeToSelection(false);
         setSubmitError(null);
         resetFieldErrors();
@@ -315,7 +304,9 @@ export function AllocateSeatDialog({
         s.name.toLowerCase().includes(studentSearch.toLowerCase())
     );
 
-    const shiftSummary = selectedMultiShiftName || (selectedShiftNames.length === selectedShiftIds.length ? selectedShiftNames.join(", ") : "");
+    const shiftSummary = shiftChoices
+        ? shiftSelectionLabel(shiftChoices, selectedShiftIds, selectedMultiShiftId)
+        : preselectedMultiShiftName || preselectedShiftNames?.join(", ");
 
     return (
         <Dialog
@@ -414,6 +405,7 @@ export function AllocateSeatDialog({
                                 selectedShiftIds={selectedShiftIds}
                                 selectedMultiShiftId={selectedMultiShiftId}
                                 selectedSeatId={selectedSeatId}
+                                onShiftsLoaded={setShiftChoices}
                                 onToggleShift={handleToggleShift}
                                 onSelectSeat={(seatId) => { markTouched("selection"); setSelectedSeatId(seatId); }}
                             />

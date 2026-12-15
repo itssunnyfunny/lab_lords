@@ -17,7 +17,7 @@ import {
     formSuccessBannerClass,
 } from "@/components/ui/formSurface";
 import { FieldError, fieldErrorClass, fieldErrorProps, useInlineFieldErrors } from "@/components/ui/InlineFieldError";
-import { SeatPicker, ShiftCapacity } from "./SeatPicker";
+import { SeatPicker, shiftSelectionLabel, type ShiftCapacity } from "./SeatPicker";
 import { FORM_LIMITS, parseIntegerField } from "@/lib/formValidation";
 import { cn } from "@/lib/utils";
 import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
@@ -64,10 +64,9 @@ export function UpdateAllocationDialog({
     active.current = isOpen;
     useEffect(() => () => { active.current = false; }, []);
     const [selectedShiftIds, setSelectedShiftIds] = useState<string[]>(currentShiftIds);
-    const [selectedShiftNames, setSelectedShiftNames] = useState<string[]>([]);
+    const [shiftChoices, setShiftChoices] = useState<ShiftCapacity[] | null>(null);
     const [selectedSeatId, setSelectedSeatId] = useState<string | null>(null);
     const [selectedMultiShiftId, setSelectedMultiShiftId] = useState<string | null>(currentMultiShiftId);
-    const [selectedMultiShiftName, setSelectedMultiShiftName] = useState<string | null>(null);
     const [newFee, setNewFee] = useState<string>("");
     const [linkFeeToSelection, setLinkFeeToSelection] = useState(false);
 
@@ -90,6 +89,7 @@ export function UpdateAllocationDialog({
         if (!isOpen) {
             moveCompleted.current = false;
             pendingFeeBody.current = null;
+            setShiftChoices(null);
             setAllocationUpdated(false);
             moveCommand.current = null;
             setMoveUncertain(false);
@@ -99,10 +99,8 @@ export function UpdateAllocationDialog({
         // operation with the ended allocation IDs.
         if (moveCompleted.current || moveCommand.current) return;
         setSelectedShiftIds(currentShiftIds);
-        setSelectedShiftNames([]);
         setSelectedSeatId(null);
         setSelectedMultiShiftId(currentMultiShiftId);
-        setSelectedMultiShiftName(null);
         setNewFee("");
         setLinkFeeToSelection(false);
         setSubmitError(null);
@@ -127,25 +125,17 @@ export function UpdateAllocationDialog({
         if (shift.type === "MULTISHIFT") {
             if (selectedMultiShiftId === shift.shiftId) {
                 setSelectedMultiShiftId(null);
-                setSelectedMultiShiftName(null);
                 setSelectedShiftIds([]);
-                setSelectedShiftNames([]);
             } else {
                 setSelectedMultiShiftId(shift.shiftId);
-                setSelectedMultiShiftName(shift.name);
                 setSelectedShiftIds(shift.componentShiftIds ?? []);
-                setSelectedShiftNames([shift.name]);
             }
         } else {
             setSelectedMultiShiftId(null);
-            setSelectedMultiShiftName(null);
-            const names = selectedMultiShiftId ? [] : selectedShiftNames;
             if (selectedShiftIds.includes(shift.shiftId)) {
                 setSelectedShiftIds(selectedShiftIds.filter(id => id !== shift.shiftId));
-                setSelectedShiftNames(names.filter(name => name !== shift.name));
             } else {
                 setSelectedShiftIds([...selectedShiftIds, shift.shiftId]);
-                setSelectedShiftNames([...names, shift.name]);
             }
         }
     };
@@ -268,7 +258,7 @@ export function UpdateAllocationDialog({
 
     if (!isOpen) return null;
 
-    const shiftSummary = selectedMultiShiftName || (selectedShiftNames.length === selectedShiftIds.length ? selectedShiftNames.join(", ") : "");
+    const shiftSummary = shiftSelectionLabel(shiftChoices ?? [], selectedShiftIds, selectedMultiShiftId);
 
     return (
         <Dialog
@@ -316,6 +306,7 @@ export function UpdateAllocationDialog({
                         selectedShiftIds={selectedShiftIds}
                         selectedMultiShiftId={selectedMultiShiftId}
                         selectedSeatId={selectedSeatId}
+                        onShiftsLoaded={setShiftChoices}
                         onToggleShift={handleToggleShift}
                         onSelectSeat={(seatId) => { markTouched("selection"); setSelectedSeatId(seatId); }}
                         excludeAllocationIds={allocationIds}

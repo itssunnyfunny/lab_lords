@@ -57,6 +57,15 @@ export interface SeatCell {
     repairReason?: string | null;
 }
 
+// Use the same choices as the picker. A bundle expands to primary IDs, some
+// of which can stay selected when the user switches back to individual shifts.
+export function shiftSelectionLabel(shifts: ShiftCapacity[], ids: string[], multiId: string | null) {
+    const bundle = multiId && shifts.find(s => s.type === "MULTISHIFT" && s.shiftId === multiId);
+    if (bundle) return bundle.name;
+    const names = new Map(shifts.filter(s => s.type === "PRIMARY").map(s => [s.shiftId, s.name]));
+    return ids.map(id => names.get(id)).filter(Boolean).join(", ");
+}
+
 export interface SeatMapData {
     shiftId: string;
     shiftName: string;
@@ -132,6 +141,7 @@ interface SeatPickerProps {
     selectedMultiShiftId?: string | null;
     selectedSeatId: string | null;
     onToggleShift: (shift: ShiftCapacity) => void;
+    onShiftsLoaded?: (shifts: ShiftCapacity[]) => void;
     onSelectSeat: (seatId: string | null) => void;
     /** Allocation IDs to exclude from occupancy checks — used for update/change flows */
     excludeAllocationIds?: string[];
@@ -150,6 +160,7 @@ export function SeatPicker({
     selectedMultiShiftId,
     selectedSeatId,
     onToggleShift,
+    onShiftsLoaded,
     onSelectSeat,
     excludeAllocationIds,
     currentSeatId,
@@ -173,7 +184,9 @@ export function SeatPicker({
     // 1. Fetch capacity cards (includes multi-shifts)
     useEffect(() => {
         if (seatOnly) return;
+        let active = true;
         queueMicrotask(() => {
+            if (!active) return;
             setShiftsLoading(true);
             setShiftsError(null);
         });
@@ -189,10 +202,15 @@ export function SeatPicker({
                 if (!r.ok) throw new Error("Failed to load shifts");
                 return r.json();
             })
-            .then(setShifts)
-            .catch(e => setShiftsError(e.message))
-            .finally(() => setShiftsLoading(false));
-    }, [branchId, studentId, excludeAllocationIdsKey, seatOnly]);
+            .then((choices: ShiftCapacity[]) => {
+                if (!active) return;
+                setShifts(choices);
+                onShiftsLoaded?.(choices);
+            })
+            .catch(e => { if (active) setShiftsError(e.message); })
+            .finally(() => { if (active) setShiftsLoading(false); });
+        return () => { active = false; };
+    }, [branchId, studentId, excludeAllocationIdsKey, seatOnly, onShiftsLoaded]);
 
     // 2. Fetch seat grid when shift selection changes.
     //

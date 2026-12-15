@@ -64,6 +64,7 @@ test("the selected seat stays readable and changing students clears seat, shifts
     await expect(evening).toHaveAttribute("aria-pressed", "true");
     await expect(bundle).toHaveAttribute("aria-pressed", "false");
     await expect(dialog.locator(".ui-allocation-student")).not.toContainText("Full day");
+    await expect(dialog.locator(".ui-allocation-student")).toContainText("Nisha Verma · Evening");
 });
 
 test("a 120-seat map filters by label and availability without assigning or losing the selection", async ({ page }, info) => {
@@ -106,6 +107,13 @@ test("active allocation cards offer separate change and end confirmation paths",
     await card.getByRole("button", { name: "Change" }).tap();
     const change = page.getByRole("dialog", { name: "Change seat or shift" });
     await expect(change.locator(".ui-seat-choices")).toBeVisible();
+    await expect(change).toHaveAccessibleDescription("Aarav Mehta · Morning");
+    await change.locator(".ui-shift-choice").filter({ hasText: "Evening" }).first().tap();
+    await expect(change).toHaveAccessibleDescription("Aarav Mehta · Morning, Evening");
+    await change.locator(".ui-shift-choice").filter({ hasText: "Full day" }).tap();
+    await expect(change).toHaveAccessibleDescription("Aarav Mehta · Full day");
+    await change.locator(".ui-shift-choice").filter({ hasText: "Morning" }).first().tap();
+    await expect(change).toHaveAccessibleDescription("Aarav Mehta · Evening");
     await checkForm(change);
     await page.keyboard.press("Escape");
     await expect(change).toHaveCount(0);
