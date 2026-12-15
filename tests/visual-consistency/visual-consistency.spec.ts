@@ -375,6 +375,127 @@ test("Basic access refresh errors and presentation changes retain the draft unti
 });
 
 
+test.describe("calendar access refresh", () => {
+    async function openFull(page: Page, area: "students" | "payments", initialPlan: "STANDARD" | "PRO" = "STANDARD") {
+        await page.clock.install({ time: new Date("2026-09-22T06:30:00Z") });
+        let plan: "STANDARD" | "PRO" | "BASIC" = initialPlan;
+        const writes: string[] = [];
+        page.on("request", request => {
+            if (request.method() !== "GET" && new URL(request.url()).pathname.startsWith("/api/branches/pilot/")) {
+                writes.push(request.method() + " " + new URL(request.url()).pathname);
+            }
+        });
+        const access = "**/api/branches/pilot/access";
+        await page.route(access, async route => {
+            // The pilot derives both the branch and billing snapshots from the referring plan.
+            const referer = new URL(route.request().headers().referer);
+            referer.searchParams.set("plan", plan);
+            const response = await route.fetch({ headers: { referer: referer.href }, maxRetries: 2 });
+            await route.fulfill({ response });
+        });
+        await page.goto(`/branch/pilot/${area}?mode=after&lang=en&plan=${initialPlan}&legacy=1`);
+        return {
+            writes,
+            async switchToBasic() {
+                plan = "BASIC";
+                const refreshed = page.waitForResponse(access);
+                // Advance the visible workspace's scheduled access poll without a reload.
+                await page.clock.fastForward(30_001);
+                expect(await (await refreshed).json()).toMatchObject({ effectivePlan: "BASIC" });
+            },
+        };
+    }
+
+    async function openRejoiningCalendar(page: Page) {
+        await page.getByRole("button", { name: /^Inactive/ }).click();
+        const results = page.locator(".ui-student-roster .ui-record-results");
+        await expect(results).toContainText("Ravi Kumar");
+        await results.getByRole("button", { name: "Actions", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+        const editor = page.getByRole("dialog", { name: "Reactivate Student" });
+        await editor.getByRole("button", { name: "Open calendar for Rejoining date" }).click();
+        const calendar = page.getByRole("dialog", { name: "Rejoining date", exact: true });
+        await expect(calendar.locator('[aria-current="date"]')).toHaveText("22");
+        return calendar;
+    }
+
+    test("a calendar-only rejoining draft survives cancellation until the workspace change is confirmed", async ({ page }) => {
+        const session = await openFull(page, "students");
+        const calendar = await openRejoiningCalendar(page);
+        // No typing or month navigation. The day button is the only edit.
+        await calendar.getByRole("button", { name: /21 September 2026/ }).click();
+        // The draft is still mounted but inert while the access dialog is on top.
+        const rejoining = page.locator('input[aria-label="Rejoining date"]');
+        await expect(rejoining).toHaveValue("2026-09-21");
+        await session.switchToBasic();
+        const title = { name: "Workspace access changed", exact: true };
+        const transition = page.getByRole("dialog", title);
+        const confirmation = page.getByRole("alertdialog", title);
+        const proceed = { name: "Continue to the updated workspace", exact: true };
+        await expect(transition).toBeVisible();
+        await expect(page.locator("[data-basic-workspace]")).toHaveCount(0);
+        await transition.getByRole("button", proceed).click();
+        await expect(confirmation).toBeVisible();
+        await cancel(page);
+        await expect(transition).toBeVisible();
+        await expect(rejoining).toHaveValue("2026-09-21");
+        await transition.getByRole("button", proceed).click();
+        await confirmation.getByRole("button", proceed).click();
+        await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+        await expect(rejoining).toHaveCount(0);
+        await expect(transition).toHaveCount(0);
+        expect(session.writes).toEqual([]);
+    });
+
+    test("Today protects a Pro rejoining date when the plan changes to Basic", async ({ page }) => {
+        const session = await openFull(page, "students", "PRO");
+        const calendar = await openRejoiningCalendar(page);
+        await calendar.getByRole("button", { name: "Today", exact: true }).click();
+        await session.switchToBasic();
+        await expect(page.getByRole("dialog", { name: "Workspace access changed" })).toBeVisible();
+        await expect(page.locator('input[aria-label="Rejoining date"]')).toHaveValue("2026-09-22");
+        expect(session.writes).toEqual([]);
+    });
+
+    test("cancelling the calendar without a selection does not create a draft", async ({ page }) => {
+        const session = await openFull(page, "students");
+        const calendar = await openRejoiningCalendar(page);
+        await calendar.getByLabel("Calendar month").selectOption("7");
+        await page.keyboard.press("Escape");
+        await expect(calendar).toHaveCount(0);
+        await expect(page.getByLabel("Rejoining date", { exact: true })).toHaveValue("");
+        await session.switchToBasic();
+        await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+        await expect(page.getByRole("dialog", { name: "Workspace access changed" })).toHaveCount(0);
+        expect(session.writes).toEqual([]);
+    });
+
+    test("closing the reactivation editor discards the calendar draft before a later refresh", async ({ page }) => {
+        const session = await openFull(page, "students");
+        const calendar = await openRejoiningCalendar(page);
+        await calendar.getByRole("button", { name: /21 September 2026/ }).click();
+        const editor = page.getByRole("dialog", { name: "Reactivate Student" });
+        await expect(editor.getByLabel("Rejoining date", { exact: true })).toHaveValue("2026-09-21");
+        await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+        await expect(editor).toHaveCount(0);
+        await session.switchToBasic();
+        await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+        await expect(page.getByRole("dialog", { name: "Workspace access changed" })).toHaveCount(0);
+        expect(session.writes).toEqual([]);
+    });
+
+    test("a month filter is not an unsaved edit", async ({ page }) => {
+        const session = await openFull(page, "payments");
+        await page.getByRole("button", { name: "Open calendar for Collection month" }).click();
+        await page.getByRole("dialog", { name: "Collection month" }).getByRole("button", { name: "August 2026" }).click();
+        await expect(page.getByLabel("Collection month", { exact: true })).toHaveValue("2026-08");
+        await session.switchToBasic();
+        await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+        await expect(page.getByRole("dialog", { name: "Workspace access changed" })).toHaveCount(0);
+        expect(session.writes).toEqual([]);
+    });
+});
+
 for (const status of [401, 403, 404]) test(`access ${status} clears drafts and shows a generic denied state`, async ({ page }, info) => {
     let denied = false;
     await page.route("**/api/branches/pilot/access", route => denied
