@@ -26,6 +26,7 @@ import { CollectFeeDialog } from "@/components/payments/CollectFeeDialog";
 import { PaymentCollectionPicker } from "@/components/payments/PaymentCollectionPicker";
 import { CollectionHistory } from "@/components/payments/CollectionHistory";
 import { remainingFee } from "@/lib/feeBalance";
+import { receiptFeeLabel } from "@/lib/studentFeeLabel";
 import { PaymentAuditLog } from "@/components/payments/PaymentAuditLog";
 import { BranchAccessGuard } from "@/components/auth/BranchAccessGuard";
 import { Check, ChevronLeft, ChevronRight, History, Ban, MoreHorizontal } from "lucide-react";
@@ -343,8 +344,14 @@ function PaymentsContent({
             maximumFractionDigits: 0,
         });
 
+    const renderLockerRent = (item: PaymentRow) => item.type === "LOCKER_RENT" && (
+        <p className="text-sm font-medium [overflow-wrap:anywhere]">
+            {receiptFeeLabel(item.type, item.lockerRental?.locker.label, t.owned)}
+        </p>
+    );
+
     const renderDueDate = (item: PaymentRow) => <div className="space-y-1 text-sm">
-        {item.type === "LOCKER_RENT" && <p>{t("Locker rent")} · {item.lockerRental?.locker.label}</p>}
+        {renderLockerRent(item)}
         <p>{financialCalendarDate(item.dueDate, interfaceLanguage, timezone)}</p>
         {item.periodStart && item.periodEnd && <p className={cn("text-xs", pageMutedTextClass)}>{t("Fee period")}: {financialCalendarDate(item.periodStart, interfaceLanguage, timezone)} – {financialCalendarDate(item.periodEnd, interfaceLanguage, timezone)}</p>}
     </div>;
@@ -568,6 +575,7 @@ function PaymentsContent({
                                 <span className="ui-fee-reference font-mono">#{item.id.slice(-6)}</span>
                             </div>
                             {renderPaymentStatus(item, true)}
+                            {renderLockerRent(item)}
                             <dl className="ui-fee-facts">
                                 <div className="ui-fee-amount">
                                     <dt>{t(item.status === "DUE" ? "Remaining due" : "Fee amount")}</dt>
@@ -646,6 +654,7 @@ function PaymentsContent({
                 description={<>
                     {waiverRow && <div className="ui-fee-review mb-3 space-y-1 [overflow-wrap:anywhere]">
                         {waiverRow.student?.name && <p className="font-semibold">{waiverRow.student.name}</p>}
+                        {renderLockerRent(waiverRow)}
                         <p>{t("Due: {formatDate}", { formatDate: financialCalendarDate(waiverRow.dueDate, interfaceLanguage, timezone) })}</p>
                         <p className="font-semibold tabular-nums">{t("Remaining due")} · {formatPaymentAmount(remainingFee(waiverRow))}</p>
                     </div>}

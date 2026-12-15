@@ -45,6 +45,54 @@ test("roster groups seat and enrollment separately from the three balance figure
     await expect(first).not.toContainText("₹");
 });
 
+test("equal locker rent charges identify the selected locker through waiver confirmation", async ({ page }, info) => {
+    const waived: string[] = [];
+    const lockers = ["L-11", "L-12"];
+    await page.route("**/api/branches/pilot/payments?*", async route => {
+        if (new URL(route.request().url()).searchParams.get("status") !== "DUE") return route.continue();
+        const { items: [payment] } = await (await route.fetch()).json();
+        const items = lockers.map((label, index) => ({
+            ...payment, id: `rent-${index}`, type: "LOCKER_RENT", amount: 200, collectedAmount: 0,
+            lockerRental: { locker: { label } },
+        })).filter(row => !waived.includes(row.id));
+        await route.fulfill({ json: { items, total: items.length, nextCursor: null } });
+    });
+    await page.route("**/api/payments/*/waive", route => {
+        const id = new URL(route.request().url()).pathname.split("/").at(-2)!;
+        waived.push(id);
+        return route.fulfill({ json: { id, status: "WAIVED" } });
+    });
+    await open(page, "payments");
+    const cards = page.locator('[data-fee-status="DUE"]');
+    await expect(cards).toHaveCount(2);
+    await checkInside(cards);
+    const dialog = page.getByRole("alertdialog", { name: "Waive Payment" });
+    for (const label of lockers) {
+        const identity = "Locker rent · " + label;
+        const card = cards.filter({ hasText: identity });
+        await expect(card).toHaveCount(1);
+        await expect(card.getByText(identity, { exact: true })).toBeVisible();
+        await expect(card.locator(".ui-fee-amount dd")).toHaveText(/₹\s?200/);
+        await card.locator('button[aria-haspopup="menu"]').click();
+        await page.getByRole("menuitem", { name: "Waive Payment" }).click();
+        await expect(dialog.getByText(identity, { exact: true })).toBeVisible();
+        await expect(dialog).toContainText("Aarav Mehta");
+        await expect(dialog).toContainText(/Remaining due · ₹\s?200/);
+        if (label === lockers[0]) {
+            await dialog.getByRole("button", { name: "Cancel" }).click();
+            await expect(dialog).toHaveCount(0);
+            expect(waived).toEqual([]);
+        } else {
+            await page.screenshot({ path: info.outputPath("locker-waiver.png"), animations: "disabled" });
+            await dialog.getByRole("button", { name: "Yes, Waive" }).click();
+        }
+    }
+    await expect(dialog).toHaveCount(0);
+    expect(waived).toEqual(["rent-1"]);
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText("Locker rent · L-11");
+});
+
 test("fee cards distinguish partial, settled and partly waived fees and keep details operable", async ({ page }, info) => {
     await page.route("**/api/branches/pilot/payments?*", async route => {
         const url = new URL(route.request().url());
