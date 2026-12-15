@@ -34,6 +34,7 @@ const areas = [
         "Operations", "operations-filters mobile-operations completion-attendance"],
     [/select|choice|combobox|listbox|filter|picker|form/i, "Choices", "choice-controls"],
     [/date|calendar|month|form|report|attendance|payment|renewal|membership|follow.?up/i, "Dates", "date-fields"],
+    [/datefield|studentrejoining|branchworkspaceshell/i, "Calendar edits during an access change", "date-fields visual-consistency"],
     [/dashboard(?!-features)|\/branch\/[^/]+\/page\./i, "Dashboard", "dashboard-responsive mobile-workspace"],
     [/account|preferences/i, "Account", "account sidebar"],
     [/whatsapp/i, "WhatsApp", "whatsapp-controls"],

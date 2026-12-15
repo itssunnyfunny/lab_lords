@@ -79,6 +79,11 @@ Use `components/ui/DateField.tsx` and `styles/date-fields.css` for civil days
 and months. Keep the input value in YYYY-MM-DD or YYYY-MM. Supply the
 authoritative day and bounds when available. The picker opens in the shared
 Dialog, including inside other editors. Date actions are local to that field.
+Commit a changed picker value through the field's bubbling input event so
+the workspace can retain the draft when access changes. Browsing, cancelling
+and choosing the same date must leave the draft alone. Keep filters outside
+mutation forms. Mark a read-only filter group inside a drawer with
+`data-workspace-filter` so the dialog guard ignores those fields.
 Native time and local date-time fields keep their existing timezone semantics.
 Short editor actions may share a row. Leave destructive confirmations enough
 space for separate, fully labeled targets.
