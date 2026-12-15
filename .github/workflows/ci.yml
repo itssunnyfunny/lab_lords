@@ -11,10 +11,11 @@ jobs:
     name: Windows worktree launcher
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
+          package-manager-cache: false
       - name: Verify the shared slot and cancellation
         run: node --test tests/worktrees/worktree-run.node.mjs
 
@@ -43,19 +44,19 @@ jobs:
       DIRECT_URL: postgresql://postgres:password@localhost:5432/lab_lords_test
       TEST_DATABASE_URL: postgresql://postgres:password@localhost:5432/lab_lords_test
       TEST_DATABASE_RESET_CONFIRM: lab_lords_test
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 20
+          package-manager-cache: false
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v3
+        uses: pnpm/action-setup@v6
         with:
           version: 9
 
@@ -64,7 +65,7 @@ jobs:
         run: echo "dir=$(pnpm store path)" >> $GITHUB_OUTPUT
 
       - name: Cache pnpm dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ steps.pnpm-cache.outputs.dir }}
           key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
