@@ -20,7 +20,7 @@ async function mockQueue(page: Page) {
     const state = { paid: false, reads: 0, collectionAttempts: 0, rejectCollection: false, followUpWrites: 0 };
     await page.route("**/api/users/me", route => route.fulfill({ json: { locale: "en-IN", timezone: "Asia/Kolkata" } }));
     await page.route(`**/api/branches/${branchId}/access`, route => route.fulfill({ json: {
-        branchId, branchName: "Renewals test", organizationId: "org", isOwner: true, role: "OWNER", effectivePlan: "BASIC", entitlements: [],
+        branchId, branchName: "Renewals test", organizationId: "org", isOwner: true, role: "OWNER", effectivePlan: "STANDARD", entitlements: [],
         permissions: { view_payments: true, mark_payment_paid: true, students: true, seat_allocation: true },
     } }));
     await page.route(`**/api/branches/${branchId}/renewals?**`, route => {
@@ -59,6 +59,10 @@ test("collection refreshes the affected entry and totals; failure stays in the d
     state.rejectCollection = false;
     const reads = state.reads;
     await page.getByRole("button", { name: "Confirm collection", exact: true }).click();
+    const receipt = page.getByRole("dialog", { name: "Collection recorded", exact: true });
+    await expect(receipt.getByText("Receipt: LL-TEST-1", { exact: true })).toBeVisible();
+    await receipt.getByRole("button", { name: "Close dialog", exact: true }).click();
+    await expect(receipt).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Collect fee", exact: true })).toHaveCount(0);
     if (page.viewportSize()!.width < 640) {
         const filters = page.getByRole("combobox", { name: "Fee filters" });
