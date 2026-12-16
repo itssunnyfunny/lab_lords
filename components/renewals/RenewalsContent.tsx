@@ -18,6 +18,7 @@ import { getBranchCapabilityDecision } from "@/lib/branchCapabilities";
 import { getOverdueStudentHref } from "@/lib/overdueQueue";
 import { MANUAL_REMINDER_COPIED, paymentReminderDraft } from "@/lib/paymentReminderDraft";
 import { renewals } from "@/lib/api/renewals";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 import { followUpOutcomes, renewalFilters, type FollowUpOutcome, type RenewalFilter,
     type RenewalPage, type RenewalRow } from "@/lib/renewals";
 import type { BranchAccess } from "@/types";
@@ -165,9 +166,13 @@ function FollowUpDialog({ row, branchId, onClose, onSaved }: {
     row: RenewalRow; branchId: string; onClose: () => void; onSaved: (followUp: NonNullable<RenewalRow["followUp"]>) => void;
 }) {
     const t = useTranslation();
-    const [note, setNote] = useState(row.followUp?.note ?? "");
-    const [outcome, setOutcome] = useState<FollowUpOutcome>(row.followUp?.outcome ?? "NOT_CONTACTED");
-    const [nextDate, setNextDate] = useState(row.followUp?.nextFollowUpAt ? format(new Date(row.followUp.nextFollowUpAt), "yyyy-MM-dd") : "");
+    const initialNote = row.followUp?.note ?? "";
+    const initialOutcome = row.followUp?.outcome ?? "NOT_CONTACTED";
+    const initialDate = row.followUp?.nextFollowUpAt ? format(new Date(row.followUp.nextFollowUpAt), "yyyy-MM-dd") : "";
+    const [note, setNote] = useState(initialNote);
+    const [outcome, setOutcome] = useState<FollowUpOutcome>(initialOutcome);
+    const [nextDate, setNextDate] = useState(initialDate);
+    const hasChanges = note !== initialNote || outcome !== initialOutcome || nextDate !== initialDate;
     const [busy, setBusy] = useState(false);
     const saving = useRef(false);
     const [error, setError] = useState<string | null>(null);
@@ -182,14 +187,17 @@ function FollowUpDialog({ row, branchId, onClose, onSaved }: {
     return <Dialog density="compact" languagePlacement="header" className="ui-operations-editor" contentClassName="ui-operations-fields" overlayClassName="ui-record-edit-overlay" open onClose={onClose} closeDisabled={busy} title={t("Follow-up · {name}", { name: row.studentName })}
         description={t("Record the latest contact outcome. Scheduling a follow-up does not change the fee date.")}
         footer={<><AppButton density="compact" variant="quiet" onClick={onClose} disabled={busy}>{t("Cancel")}</AppButton><AppButton density="compact" variant="primary" onClick={() => void save()} isLoading={busy}>{t("Save follow-up")}</AppButton></>}>
-        <div className="space-y-4">
+        <div className="space-y-4" data-workspace-editor data-workspace-dirty={hasChanges}>
             {error && <p role="alert">{t.error(error)}</p>}
             <AppSelect label={t("Contact outcome")} value={outcome} disabled={busy} onValueChange={value => setOutcome(value as FollowUpOutcome)}
                 options={Object.entries(followUpOutcomes).map(([value, label]) => ({ value, label: t.owned(label) }))} />
             <label className="block space-y-1 text-sm">{t("Follow-up note")}<textarea className={`${formControlClass} px-3 py-2`} rows={4} maxLength={2000} value={note}
                 disabled={busy} onChange={event => setNote(event.target.value)} /></label>
             <DateField label={t("Next follow-up date")} value={nextDate} disabled={busy} onValueChange={setNextDate} />
-            <AppButton variant="quiet" onClick={() => setNextDate("")} disabled={busy || !nextDate}>{t("Clear follow-up date")}</AppButton>
+            <AppButton variant="quiet" onClick={event => {
+                setNextDate("");
+                notifyWorkspaceEdit(event.currentTarget);
+            }} disabled={busy || !nextDate}>{t("Clear follow-up date")}</AppButton>
         </div>
     </Dialog>;
 }
@@ -211,7 +219,7 @@ function ReminderDialog({ row, branchId, canSend, blockedReason, onClose }: {
         <div className="space-y-5">
             {row.paymentId && <ApprovedPaymentReminderReview branchId={branchId} paymentIds={[row.paymentId]} canSend={canSend} blockedReason={blockedReason} />}
             <AppPanel title={t("Manual reminder")} description={t("When automated delivery is unavailable, review and copy for your normal contact channel. Copying does not send a message.")}>
-                <div className="space-y-3">
+                <div className="space-y-3" data-workspace-filter>
                     {row.expected && <p className="text-sm">{t("This fee is expected. Automated payment reminders require an actual payment record.")}</p>}
                     <AppSelect label={t("Message language")} value={language} onValueChange={value => { setLanguage(value === "HI" ? "HI" : "EN"); setNotice(null); }}
                         options={[{ value: "EN", label: "English" }, { value: "HI", label: t("Hindi") }]} />

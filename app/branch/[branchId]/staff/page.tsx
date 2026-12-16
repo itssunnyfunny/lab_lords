@@ -37,6 +37,7 @@ import {
 import { FieldError, fieldErrorClass, fieldErrorProps, useInlineFieldErrors } from "@/components/ui/InlineFieldError";
 import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
 import { cn } from "@/lib/utils";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 import type { CapabilityDecision, OverridableStaffAction, StaffPermissionUpdate } from "@/types";
 import { BRANCH_PAGE_ACCESS } from "@/lib/branchPageAccess";
 import { getBranchCapabilityDecision } from "@/lib/branchCapabilities";
@@ -232,7 +233,11 @@ function PermissionModeButton({
     return (
         <button
             type="button"
-            onClick={onClick}
+            onClick={event => {
+                if (active) return;
+                onClick();
+                notifyWorkspaceEdit(event.currentTarget);
+            }}
             aria-pressed={active}
             className={cn(
                 "inline-flex h-11 min-w-0 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition-colors lg:h-8 lg:text-[11px]",
@@ -390,13 +395,17 @@ function EditRoleDialog({ isOpen, member, branchId, onClose, onSuccess, capabili
                 </>
             )}
         >
-            <div className="space-y-5">
+            <div className="space-y-5" data-workspace-editor data-workspace-dirty={hasChanges}>
                 <div className="ui-staff-role grid gap-3 md:grid-cols-2" role="group" aria-label={t("Staff role")}>
                     {(["MANAGER", "STAFF"] as const).map(r => (
                         <button
                             key={r}
                             type="button"
-                            onClick={() => setRole(r)}
+                            onClick={event => {
+                                if (role === r) return;
+                                setRole(r);
+                                notifyWorkspaceEdit(event.currentTarget);
+                            }}
                             aria-pressed={role === r}
                             className={cn(
                                 "flex min-h-11 w-full items-start gap-4 rounded-xl border p-4 text-left transition-all",
@@ -530,7 +539,7 @@ function AddStaffDialog({ isOpen, branchId, onClose, onSuccess, capability }: Ad
                 </>
             )}
         >
-            <div className="space-y-4">
+            <div className="space-y-4" data-workspace-editor data-workspace-dirty={!!email || role !== "STAFF"}>
                 <div className="space-y-1.5">
                     <label htmlFor="add-staff-email" className={formCompactLabelClass}>{t("Email *")}</label>
                     <div className="relative">
@@ -558,7 +567,11 @@ function AddStaffDialog({ isOpen, branchId, onClose, onSuccess, capability }: Ad
                             <button
                                 key={r}
                                 type="button"
-                                onClick={() => setRole(r)}
+                                onClick={event => {
+                                    if (role === r) return;
+                                    setRole(r);
+                                    notifyWorkspaceEdit(event.currentTarget);
+                                }}
                                 aria-pressed={role === r}
                                 className={cn(
                                     "min-h-11 rounded-[var(--ui-radius-control)] border p-3 text-left transition-all",
@@ -594,6 +607,7 @@ function AddStaffDialog({ isOpen, branchId, onClose, onSuccess, capability }: Ad
 function InviteLinkPanel({
     inviteRole,
     inviteEmail,
+    hasChanges,
     invite,
     activeInvites,
     loading,
@@ -612,6 +626,7 @@ function InviteLinkPanel({
 }: {
     inviteRole: StaffRoleOption;
     inviteEmail: string;
+    hasChanges: boolean;
     invite: StaffInviteResponse | null;
     activeInvites: StaffInviteResponse[];
     loading: boolean;
@@ -631,6 +646,11 @@ function InviteLinkPanel({
     const t = useTranslation();
     const { formatDateTime } = useUserPreferences();
     const olderInvites = activeInvites.filter(item => item.id !== invite?.id);
+    // Closing the drawer unmounts the controls but keeps the draft in the page.
+    const editor = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (hasChanges && editor.current) notifyWorkspaceEdit(editor.current);
+    }, [hasChanges]);
 
     return (
         <AppPanel className="ui-staff-invites" density="compact">
@@ -643,7 +663,7 @@ function InviteLinkPanel({
                         {t("Create a one-use, account-restricted link. Links expire in 7 days.")}</p>
                 </div>
 
-                <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-end lg:w-auto">
+                <div ref={editor} className="flex w-full flex-col gap-3 sm:flex-row sm:items-end lg:w-auto" data-workspace-editor data-workspace-dirty={hasChanges}>
                     <label htmlFor="staff-invite-email" className="min-w-0 flex-1 sm:w-64">
                         <span className={cn("mb-1.5 block", formCompactLabelClass)}>{t("Invite email")}</span>
                         <span className="relative block">
@@ -658,7 +678,7 @@ function InviteLinkPanel({
                                 autoComplete="email"
                                 value={inviteEmail}
                                 onChange={event => onEmailChange(event.target.value)}
-                                disabled={!capability.allowed}
+                                disabled={loading || !capability.allowed}
                                 placeholder="staff@example.com"
                                 className={cn(formControlClass, "h-11 w-full pl-9 pr-3 text-base lg:h-10 lg:text-sm")}
                             />
@@ -669,8 +689,8 @@ function InviteLinkPanel({
                             <button
                                 key={role}
                                 type="button"
-                                onClick={() => onRoleChange(role)}
-                                disabled={!capability.allowed}
+                                onClick={() => { if (role !== inviteRole) onRoleChange(role); }}
+                                disabled={loading || !capability.allowed}
                                 aria-pressed={inviteRole === role}
                                 className={cn(
                                     "min-h-11 rounded-[var(--ui-radius-control)] px-3 text-xs font-semibold transition-colors",
@@ -864,6 +884,7 @@ function StaffContent({
     const [addOpen, setAddOpen] = useState(false);
     const [inviteOpen, setInviteOpen] = useState(false);
     const [inviteRole, setInviteRole] = useState<StaffRoleOption>("STAFF");
+    const [savedInviteRole, setSavedInviteRole] = useState<StaffRoleOption>("STAFF");
     const [inviteEmail, setInviteEmail] = useState("");
     const [invite, setInvite] = useState<StaffInviteResponse | null>(null);
     const [activeInvites, setActiveInvites] = useState<StaffInviteResponse[]>([]);
@@ -1015,6 +1036,7 @@ function StaffContent({
                 email: emailResult.value.toLowerCase(),
             });
             setInvite(created);
+            setSavedInviteRole(inviteRole);
             setInviteEmail("");
             setActiveInvites(prev => [created, ...prev.filter(item => item.id !== created.id)]);
             showToast("Invite link created.");
@@ -1121,6 +1143,7 @@ function StaffContent({
                 <Drawer open={inviteOpen} onClose={() => setInviteOpen(false)} closeDisabled={inviteLoading || Boolean(revokingInviteId)} title={t.owned("Invite staff")}><InviteLinkPanel
                     inviteRole={inviteRole}
                     inviteEmail={inviteEmail}
+                    hasChanges={!!inviteEmail || inviteRole !== savedInviteRole}
                     invite={invite}
                     activeInvites={activeInvites}
                     loading={inviteLoading}
