@@ -387,6 +387,12 @@ export function SeatPicker({
     );
 }
 
+// Button choices don't emit input like native controls. Notify the editor
+// only for user choices, never for filtering or an availability refresh.
+function notifySelection(button: HTMLButtonElement) {
+    button.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 // A large map needs a quick way to find a label. Keep the complete map in
 // SeatPicker for availability checks, even if a filter hides a seat.
 function SeatChoices({
@@ -404,7 +410,7 @@ function SeatChoices({
     ) : seats;
 
     return <>
-        {searchable && <div className="ui-seat-find">
+        {searchable && <div className="ui-seat-find" data-workspace-filter>
             <input type="search" aria-label={t("Search seats")} placeholder={t("Search seats")}
                 className={formControlClass} value={query} autoComplete="off"
                 onChange={event => setQuery(event.target.value)}
@@ -439,7 +445,10 @@ function SeatChoices({
                                 isCurrent && t("current"),
                                 seat.repairReason ? t("Under repair") : seat.occupied && t("Occupied"),
                             ].filter(Boolean).join(", ")}
-                            onClick={() => onSelectSeat(isSelected ? null : seat.seatId)}
+                            onClick={event => {
+                                onSelectSeat(isSelected ? null : seat.seatId);
+                                notifySelection(event.currentTarget);
+                            }}
                             onMouseEnter={() => setHoveredSeat(seat.seatId)}
                             onMouseLeave={() => setHoveredSeat(null)}
                             className={cn(
@@ -514,7 +523,11 @@ function ShiftCard({
                         : pickerChoiceCardIdleClass
             )}
             aria-pressed={isSelected}
-            onClick={() => !blocked && onToggle(shift)}
+            onClick={event => {
+                if (blocked) return;
+                onToggle(shift);
+                notifySelection(event.currentTarget);
+            }}
         >
             {/* Checkmark */}
             {!blocked && (
