@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { installTasksFixture } from "../application-design-pilot/tasks-family-fixture";
+import { sampleBranchReport } from "./operations-branch-fixtures.mjs";
 
 test.beforeEach(async ({ context }, info) => {
     test.skip(!info.project.name.startsWith("mobile"), "Phone layout only");
@@ -96,7 +97,7 @@ test("a large report keeps its column and student headers visible while scrollin
     await expect(page.getByRole("button", { name: "Download CSV" })).toBeEnabled();
 });
 
-test("analytics supports changing the chart and AI findings stay expandable", async ({ page }, info) => {
+test("analytics supports changing the chart and AI reports link to the overdue queue", async ({ page }, info) => {
     await page.clock.setFixedTime(new Date("2026-09-28T11:30:00+05:30"));
     await page.route(/\/api\/branches\/pilot(?:\?.*)?$/, route => route.fulfill({ json: { id: "pilot", name: "Sample" } }));
     await open(page, info, "analytics");
@@ -116,14 +117,11 @@ test("analytics supports changing the chart and AI findings stay expandable", as
     const chartData = page.locator(".ui-analytics-chart details [role=region]");
     await expect(chartData).toBeVisible();
     expect(await chartData.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-    const analysis = { observation: "Test observation", riskLevel: "LOW" };
-    await page.route("**/api/ai/branch/pilot", route => route.fulfill({ json: { report: {
-        executiveSummary: "Test summary", healthScore: "HEALTHY", priorityFocus: "Review dues",
-        keyFindings: ["Sample finding"], suggestedActions: [], generatedAt: "2026-09-28T06:00:00Z",
-        financialAnalysis: analysis, utilizationAnalysis: analysis, studentActivityAnalysis: analysis,
-    } } }));
+    await page.route("**/api/ai/branch/pilot", route => route.fulfill({ json: sampleBranchReport }));
     await open(page, info, "ai/reports");
-    const why = page.locator(".ai-report-screen summary").first();
-    await why.tap();
-    await expect(page.locator(".ai-report-screen details[open]").first()).toContainText("Sample finding");
+    const timestamp = page.locator(".ai-report-screen .ui-record-description");
+    await expect(timestamp).toBeVisible();
+    await expect(timestamp).toContainText("Data as of");
+    await page.getByRole("link", { name: /Check ₹4,200 in overdue fees/ }).tap();
+    await expect(page.getByRole("heading", { name: "Overdue collections", exact: true })).toBeVisible();
 });

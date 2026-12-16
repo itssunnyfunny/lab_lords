@@ -4,7 +4,7 @@ import { createTestWorld, createSaasSubscription } from "@/tests/factories";
 import { disconnectDatabase, resetDatabase, testPrisma } from "@/tests/setup/db";
 import { runBranchAI } from "@/ai/orchestrator/branchAI.orchestrator";
 const mocks = vi.hoisted(() => ({ report: vi.fn(), gemini: vi.fn() }));
-vi.mock("@/ai/branchHealthReport", () => ({ generateBranchHealthReport: mocks.report }));
+vi.mock("@/ai/branchReport", () => ({ generateReport: mocks.report }));
 vi.mock("@/ai/llm/gemini.client", () => ({ callGemini: mocks.gemini }));
 
 describe("AI generation callers", () => {

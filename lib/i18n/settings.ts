@@ -110,7 +110,7 @@ export const settingsMessages = {
     "AI generation enabled": ["AI बनाना चालू है", "AI generation enabled hai"], "AI generation disabled": ["AI बनाना बंद है", "AI generation disabled hai"],
     "Branch AI reports can run using the current branch data.": ["ब्रांच के मौजूदा डेटा से AI रिपोर्ट बन सकती है।", "Current branch data se AI reports ban sakti hain."],
     "AI report generation will return a disabled state for this branch.": ["इस ब्रांच में नई AI रिपोर्ट बनाना बंद रहेगा।", "Is branch mein AI report generation disabled rahegi."],
-    "AI is off for this branch. Existing reports remain visible, but new generation is blocked.": ["इस ब्रांच में AI बंद है। पुरानी रिपोर्ट दिखेंगी, नई नहीं बनेंगी।", "Is branch mein AI off hai. Existing reports dikhenge, naye generate nahi honge."],
+    "AI reports are unavailable while AI is off for this branch.": ["इस ब्रांच में AI बंद होने पर AI रिपोर्ट उपलब्ध नहीं हैं।", "Is branch mein AI band hone par AI reports available nahi hain."],
     "Team summary for this branch.": ["इस ब्रांच की टीम का सार।", "Is branch ki team summary."],
     "Staff members": ["स्टाफ सदस्य", "Staff members"], "No staff records found.": ["स्टाफ का कोई रिकॉर्ड नहीं मिला।", "Koi staff record nahi mila."],
     "Manage staff": ["स्टाफ सँभालें", "Staff manage karein"], "Billing": ["बिलिंग", "Billing"],

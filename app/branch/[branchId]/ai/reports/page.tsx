@@ -1,301 +1,37 @@
 "use client";
-import { LocalizedError } from "@/components/settings/LocalizedText";
-import { LanguageControls } from "@/components/settings/LanguageControls";
-import { translateOwnedText } from "@/lib/i18n";
-import { LANGUAGE_TAGS, type InterfaceLanguage } from "@/lib/i18n/language";
-import { useTranslation } from "@/components/settings/LocalizedText";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import {
-    AlertTriangle,
-    CheckCircle2,
-    Download,
-    Printer,
-    RefreshCw,
-} from "lucide-react";
-import { AppButton, AppPanel, ErrorState, PageLoadingSkeleton, PageShell } from "@/components/ui";
-import { Badge } from "@/components/ui/Badge";
+import { AlertCircle, Download, Printer, RefreshCw } from "lucide-react";
+import { reportResponseSchema, type BranchAIResponse } from "@/ai/contracts/branchReport";
+import { BranchReportContent } from "@/components/ai/BranchReportContent";
+import { downloadReport, reportDocumentStyles } from "@/components/ai/reportDocument";
 import { BranchAccessGuard } from "@/components/auth/BranchAccessGuard";
-import { BranchHealthPanel } from "@/components/ai/BranchHealthPanel";
-import type { AIBranchReportSnapshot, AIStructuredBranchReport } from "@/ai/contracts/structuredReport.contract";
-import { BRANCH_PAGE_ACCESS } from "@/lib/branchPageAccess";
-import { cn } from "@/lib/utils";
-import {
-    pageGridCardClass,
-    pageInsetSurfaceClass,
-    pageMutedTextClass,
-    pageSubtleTextClass,
-} from "@/components/ui/pageSurface";
-import { getBranchCapabilityDecision } from "@/lib/branchCapabilities";
+import { useLanguagePreference } from "@/components/settings/useLanguagePreference";
+import { useTranslation } from "@/components/settings/LocalizedText";
 import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
-
-interface AIResponse {
-    report?: AIStructuredBranchReport;
-    snapshot?: AIBranchReportSnapshot;
-    meta?: {
-        branchId: string;
-        branchName: string;
-        generatedAt: string;
-    };
-    hasPendingChanges?: boolean;
-    nextAllowedCallAt?: string;
-    risks?: {
-        total: number;
-        items: RiskDriver[];
-    };
-}
-
-interface RiskDriver {
-    type: string;
-    severity: "LOW" | "MEDIUM" | "HIGH";
-    explanation: string;
-}
-
-interface ReportSignal {
-    label: string;
-    riskLevel: "LOW" | "MODERATE" | "CRITICAL";
-    observation: string;
-}
-
-const EMPTY_RISK_DRIVERS: RiskDriver[] = [];
-
-const riskBadgeVariant: Record<string, "danger" | "warning" | "success" | "default"> = {
-    CRITICAL: "danger",
-    HIGH: "danger",
-    MODERATE: "warning",
-    MEDIUM: "warning",
-    LOW: "success",
-};
-
-const riskAccentClass: Record<string, string> = {
-    CRITICAL: "border-l-[color:var(--ui-tone-danger-progress)]",
-    HIGH: "border-l-[color:var(--ui-tone-danger-progress)]",
-    MODERATE: "border-l-[color:var(--ui-tone-warning-progress)]",
-    MEDIUM: "border-l-[color:var(--ui-tone-warning-progress)]",
-    LOW: "border-l-[color:var(--ui-tone-success-progress)]",
-};
-
-const readableTextClass = "text-[color:var(--text-primary)]";
-
-function formatLabel(value: string) {
-    return value.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function escapeHtml(value: string | number | null | undefined) {
-    return String(value ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
-
-function slugify(value: string) {
-    return value
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "")
-        .slice(0, 80) || "branch";
-}
-
-function buildDownloadReportHtml({
-    language,
-    branchName,
-    report,
-    snapshot,
-    signals,
-    riskDrivers,
-    formatCurrency,
-    formatDate,
-}: {
-    language: InterfaceLanguage;
-    branchName: string;
-    report: AIStructuredBranchReport;
-    snapshot: AIBranchReportSnapshot | null;
-    signals: ReportSignal[];
-    riskDrivers: RiskDriver[];
-    formatCurrency: (value: number) => string;
-    formatDate: (value?: string) => string;
-}) {
-    const t = (text: string) => escapeHtml(translateOwnedText(language, text));
-    const findings = report.keyFindings?.filter(Boolean).slice(0, 3) ?? [];
-    const metricCards = snapshot
-        ? `
-            <section class="section">
-                <h2>${t("Operating Snapshot")}</h2>
-                <div class="metrics">
-                    <div class="metric"><span>${t("Utilization")}</span><strong>${escapeHtml(snapshot.seats.utilizationPercent.toFixed(1))}%</strong>${escapeHtml(snapshot.seats.occupied)}/${escapeHtml(snapshot.seats.total)} ${t("Shift slots used")}</div>
-                    <div class="metric"><span>${t("Active students")}</span><strong>${escapeHtml(snapshot.students.active)}</strong>${escapeHtml(snapshot.students.total)} ${t("Students")}</div>
-                    <div class="metric"><span>${t("Overdue payments")}</span><strong>${escapeHtml(snapshot.payments.overdueCount)}</strong>${escapeHtml(formatCurrency(snapshot.payments.overdueAmount))}</div>
-                    <div class="metric"><span>${t("Available slots")}</span><strong>${escapeHtml(snapshot.seats.available)}</strong>${t("shift slots open")}</div>
-                </div>
-            </section>
-        `
-        : "";
-
-    const riskTable = riskDrivers.length > 0
-        ? `
-            <section class="section">
-                <h2>${t("Score Drivers")}</h2>
-                <table>
-                    <caption>${t("Risk drivers used in this report")}</caption>
-                    <thead><tr><th scope="col">${t("Driver")}</th><th scope="col">${t("Severity")}</th><th scope="col">${t("Explanation")}</th></tr></thead>
-                    <tbody>
-                        ${riskDrivers.map((risk) => `
-                            <tr>
-                                <th scope="row">${t(formatLabel(risk.type))}</th>
-                                <td>${t(risk.severity)}</td>
-                                <td>${escapeHtml(risk.explanation)}</td>
-                            </tr>
-                        `).join("")}
-                    </tbody>
-                </table>
-            </section>
-        `
-        : "";
-
-    return `<!doctype html>
-<html lang="${LANGUAGE_TAGS[language]}">
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${escapeHtml(branchName)} AI Report</title>
-    <style>
-        :root { color: #111827; background: #f8fafc; font-family: "Nirmala UI", "Noto Sans Devanagari", Arial, sans-serif; line-height: 1.6; }
-        body { margin: 0; padding: 32px; }
-        main { max-width: 960px; margin: 0 auto; background: #ffffff; border: 1px solid #d1d5db; padding: 32px; }
-        header { display: flex; justify-content: space-between; gap: 24px; border-bottom: 2px solid #111827; padding-bottom: 16px; }
-        .kicker, .metric span, th { color: #4b5563; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-        h1 { margin: 4px 0 0; font-size: 30px; line-height: 1.5; }
-        h2 { border-bottom: 1px solid #d1d5db; font-size: 16px; margin: 0 0 10px; padding-bottom: 5px; }
-        p, li, td { color: #1f2937; }
-        .score { border: 1px solid #111827; min-width: 170px; padding: 10px 12px; text-align: right; }
-        .score strong { display: block; font-size: 18px; margin-top: 4px; }
-        .section { break-inside: avoid; margin-top: 20px; }
-        .summary { border: 1px solid #d1d5db; padding: 14px; }
-        .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-        .metric { border: 1px solid #d1d5db; padding: 10px; }
-        .metric span, .metric strong { display: block; }
-        .metric strong { color: #111827; font-size: 20px; margin: 4px 0; }
-        table { border-collapse: collapse; width: 100%; }
-        th, td { border: 1px solid #d1d5db; padding: 9px; text-align: left; vertical-align: top; }
-        th { background: #f3f4f6; }
-        footer { border-top: 1px solid #d1d5db; color: #6b7280; margin-top: 22px; padding-top: 10px; }
-        @media print {
-            body { background: #ffffff; padding: 0; }
-            main { border: 0; padding: 0; }
-        }
-    </style>
-</head>
-<body>
-    <main>
-        <header>
-            <div>
-                <p class="kicker">${t("AI Branch Report")}</p>
-                <h1>${escapeHtml(branchName)}</h1>
-                <p>${escapeHtml(translateOwnedText(language, "Generated {date}", { date: formatDate(report.generatedAt) }))}</p>
-            </div>
-            <div class="score">
-                ${t("Health score")}
-                <strong>${escapeHtml(formatLabel(report.healthScore))}</strong>
-            </div>
-        </header>
-
-        <section class="section summary">
-            <p>${report.executiveSummary ? escapeHtml(report.executiveSummary) : t("This report summarizes the branch health signals and recommended actions.")}</p>
-            <p><strong>${t("Priority focus")}:</strong> ${report.priorityFocus ? escapeHtml(report.priorityFocus) : t("Review the highest-risk signal first.")}</p>
-            ${findings.length > 0 ? `<ul>${findings.map((finding) => `<li>${escapeHtml(finding)}</li>`).join("")}</ul>` : ""}
-        </section>
-
-        ${metricCards}
-
-        <section class="section">
-            <h2>${t("Signal Breakdown")}</h2>
-            <table>
-                <caption>${t("Branch health signals and observations")}</caption>
-                <thead><tr><th scope="col">${t("Signal")}</th><th scope="col">${t("Risk")}</th><th scope="col">${t("Observation")}</th></tr></thead>
-                <tbody>
-                    ${signals.map((signal) => `
-                        <tr>
-                            <th scope="row">${t(signal.label)}</th>
-                            <td>${t(signal.riskLevel)}</td>
-                            <td>${escapeHtml(signal.observation)}</td>
-                        </tr>
-                    `).join("")}
-                </tbody>
-            </table>
-        </section>
-
-        <section class="section">
-            <h2>${t("Recommended Actions")}</h2>
-            ${report.suggestedActions.length === 0
-                ? `<p>${t("No actions required at this time.")}</p>`
-                : `<ol>${report.suggestedActions.map((actionItem) => `<li><strong>${escapeHtml(formatLabel(actionItem.action))}:</strong> ${escapeHtml(actionItem.reason)}</li>`).join("")}</ol>`
-            }
-        </section>
-
-        ${riskTable}
-
-        <footer>${escapeHtml(translateOwnedText(language, "Report downloaded from Lab Lords AI reports. Data as of {date}.", { date: formatDate(snapshot?.asOf ?? report.generatedAt) }))}</footer>
-    </main>
-</body>
-</html>`;
-}
-
-function downloadHtmlReport(filename: string, html: string) {
-    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-}
-
-function getReportSignals(report: AIStructuredBranchReport | null): ReportSignal[] {
-    if (!report) return [];
-
-    return [
-        {
-            label: "Financial",
-            riskLevel: report.financialAnalysis.riskLevel,
-            observation: report.financialAnalysis.observation,
-        },
-        {
-            label: "Utilization",
-            riskLevel: report.utilizationAnalysis.riskLevel,
-            observation: report.utilizationAnalysis.observation,
-        },
-        {
-            label: "Student Activity",
-            riskLevel: report.studentActivityAnalysis.riskLevel,
-            observation: report.studentActivityAnalysis.observation,
-        },
-    ];
-}
+import { AppButton, AppPanel, AppSelect, Dialog, ErrorState, PageLoadingSkeleton, PageShell } from "@/components/ui";
+import { getBranchCapabilityDecision } from "@/lib/branchCapabilities";
+import { BRANCH_PAGE_ACCESS } from "@/lib/branchPageAccess";
+import { financialDateTime } from "@/lib/feeReceiptDates";
+import { LANGUAGE_OPTIONS, LANGUAGE_TAGS, type InterfaceLanguage } from "@/lib/i18n/language";
 
 export default function AIReportsPage() {
     const t = useTranslation();
-    const params = useParams();
-    const branchId = params.branchId as string;
-
+    const { branchId } = useParams<{ branchId: string }>();
+    const { ownerKey } = useUserPreferences();
     return (
         <BranchAccessGuard branchId={branchId} permission={BRANCH_PAGE_ACCESS.aiReports} feature="AI_REPORTS">
             {access => {
                 const decision = getBranchCapabilityDecision(access, "aiGenerate");
                 return decision.allowed ? (
-                    <AIReportsContent branchId={branchId} />
+                    <ReportPage key={ownerKey + "/" + branchId} branchId={branchId} canAllocate={access.permissions.seat_allocation} />
                 ) : (
-                    <ErrorState
-                        title={t("Report generation unavailable")}
-                        description={decision.reason}
-                        restricted
+                    <ErrorState title={t("Report generation unavailable")} description={decision.reason} restricted
                         action={decision.recoveryHref ? (
-                            <a href={decision.recoveryHref} className="inline-flex min-h-11 items-center font-semibold text-[color:var(--ui-form-accent)] underline underline-offset-4">
-                                {t("Review billing")}</a>
+                            <a href={decision.recoveryHref} className="inline-flex min-h-11 items-center font-semibold underline">
+                                {t("Review billing")}
+                            </a>
                         ) : undefined}
                     />
                 );
@@ -304,483 +40,183 @@ export default function AIReportsPage() {
     );
 }
 
-function AIReportsContent({ branchId }: { branchId: string }) {
+type Failure = "busy" | "limited" | "unavailable" | "denied" | "disabled";
+
+function DocumentDialog({ onClose, onDownload }: { onClose: () => void; onDownload: () => void }) {
     const t = useTranslation();
-    const { formatDateTime, formatNumber, documentLanguage } = useUserPreferences();
-    const formatCurrency = useCallback((value: number) => formatNumber(value, {
-        style: "currency",
-        currency: "INR",
-        maximumFractionDigits: 0,
-    }), [formatNumber]);
-    const formatDate = useCallback((value?: string) => (
-        value ? formatDateTime(value) : "Not available"
-    ), [formatDateTime]);
-    const [data, setData] = useState<AIResponse | null>(null);
+    const { preferences, save, busy, result } = useLanguagePreference();
+    const pickerId = useId();
+    const [draft, setDraft] = useState<InterfaceLanguage | null>(null);
+    const choice = draft ?? preferences.documentLanguage;
+    const unsaved = choice !== preferences.documentLanguage;
+    const failed = unsaved && !busy && result && result !== "Saved";
+    async function choose(value: InterfaceLanguage) {
+        if (value === preferences.documentLanguage) {
+            setDraft(null);
+            return;
+        }
+        setDraft(value);
+        if (await save("documentLanguage", value)) setDraft(null);
+    }
+    useEffect(() => {
+        if (busy || !result) return;
+        const picker = document.getElementById(pickerId);
+        if (document.activeElement === document.body || document.activeElement === picker?.closest('[role="dialog"]')) {
+            picker?.focus();
+        }
+    }, [busy, result, pickerId]);
+    return <Dialog open onClose={onClose} density="compact" closeDisabled={busy}
+        title={t("Download or print")} className="max-w-md"
+        description={t("This language is saved for reports and receipts. AI comments stay in English.")}>
+        <div className="space-y-4">
+            <AppSelect id={pickerId} label={t("Document language")} className="text-base sm:text-sm"
+                value={choice} options={LANGUAGE_OPTIONS} disabled={busy}
+                onValueChange={value => choose(value as InterfaceLanguage)} />
+            {failed ? <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <p role="alert">{t(result)}</p>
+                <AppButton density="compact" className="min-h-11" onClick={() => choose(choice)}>{t("Try again")}</AppButton>
+            </div> : (busy || result === "Saved") && <p className="text-sm" role="status">{busy ? t("Saving…") : t("Saved")}</p>}
+            <div className="flex flex-wrap-reverse gap-2">
+                <AppButton density="compact" className="min-h-11 grow" icon={Printer}
+                    disabled={busy || unsaved} onClick={() => window.print()}>{t("Print report")}</AppButton>
+                <AppButton density="compact" className="min-h-11 grow" variant="primary" icon={Download}
+                    disabled={busy || unsaved} onClick={onDownload}>{t("Download HTML")}</AppButton>
+            </div>
+        </div>
+    </Dialog>;
+}
+
+function ReportPage({ branchId, canAllocate }: { branchId: string; canAllocate: boolean }) {
+    const t = useTranslation();
+    const { interfaceLanguage, documentLanguage } = useUserPreferences();
+    const [data, setData] = useState<BranchAIResponse | null>(null);
+    const [exportOpen, setExportOpen] = useState(false);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const [failure, setFailure] = useState<Failure | null>(null);
+    const [retryAt, setRetryAt] = useState<number | null>(null);
+    const heading = useRef<HTMLHeadingElement>(null);
+    const active = useRef<AbortController | null>(null);
+    const paper = useRef<HTMLElement>(null);
 
-    const fetchData = useCallback(async () => {
+    const refresh = useCallback(async () => {
+        if (active.current && !active.current.signal.aborted) return;
+        const request = new AbortController();
+        active.current = request;
         setLoading(true);
-        setError(null);
+        setFailure(null);
         try {
-            const res = await fetch(`/api/ai/branch/${branchId}`);
-            if (!res.ok) {
-                const details = await res.json().catch(() => null) as { error?: string; details?: string } | null;
-                throw new Error(details?.details ?? details?.error ?? "Failed to fetch report");
+            const response = await fetch("/api/ai/branch/" + encodeURIComponent(branchId), {
+                signal: request.signal, cache: "no-store",
+            });
+            if (request.signal.aborted) return;
+            if (!response.ok) {
+                if ([401, 403, 404].includes(response.status)) {
+                    const reason = response.status === 403 ? await response.json().catch(() => null) : null;
+                    if (request.signal.aborted) return;
+                    setData(null);
+                    setFailure(reason?.code === "AI_DISABLED" ? "disabled" : "denied");
+                } else {
+                    const seconds = Number(response.headers.get("Retry-After"));
+                    if (seconds > 0) setRetryAt(Date.now() + seconds * 1000);
+                    setFailure(response.status === 409 ? "busy" : response.status === 429 ? "limited" : "unavailable");
+                }
+                return;
             }
-
-            const json = await res.json();
-            setData(json);
-        } catch (err) {
-            console.error(err);
-            setError(err instanceof Error ? err.message : "Failed to fetch report");
+            const result = reportResponseSchema.parse(await response.json());
+            if (request.signal.aborted) return;
+            if (result.meta.branchId !== branchId) {
+                setData(null);
+                setFailure("unavailable");
+                return;
+            }
+            setData(result);
+            const next = Date.parse(result.nextAllowedCallAt);
+            setRetryAt(next > Date.now() ? next : null);
+        } catch {
+            if (!request.signal.aborted) setFailure("unavailable");
         } finally {
-            setLoading(false);
+            if (!request.signal.aborted) {
+                active.current = null;
+                setLoading(false);
+            }
         }
     }, [branchId]);
 
     useEffect(() => {
-        fetchData();
-    }, [fetchData]);
+        void refresh();
+        return () => active.current?.abort();
+    }, [refresh]);
+    useEffect(() => {
+        if (!retryAt) return;
+        const timeout = window.setTimeout(() => setRetryAt(null), Math.max(0, retryAt - Date.now()));
+        return () => window.clearTimeout(timeout);
+    }, [retryAt]);
 
-    const report = data?.report ?? null;
-    const snapshot = data?.snapshot ?? null;
-    const branchName = data?.meta?.branchName ?? snapshot?.branchName ?? "Branch";
-    const riskDrivers = data?.risks?.items ?? EMPTY_RISK_DRIVERS;
-    const reportSignals = useMemo(() => getReportSignals(report), [report]);
+    // A failed initial load or a denied refresh can remove the focused control.
+    const hadAction = useRef(false);
+    useEffect(() => {
+        if (loading) return;
+        if (hadAction.current && document.activeElement === document.body) heading.current?.focus();
+        hadAction.current = true;
+    }, [loading]);
 
-    const handlePrintReport = useCallback(() => {
-        if (!report) return;
+    if (loading && !data) return <PageLoadingSkeleton label={t("Loading AI branch report")} variant="ai" maxWidth="content" />;
 
-        const originalTitle = document.title;
-        const restoreTitle = () => {
-            document.title = originalTitle;
-            window.removeEventListener("afterprint", restoreTitle);
-        };
+    const retry = retryAt ? t("Refresh after {time}", {
+        time: financialDateTime(retryAt, interfaceLanguage, data?.meta.timezone),
+    }) : null;
+    const errors = {
+        busy: t("A report is being prepared. Try again shortly."),
+        limited: t("Too many report requests. Please wait before trying again."),
+        unavailable: t("The AI report could not be loaded right now."),
+        denied: t("Report generation unavailable"),
+        disabled: t("AI reports are unavailable while AI is off for this branch."),
+    };
 
-        document.title = `${branchName} AI report`;
-        window.addEventListener("afterprint", restoreTitle);
-        window.print();
-    }, [branchName, report]);
-
-    const handleDownloadReport = useCallback(() => {
-        if (!report) return;
-
-        downloadHtmlReport(
-            `ai-report-${slugify(branchName)}-${new Date(report.generatedAt).toISOString().slice(0, 10)}.html`,
-            buildDownloadReportHtml({
-                language: documentLanguage,
-                branchName,
-                report,
-                snapshot,
-                signals: reportSignals,
-                riskDrivers,
-                formatCurrency,
-                formatDate,
-            })
-        );
-    }, [branchName, documentLanguage, formatCurrency, formatDate, report, reportSignals, riskDrivers, snapshot]);
-
-    if (loading) {
-        return <PageLoadingSkeleton label={t("Loading AI branch report")} variant="ai" maxWidth="content" />;
-    }
-
-    return (
-        <>
-            <div className="ai-report-screen">
-                <PageShell maxWidth="content" className="ui-record-page ui-operations">
-                    <header className="ui-record-header">
-                        <div className="min-w-0">
-                            <h1>{t("AI Branch Report")}</h1>
-                            <p className="ui-record-description">{t("A clearer one-page read of health, risks, numbers, and next actions.")}</p>
-                        </div>
-                        <div className="ui-record-actions items-center">
-                            <LanguageControls documentOnly />
-                            {report && <>
-                                <AppButton variant="secondary" density="compact" icon={Download} onClick={handleDownloadReport}
-                                    aria-label={`${t("Download")} ${t("AI Branch Report")}`}>{t("Download")}</AppButton>
-                                <AppButton variant="secondary" density="compact" icon={Printer} onClick={handlePrintReport}>
-                                    {t("Print report")}</AppButton>
-                            </>}
-                        </div>
-                    </header>
-
-                    {error && (
-                        <AppPanel density="compact" title={t("Report unavailable")} description={t("The AI report could not be loaded right now.")}>
-                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                                <p className={cn("text-sm leading-6", pageMutedTextClass)}><LocalizedError error={error} /></p>
-                                <AppButton variant="secondary" density="compact" icon={RefreshCw} onClick={fetchData}>
-                                    {t("Try again")}</AppButton>
-                            </div>
-                        </AppPanel>
-                    )}
-
-                    <BranchHealthPanel
-                        report={report}
-                        snapshot={snapshot}
-                        branchName={branchName}
-                        hasPendingChanges={data?.hasPendingChanges}
-                        nextAllowedCallAt={data?.nextAllowedCallAt}
-                        onRefresh={fetchData}
-                    />
-
-                    {report && (
-                        <div className="grid grid-cols-1 gap-4">
-                            <AppPanel
-                                density="compact"
-                                title={t("Action plan")}
-                                description={t.owned("Review these suggestions before acting.")}
-                                contentClassName="space-y-3"
-                            >
-                                {report.suggestedActions.length === 0 ? (
-                                    <div className={cn("p-4 text-sm", pageInsetSurfaceClass, pageSubtleTextClass)}>
-                                        {t("No actions required at this time.")}</div>
-                                ) : (
-                                    report.suggestedActions.map((actionItem, index) => (
-                                        <article key={`${actionItem.action}-${index}`} className={cn(pageGridCardClass, "border-l-4 border-l-[color:var(--ui-tone-success-progress)]")}>
-                                            <div className="flex items-start gap-3">
-                                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--ui-radius-control)] bg-[color:var(--ui-form-muted-surface-bg)] text-xs font-semibold text-[color:var(--text-primary)]">
-                                                    {index + 1}
-                                                </span>
-                                                <div className="min-w-0">
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <CheckCircle2 size={15} className="shrink-0 text-[color:var(--ui-tone-success-text)]" />
-                                                        <h3 className="text-sm font-semibold text-[color:var(--text-primary)]">
-                                                            {formatLabel(actionItem.action)}
-                                                        </h3>
-                                                    </div>
-                                                    <p className={cn("mt-2 text-sm leading-6", readableTextClass)}>{actionItem.reason}</p>
-                                                </div>
-                                            </div>
-                                        </article>
-                                    ))
-                                )}
-                            </AppPanel>
-
-                            <details className="ui-context-help"><summary>{t.owned("Signals behind this report")}</summary>
-                            <AppPanel
-                                density="compact"
-                                title={t.owned("Signals behind this report")}
-
-                                contentClassName="space-y-3"
-                            >
-                                {riskDrivers.length === 0 ? (
-                                    <div className={cn("flex items-start gap-3 p-4 text-sm", pageInsetSurfaceClass)}>
-                                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--ui-tone-success-text)]" />
-                                        <p className={readableTextClass}>{t("No major risk driver was detected in this run.")}</p>
-                                    </div>
-                                ) : (
-                                    riskDrivers.map((risk, index) => (
-                                        <article
-                                            key={`${risk.type}-${index}`}
-                                            className={cn(
-                                                pageGridCardClass,
-                                                "border-l-4",
-                                                riskAccentClass[risk.severity] ?? "border-l-[color:var(--ui-card-border)]"
-                                            )}
-                                        >
-                                            <div className="mb-2 flex items-start justify-between gap-3">
-                                                <div className="flex min-w-0 items-center gap-2">
-                                                    <AlertTriangle size={15} className="shrink-0 text-[color:var(--ui-tone-warning-text)]" />
-                                                    <h3 className="break-words text-sm font-semibold text-[color:var(--text-primary)]">
-                                                        {formatLabel(risk.type)}
-                                                    </h3>
-                                                </div>
-                                                <Badge variant={riskBadgeVariant[risk.severity] ?? "default"}>
-                                                    {risk.severity}
-                                                </Badge>
-                                            </div>
-                                            <p className={cn("text-sm leading-6", readableTextClass)}>{risk.explanation}</p>
-                                        </article>
-                                    ))
-                                )}
-                            </AppPanel>
-                            </details>
-                        </div>
-                    )}
-                </PageShell>
-            </div>
-
-            <PrintableAIReport
-                branchName={branchName}
-                report={report}
-                snapshot={snapshot}
-                signals={reportSignals}
-                riskDrivers={riskDrivers}
-                formatCurrency={formatCurrency}
-                formatDate={formatDate}
-            />
-        </>
-    );
-}
-
-function PrintableAIReport({
-    branchName,
-    report,
-    snapshot,
-    signals,
-    riskDrivers,
-    formatCurrency,
-    formatDate,
-}: {
-    branchName: string;
-    report: AIStructuredBranchReport | null;
-    snapshot: AIBranchReportSnapshot | null;
-    signals: ReportSignal[];
-    riskDrivers: RiskDriver[];
-    formatCurrency: (value: number) => string;
-    formatDate: (value?: string) => string;
-}) {
-    const t = useTranslation("document");
-    const { documentLanguage } = useUserPreferences();
-    if (!report) return null;
-
-    const findings = report.keyFindings?.filter(Boolean).slice(0, 3) ?? [];
-
-    return (
-        <>
-            <style>{`
-                .ai-report-print-root { display: none; }
-
-                @media print {
-                    @page { size: A4; margin: 16mm; }
-                    html, body { background: #ffffff !important; }
-                    body * { visibility: hidden !important; }
-                    .ai-report-screen { display: none !important; }
-                    .ai-report-print-root,
-                    .ai-report-print-root * {
-                        visibility: visible !important;
-                        box-shadow: none !important;
-                    }
-                    .ai-report-print-root {
-                        display: block !important;
-                        position: absolute;
-                        inset: 0 auto auto 0;
-                        width: 100%;
-                        color: #111827;
-                        font-family: Arial, sans-serif;
-                        font-size: 11px;
-                        line-height: 1.45;
-                    }
-                    .ai-report-print-page { width: 100%; }
-                    .ai-report-print-header {
-                        display: flex;
-                        justify-content: space-between;
-                        gap: 18px;
-                        border-bottom: 2px solid #111827;
-                        padding-bottom: 12px;
-                        margin-bottom: 16px;
-                    }
-                    .ai-report-print-kicker {
-                        color: #4b5563;
-                        font-size: 10px;
-                        font-weight: 700;
-                        letter-spacing: 0.08em;
-                        text-transform: uppercase;
-                    }
-                    .ai-report-print-title {
-                        margin: 4px 0 0;
-                        font-size: 24px;
-                        line-height: 1.1;
-                    }
-                    .ai-report-print-score {
-                        border: 1px solid #111827;
-                        padding: 8px 10px;
-                        min-width: 150px;
-                        text-align: right;
-                    }
-                    .ai-report-print-score strong {
-                        display: block;
-                        font-size: 15px;
-                        margin-top: 3px;
-                    }
-                    .ai-report-print-section {
-                        break-inside: avoid;
-                        margin-top: 14px;
-                    }
-                    .ai-report-print-section h2 {
-                        border-bottom: 1px solid #d1d5db;
-                        font-size: 13px;
-                        margin: 0 0 8px;
-                        padding-bottom: 4px;
-                    }
-                    .ai-report-print-summary {
-                        border: 1px solid #d1d5db;
-                        padding: 10px;
-                    }
-                    .ai-report-print-metrics {
-                        display: grid;
-                        grid-template-columns: repeat(4, 1fr);
-                        gap: 8px;
-                    }
-                    .ai-report-print-metric {
-                        border: 1px solid #d1d5db;
-                        padding: 8px;
-                    }
-                    .ai-report-print-metric span {
-                        color: #6b7280;
-                        display: block;
-                        font-size: 9px;
-                        font-weight: 700;
-                        letter-spacing: 0.05em;
-                        text-transform: uppercase;
-                    }
-                    .ai-report-print-metric strong {
-                        display: block;
-                        font-size: 16px;
-                        margin-top: 3px;
-                    }
-                    .ai-report-print-table {
-                        border-collapse: collapse;
-                        width: 100%;
-                    }
-                    .ai-report-print-table th,
-                    .ai-report-print-table td {
-                        border: 1px solid #d1d5db;
-                        padding: 7px;
-                        text-align: left;
-                        vertical-align: top;
-                    }
-                    .ai-report-print-table th {
-                        background: #f3f4f6;
-                        font-size: 9px;
-                        letter-spacing: 0.05em;
-                        text-transform: uppercase;
-                    }
-                    .ai-report-print-actions {
-                        margin: 0;
-                        padding-left: 18px;
-                    }
-                    .ai-report-print-actions li {
-                        margin-bottom: 6px;
-                    }
-                    .ai-report-print-footer {
-                        border-top: 1px solid #d1d5db;
-                        color: #6b7280;
-                        margin-top: 18px;
-                        padding-top: 8px;
-                    }
-                }
-            `}</style>
-
-            <section className="ai-report-print-root" lang={LANGUAGE_TAGS[documentLanguage]} aria-hidden="true">
-                <div className="ai-report-print-page">
-                    <header className="ai-report-print-header">
-                        <div>
-                            <p className="ai-report-print-kicker">{t("AI Branch Report")}</p>
-                            <h1 className="ai-report-print-title">{branchName}</h1>
-                            <p>{t("Generated")} {formatDate(report.generatedAt)}</p>
-                        </div>
-                        <div className="ai-report-print-score">
-                            {t("Health score")}<strong>{formatLabel(report.healthScore)}</strong>
-                        </div>
-                    </header>
-
-                    <section className="ai-report-print-section ai-report-print-summary">
-                        <p>{report.executiveSummary ?? t("This report summarizes the branch health signals and recommended actions.")}</p>
-                        <p><strong>{t("Priority focus:")}</strong> {report.priorityFocus ?? "Review the highest-risk signal first."}</p>
-                        {findings.length > 0 && (
-                            <ul>
-                                {findings.map((finding, index) => (
-                                    <li key={`${finding}-${index}`}>{finding}</li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
-
-                    {snapshot && (
-                        <section className="ai-report-print-section">
-                            <h2>{t("Operating Snapshot")}</h2>
-                            <div className="ai-report-print-metrics">
-                                <div className="ai-report-print-metric">
-                                    <span>{t("Utilization")}</span>
-                                    <strong>{snapshot.seats.utilizationPercent.toFixed(1)}%</strong>
-                                    {snapshot.seats.occupied}/{snapshot.seats.total}  {t("shift slots")}</div>
-                                <div className="ai-report-print-metric">
-                                    <span>{t("Active students")}</span>
-                                    <strong>{snapshot.students.active}</strong>
-                                    {snapshot.students.total}  {t("total students")}</div>
-                                <div className="ai-report-print-metric">
-                                    <span>{t("Overdue payments")}</span>
-                                    <strong>{snapshot.payments.overdueCount}</strong>
-                                    {formatCurrency(snapshot.payments.overdueAmount)}
-                                </div>
-                                <div className="ai-report-print-metric">
-                                    <span>{t("Available slots")}</span>
-                                    <strong>{snapshot.seats.available}</strong>
-                                    {t("shift slots open")}</div>
-                            </div>
-                        </section>
-                    )}
-
-                    <section className="ai-report-print-section">
-                        <h2>{t("Signal Breakdown")}</h2>
-                        <table className="ai-report-print-table">
-                            <caption className="sr-only">{t("Branch health signals and observations")}</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">{t("Signal")}</th>
-                                    <th scope="col">{t("Risk")}</th>
-                                    <th scope="col">{t("Observation")}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {signals.map((signal) => (
-                                    <tr key={signal.label}>
-                                        <th scope="row">{t.owned(signal.label)}</th>
-                                        <td>{t.owned(signal.riskLevel)}</td>
-                                        <td>{signal.observation}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </section>
-
-                    <section className="ai-report-print-section">
-                        <h2>{t("Recommended Actions")}</h2>
-                        {report.suggestedActions.length === 0 ? (
-                            <p>{t("No actions required at this time.")}</p>
-                        ) : (
-                            <ol className="ai-report-print-actions">
-                                {report.suggestedActions.map((actionItem, index) => (
-                                    <li key={`${actionItem.action}-${index}`}>
-                                        <strong>{formatLabel(actionItem.action)}:</strong> {actionItem.reason}
-                                    </li>
-                                ))}
-                            </ol>
-                        )}
-                    </section>
-
-                    {riskDrivers.length > 0 && (
-                        <section className="ai-report-print-section">
-                            <h2>{t("Score Drivers")}</h2>
-                            <table className="ai-report-print-table">
-                                <caption className="sr-only">{t("Risk drivers used in this report")}</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">{t("Driver")}</th>
-                                        <th scope="col">{t("Severity")}</th>
-                                        <th scope="col">{t("Explanation")}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {riskDrivers.map((risk, index) => (
-                                        <tr key={`${risk.type}-${index}`}>
-                                            <th scope="row">{formatLabel(risk.type)}</th>
-                                            <td>{t.owned(risk.severity)}</td>
-                                            <td>{risk.explanation}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </section>
-                    )}
-
-                    <footer className="ai-report-print-footer">
-                        {t("Paper view generated from Lab Lords AI reports. Data as of {date}.", { date: formatDate(snapshot?.asOf ?? report.generatedAt) })}
-                    </footer>
-                </div>
-            </section>
-        </>
-    );
+    return <>
+        <div className="ai-report-screen">
+            <PageShell maxWidth="content" className="ui-record-page ui-operations">
+                <header className="ui-record-header">
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
+                        <h1 ref={heading} tabIndex={-1}>{t("AI Branch Report")}</h1>
+                        {data && <p className="ui-record-description">
+                            <span className="block sm:inline">{data.meta.branchName}</span>
+                            <span className="hidden sm:inline"> · </span>
+                            {t("Data as of {date}", {
+                                date: financialDateTime(data.meta.asOf, interfaceLanguage, data.meta.timezone),
+                            })}
+                        </p>}
+                    </div>
+                    {data && <div className="ui-record-actions items-center">
+                        <AppButton density="compact" className="min-h-11" icon={RefreshCw} onClick={refresh}
+                            disabled={!!retryAt} isLoading={loading}>{failure ? t("Try again") : t("Refresh")}</AppButton>
+                        <AppButton density="compact" className="min-h-11" icon={Download} aria-haspopup="dialog"
+                            disabled={loading} onClick={() => setExportOpen(true)}>{t("Download or print")}</AppButton>
+                    </div>}
+                </header>
+                {failure && <AppPanel density="compact" role="alert" contentClassName="flex items-start gap-3">
+                    <AlertCircle aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-[color:var(--ui-tone-danger-text)]" />
+                    <div className="space-y-1 text-sm leading-5">
+                        <h2 className="font-semibold">{data ? t("Refresh failed") : t("Report unavailable")}</h2>
+                        <p>{errors[failure]} {data && t("Showing the last saved report.")}</p>
+                        {!data && <AppButton density="compact" className="mt-2 min-h-11" icon={RefreshCw}
+                            disabled={!!retryAt} onClick={refresh}>{t("Try again")}</AppButton>}
+                    </div>
+                </AppPanel>}
+                {(retry || data?.hasPendingChanges) && <p role="status" className="text-sm leading-5 text-[color:var(--text-secondary)]">
+                    {data?.hasPendingChanges && <strong>{t("There are newer records. Refresh to include them.")} </strong>}
+                    {retry}
+                </p>}
+                {data && <BranchReportContent data={data} canAllocate={canAllocate} />}
+            </PageShell>
+        </div>
+        {data && <>
+            {exportOpen && <DocumentDialog onClose={() => setExportOpen(false)}
+                onDownload={() => paper.current && downloadReport(paper.current, data.meta, documentLanguage)} />}
+            <style>{reportDocumentStyles}</style>
+            <article ref={paper} lang={LANGUAGE_TAGS[documentLanguage]} className="ai-report-print-root">
+                <BranchReportContent data={data} documentMode />
+            </article>
+        </>}
+    </>;
 }

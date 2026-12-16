@@ -24,6 +24,14 @@ Home, Features, Pricing and FAQ describe student fees and operational reporting.
 
 The [25 November branch plan wording](#independent-branch-plans--local-review-25-november-2026) records the current catalogue and independent billing model. Earlier dated entries describe their original release candidates.
 
+## Branch AI report — local, 12 December 2026
+
+Home and Pricing already include AI assistance in Standard and Pro. Features
+describes summaries of recorded figures. FAQ tells owners to check reports
+against their records and rules out automated messages or payment confirmation.
+The revised review list, weekly comparison and optional commentary fit those
+claims. No public copy changes or new release claims are needed.
+
 ## Phone navigation and daily work — local, 12 December 2026
 
 The core operations follow-up keeps the existing staff invitation, import,

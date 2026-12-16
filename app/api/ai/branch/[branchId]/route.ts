@@ -33,16 +33,18 @@ export async function GET(
 
         const result = await runBranchAI(access)
 
-        return Response.json(result)
+        return Response.json(result, { headers: { "Cache-Control": "private, no-store" } })
 
     } catch (error) {
         if (error instanceof BranchAccessNotFoundError) return Response.json({ error: error.message }, { status: 404 });
-        console.error("AI GENERATION ERROR:", error);
-        const message = String(error)
-        const status = message.includes("Unauthorized") || message.includes("disabled") ? 403 : 500
-        return Response.json(
-            { error: "Failed to generate AI insights", details: message },
-            { status }
-        )
+        const message = error instanceof Error ? error.message : "";
+        if (message === "AI report generation in progress") {
+            return Response.json({ error: "Report in progress" }, { status: 409, headers: { "Retry-After": "30" } });
+        }
+        if (message === "AI is disabled for this branch") {
+            return Response.json({ error: "Report unavailable", code: "AI_DISABLED" }, { status: 403 });
+        }
+        const status = message.startsWith("Unauthorized") ? 403 : 500;
+        return Response.json({ error: "Report unavailable" }, { status });
     }
 }

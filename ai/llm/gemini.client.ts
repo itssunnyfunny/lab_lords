@@ -2,6 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 
 type GeminiCallOptions = {
     model?: string;
+    abortSignal?: AbortSignal;
     responseMimeType?: "application/json" | "text/plain";
     responseJsonSchema?: unknown;
 };
@@ -142,6 +143,7 @@ async function generateGeminiText(prompt: string, options: GeminiCallOptions = {
     let lastError = "Gemini returned no text.";
 
     for (const model of models) {
+        if (options.abortSignal?.aborted) break;
         console.log(`Calling Gemini with model: ${model}`);
 
         try {
@@ -153,7 +155,7 @@ async function generateGeminiText(prompt: string, options: GeminiCallOptions = {
                         parts: [{ text: prompt }],
                     },
                 ],
-                config: generationConfig(options),
+                config: { ...generationConfig(options), ...(options.abortSignal && { abortSignal: options.abortSignal }) },
             });
 
             const text = extractGeminiText(response);
@@ -168,7 +170,6 @@ async function generateGeminiText(prompt: string, options: GeminiCallOptions = {
             lastError = `Gemini API call failed for ${model}: ${message}`;
             console.error("Gemini API call failed.");
             console.error("Error Name:", name);
-            console.error("Error Message:", message);
 
             if (message.includes("429") || message.includes("quota")) {
                 console.error("Quota exceeded: you are sending too many requests to Gemini.");
