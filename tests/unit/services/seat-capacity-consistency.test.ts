@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => {
   return { tx, branch: vi.fn(), allocations: vi.fn(), authorize: vi.fn() };
 });
 vi.mock("@/lib/prisma", () => ({ prisma: {
-  branch: { findUnique: mocks.branch }, seatAllocation: { findMany: mocks.allocations },
+  branch: { findUnique: mocks.branch }, seatAllocation: { groupBy: mocks.allocations },
   $transaction: (write: (tx: typeof mocks.tx) => Promise<unknown>) => write(mocks.tx),
 } }));
 vi.mock("@/services/accessPolicy.service", () => ({ AccessPolicy: { authorizeAction: mocks.authorize } }));
@@ -46,8 +46,11 @@ describe("occupancy at the instant of a seat move", () => {
       { seat: "A", shiftId: "shift", start: instant(8), end: instant(12) },
       { seat: "B", shiftId: "shift", start: instant(12), end: null },
     ];
-    mocks.allocations.mockImplementation(({ where }) => history.filter(row =>
-      row.start <= where.startDate.lte && (row.end === null || row.end > where.OR[1].endDate.gt)));
+    mocks.allocations.mockImplementation(({ where }) => [{
+      shiftId: "shift",
+      _count: history.filter(row =>
+        row.start <= where.startDate.lte && (row.end === null || row.end > where.OR[1].endDate.gt)).length,
+    }]);
     for (const hour of [9, 12, 15]) {
       const result = await SeatService.generateOccupancySnapshot("branch", instant(hour));
       expect(result).toMatchObject({ totalUsedSlots: 1, totalOccupancyPercent: 50 });

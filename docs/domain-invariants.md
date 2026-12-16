@@ -1284,6 +1284,14 @@ unit/API/integration coverage.
   validated narrative with deterministic fallbacks. Opening the reports page
   can trigger generation through its GET route when cache and staleness rules
   allow it.
+- **Must preserve—enforced:** The branch report separates remaining balances
+  through today from recorded open fees due tomorrow through seven days ahead.
+  Overdue is a subset of outstanding after the organization's grace period.
+  Multiple fees for one student count once in the share of active students
+  with overdue fees. Week comparisons use receipts over two consecutive
+  seven-day windows ending before today's local midnight. Projected renewals
+  and imported paid markers do not represent money received.
+  (`services/branchReportSnapshot.service.ts`, `ai/branchReport.ts`)
 - **Must preserve—enforced:** Retired overdue-message GET and POST return 410
   after authentication and tenant-safe authorization; they never read/generate
   message content or invoke a provider.

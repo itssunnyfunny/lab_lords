@@ -90,6 +90,20 @@ describe("Gemini structured JSON calls", () => {
         }));
     });
 
+    it("shares the report time budget across models and stops retries after cancellation", async () => {
+        process.env.GEMINI_API_KEY = "test-key";
+        const request = new AbortController();
+        mocks.generateContent.mockImplementationOnce(async () => {
+            request.abort();
+            throw new Error("503");
+        });
+        const result = await callGeminiJson("Return JSON", { abortSignal: request.signal });
+        expect(result.ok).toBe(false);
+        expect(mocks.generateContent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            config: expect.objectContaining({ abortSignal: request.signal }),
+        }));
+    });
+
     it("extracts JSON from Gemini candidate parts", async () => {
         process.env.GEMINI_API_KEY = "test-key";
         mocks.generateContent.mockResolvedValueOnce({

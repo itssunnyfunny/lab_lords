@@ -1816,7 +1816,7 @@ Authoritative code: `app/layout.tsx`, public pages under `app/`, `components/ana
 
 All Gemini calls originate on the server through `ai/llm/gemini.client.ts`. The client reads `GEMINI_API_KEY`, supports JSON response schemas, normalizes configured model aliases, and tries configured/default fallback models only for transient-unavailable failures. Missing credentials and unusable responses return typed/null failures so callers can fall back.
 
-### Branch health reports
+### Branch AI report v2 — local, 12 December 2026
 
 `GET /api/ai/branch/[branchId]` requires:
 
@@ -1828,15 +1828,23 @@ All Gemini calls originate on the server through `ai/llm/gemini.client.ts`. The 
 
 `runBranchAI()` then:
 
-1. Reads branch AI state and the newest persisted report.
-2. Applies the five-minute cache and same-day/current-rule checks; claims a unique branch/REPORT token under a short branch row lock. Durable five-minute expiry controls takeover (the old ten-minute status timeout only covers pre-migration rows without a lease).
-3. Reads a deterministic branch snapshot.
-4. Calculates risks, health score, and suggested actions in code.
-5. Sends aggregate branch metrics and deterministic risk descriptions to Gemini for owner-facing narrative only.
-6. Validates the parsed narrative and substitutes deterministic text for absent/invalid fields.
-7. Publishes `BranchAIReport` and completion atomically only for the current unexpired token. Cleanup releases only its own token; Gemini runs outside transactions.
+1. Checks branch AI settings and validates the newest JSON against the v2 schema, branch, local day, timezone and payment grace setting. Legacy rows remain in history and cannot be returned even while a generation is running.
+2. Reads branch aggregates in one repeatable-read transaction. The [snapshot service](../../services/branchReportSnapshot.service.ts) measures remaining fee balances, distinct debtors, follow-ups due, recorded fees due in the next seven days, money received this month and in two completed seven-day windows, and current seat allocations per active shift. Follow-up edits can bypass the branch change timestamp, so cache reuse also compares the actual aggregates.
+3. Returns an eligible cached report within the five-minute cooldown, flagging changes, or later when unchanged. For generation it claims the existing branch/REPORT lease under a short branch lock. A five-minute expiry controls takeover. Only rows without a lease use the old ten-minute status timeout.
+4. The [assessment](../../ai/branchReport.ts) orders overdue fees, open scheduled follow-ups due, active students without a slot, and upcoming fees. If all active students have slots, a full shift alongside spare capacity also prompts review. More than five overdue fees or more than 30% of active students with overdue fees raises the urgency. An empty branch skips Gemini.
+5. Rechecks access and settings before the server-side Gemini call and inside publication. Only existing anonymous counts go to Gemini. An optional plain-English observation and question are advisory. Missing or invalid output leaves the locally calculated assessment and a localized summary. The same presentation supplies the screen, print and offline HTML with an independent document language.
+6. Publishes `BranchAIReport` and completion atomically only for the current unexpired token. Cleanup releases only its own token. Gemini runs outside transactions.
 
-The reports page calls this GET route automatically when mounted. A page view can therefore cause a Gemini call when the cache/staleness rules permit it; refresh is not the only trigger.
+The reports page calls this GET route automatically when mounted. A page view can therefore cause a Gemini call when the cache or staleness rules permit it. Refresh can also trigger a call.
+
+The December UI update puts the first review link next to the advisory summary.
+The [report dialog](../../app/branch/%5BbranchId%5D/ai/reports/page.tsx)
+uses the existing account preference for reports and receipts. Selecting a
+language saves that field immediately. A failed save retains the choice for
+retry and blocks both output buttons until the choice is saved or reverted.
+Changing the document language leaves the interface and English AI comment
+unchanged and does not request another report. A transient refresh failure
+keeps the last valid report visible. Loss of access or disabled AI clears it.
 
 Known failure semantic: admission advances `aiLastCalledAt` before Gemini. Owned cleanup clears RUNNING without restoring that timestamp, preserving existing failure cooldown behavior. A stale owner cannot clear or publish over a successor.
 
@@ -1870,11 +1878,8 @@ service-layer authorization before any data is committed.
 
 The following modules exist but are not referenced by current application routes or pages:
 
-- `ai/reports/branchFullReport.generator.ts`
 - `ai/readers/org.reader.ts`
 - `ai/readers/payment.reader.ts`
-- `ai/contracts/branchHealthReport.contract.ts`
-- `components/ai/MessageDraft.tsx`
 
 `hooks/useAnalytics.ts` is an empty file; current Google Analytics behavior is implemented through `AnalyticsProvider` and `lib/tracking.ts`.
 

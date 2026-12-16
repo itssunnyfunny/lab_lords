@@ -705,7 +705,7 @@ function BranchSettingsContent({ branchId, access }: { branchId: string; access:
                     {hasAiAccess && !form.aiEnabled && (
                         <div className="px-5 py-4">
                             <div className={cn("px-4 py-3 text-sm", formWarningBannerClass)}>
-                                {t("AI is off for this branch. Existing reports remain visible, but new generation is blocked.")}</div>
+                                {t("AI reports are unavailable while AI is off for this branch.")}</div>
                         </div>
                     )}
                 </SettingsPanel>}
