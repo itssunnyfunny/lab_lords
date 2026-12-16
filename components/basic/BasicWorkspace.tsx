@@ -34,6 +34,7 @@ import { StudentEnrollmentHistory } from "@/components/students/StudentEnrollmen
 import { parseStudentRejoiningDate, validateStudentRejoiningDate } from "@/utils/studentRejoiningDate";
 import { BasicAdmissionReview } from "./BasicAdmissionReview";
 import "@/styles/basic-product.css";
+import "@/styles/basic-forms.css";
 import { useBasicNavigationGuard } from "./useBasicNavigationGuard";
 import { accountBillingHref } from "@/lib/accountNavigation";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
