@@ -154,24 +154,165 @@ test("mobile dashboard controls fit touch targets inside the named matrix scroll
     await capture(page, info, "dashboard-touch");
 });
 
-test("Basic mobile assignment selects use readable native control text", async ({ page }, info) => {
+async function chooseBasicStudent(page: Page, name: string) {
+    const student = page.getByRole("combobox", { name: "Student", exact: true });
+    await student.click();
+    // An option may also include a phone number for distinguishing names.
+    await page.getByRole("listbox", { name: "Student", exact: true }).getByRole("option", { name }).click();
+    await expect(student).toHaveText(name);
+    await expect(student).toHaveAttribute("aria-expanded", "false");
+}
+
+async function largeBasicMap(page: Page) {
+    const seats = Array.from({ length: 120 }, (_, i) => ({
+        seatId: `seat-${i + 1}`, label: String(i + 1), occupied: i === 1, occupiedBy: null,
+        repairReason: i === 2 ? "Loose leg" : null, repairRevision: 1, hasActiveAllocation: i === 1,
+    }));
+    await page.route("**/api/branches/pilot/shifts/*/seat-map*", route => route.fulfill({
+        json: { seats, availableCount: 118, totalSeats: seats.length },
+    }));
+    await readyBasic(page, "seats");
+}
+
+test("Basic student filters survive a profile visit and never prompt on navigation", async ({ page }) => {
+    await readyBasic(page, "students");
+    const query = page.getByRole("textbox", { name: "Search students" });
+    const inactive = page.getByRole("button", { name: /^Inactive\s*1$/ });
+    await inactive.click();
+    await query.fill("+91 97777 66554");
+    const rows = page.locator(".bp-student-row");
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText("Ravi Kumar");
+    await rows.first().click();
+    await expect(page.getByRole("heading", { name: "Ravi Kumar" })).toBeVisible();
+    await page.getByRole("button", { name: "All students", exact: true }).click();
+    await expect(query).toHaveValue("+91 97777 66554");
+    await expect(inactive).toHaveAttribute("aria-pressed", "true");
+    await query.fill("No result");
+    await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+    await expect(rows).toHaveCount(4);
+    expect(await canLeaveBranch(page)).toBe(true);
+});
+
+test("Basic seat selection from overview requires a single confirmation to leave", async ({ page }) => {
+    await page.route("**/api/branches/pilot/shifts/*/seat-map*", route => route.fulfill({ json: {
+        seats: [{ seatId: "available", label: "B5", occupied: false, occupiedBy: null }],
+        totalSeats: 1, availableCount: 1,
+    } }));
+    await page.goto("/branch/pilot" + basic);
+    const seat = page.getByRole("button", { name: "Seat B5, Available", exact: true });
+    await seat.click();
+    await expect(page.locator(".bp-chosen-seat")).toContainText("B5");
+    await expect(seat).toHaveAttribute("aria-pressed", "true");
+    const link = await basicLink(page, "/students");
+    await link.click();
+    await cancel(page);
+    await expect(seat).toHaveAttribute("aria-pressed", "true");
+    await link.click();
+    await approve(page);
+    await expect(page.getByRole("heading", { name: "Your students" })).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
+test("Basic refreshes the map after recovering a committed seat without replaying the assignment", async ({ page }) => {
+    let writes = 0;
+    const shift = { id: "morning", name: "Morning", status: "ACTIVE" };
+    const seat = { id: "seat-b5", label: "B5" };
+    await page.route("**/api/branches/pilot/shifts", route => route.fulfill({ json: [shift] }));
+    await page.route("**/api/branches/pilot/shifts/*/seat-map*", route => route.fulfill({ json: {
+        seats: [{ seatId: seat.id, label: seat.label, occupied: !!writes, occupiedBy: null }],
+        totalSeats: 1, availableCount: writes ? 0 : 1,
+    } }));
+    await page.route("**/api/branches/pilot/students?*", route => route.fulfill({ json: {
+        items: [{ id: "meera", name: "Meera Singh", status: "ACTIVE", seatAllocations: writes ? [{
+            id: "assigned", seat, seatId: seat.id, shift, shiftId: shift.id, endDate: null,
+        }] : [] }], nextCursor: null,
+    } }));
+    await page.route("**/api/branches/pilot/seat-allocations", route => {
+        writes += 1;
+        return route.fulfill({ status: 503, json: { error: "Unconfirmed assignment" } });
+    });
+    await readyBasic(page, "seats");
+    await chooseBasicStudent(page, "Meera Singh");
+    await page.getByRole("button", { name: "Seat B5, Available" }).click();
+    await page.getByRole("button", { name: "Assign seat", exact: true }).click();
+    await page.getByRole("button", { name: "Check saved operation" }).click();
+    await expect(page.getByRole("button", { name: "Seat B5, Occupied" })).toBeDisabled();
+    await expect(page.locator(".bp-map-count")).toContainText("0 / 1");
+    expect(writes).toBe(1);
+    expect(await canLeaveBranch(page)).toBe(true);
+});
+
+test("Basic never carries a picked seat into a replacement shift on access refresh", async ({ page }) => {
+    let removed = false;
+    await page.route("**/api/branches/pilot/access", async route => {
+        const response = await route.fetch({ maxRetries: 2 });
+        const access = await response.json();
+        // The provider reuses identical snapshots. A renamed branch triggers a data refresh.
+        if (removed) access.branchName = "Renamed library";
+        await route.fulfill({ response, json: access });
+    });
+    await page.route("**/api/branches/pilot/shifts", route => route.fulfill({ json: [
+        { id: "morning", name: "Morning", status: "ACTIVE" },
+        { id: "evening", name: "Evening", status: "ACTIVE" },
+    ].slice(removed ? 1 : 0) }));
+    await largeBasicMap(page);
+    await chooseBasicStudent(page, "Meera Singh");
+    const seat = page.getByRole("button", { name: "Seat 01, Available", exact: true });
+    await seat.click();
+    const assign = page.getByRole("button", { name: "Assign seat", exact: true });
+    await expect(assign).toBeEnabled();
+    removed = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("billing-access-changed")));
+    await expect(page.locator(".bp-shifts button[aria-pressed=true]")).toContainText("Evening");
+    await expect(seat).toHaveAttribute("aria-pressed", "false");
+    await expect(assign).toBeDisabled();
+    expect(await canLeaveBranch(page)).toBe(true);
+});
+
+test("Basic drops an open student editor when viewing access is revoked", async ({ page }) => {
+    let revoked = false;
+    await page.route("**/api/branches/pilot/access", async route => {
+        const response = await route.fetch({ maxRetries: 2 });
+        const access = await response.json();
+        if (revoked) {
+            access.isOwner = false;
+            access.permissions.students = false;
+        }
+        await route.fulfill({ response, json: access });
+    });
+    await readyBasic(page, "students/student-aarav");
+    await page.getByRole("button", { name: "Edit details" }).click();
+    await page.getByLabel("Student name", { exact: true }).fill("Draft name");
+    revoked = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("billing-access-changed")));
+    await expect(page.getByRole("dialog", { name: "Edit student" })).toHaveCount(0);
+    await expect(page.getByText("Aarav Mehta")).toHaveCount(0);
+    expect(await canLeaveBranch(page)).toBe(true);
+});
+
+test("Basic mobile assignment choices are readable and reachable from the map", async ({ page }, info) => {
     test.skip(!info.project.name.startsWith("mobile"));
     await readyBasic(page, "seats");
-    const select = page.locator(".bp-assignment select").first();
-    await expect(select).toBeVisible();
+    await page.getByRole("button", { name: "Choose a student", exact: true }).click();
+    const select = page.getByRole("combobox", { name: "Student", exact: true });
+    await expect(select).toBeFocused();
+    await expect(select).toBeInViewport({ ratio: 1 });
     expect(await select.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(16);
+    expect((await select.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await chooseBasicStudent(page, "Aarav Mehta");
+    const allocation = page.getByRole("combobox", { name: "Allocation to change", exact: true });
+    await allocation.click();
+    const options = page.getByRole("listbox", { name: "Allocation to change", exact: true });
+    await expect(options.getByRole("option", { selected: true })).toHaveText("Add a shift and keep current seats");
+    await page.keyboard.press("Escape");
+    await expect(allocation).toBeFocused();
     await capture(page, info, "basic-assignment");
 });
 
 test("Basic phone seat selection reaches assignment without scrolling through the map", async ({ page }, info) => {
     test.skip(!info.project.name.startsWith("mobile"));
-    await page.route("**/api/branches/pilot/shifts/*/seat-map*", async route => {
-        const seats = Array.from({ length: 120 }, (_, i) => ({
-            seatId: `seat-${i + 1}`, label: String(i + 1), occupied: false, occupiedBy: null,
-        }));
-        await route.fulfill({ json: { seats, availableCount: seats.length, totalSeats: seats.length } });
-    });
-    await readyBasic(page, "seats");
+    await largeBasicMap(page);
     const first = page.getByRole("button", { name: "Seat 01, Available", exact: true });
     await first.click();
     const jump = page.locator(".bp-assignment-jump");
@@ -184,23 +325,85 @@ test("Basic phone seat selection reaches assignment without scrolling through th
     const student = page.getByRole("combobox", { name: "Student", exact: true });
     await expect(student).toBeFocused();
     await expect(student).toBeInViewport({ ratio: 1 });
-    await student.selectOption("student-meera");
+    await chooseBasicStudent(page, "Meera Singh");
     await expect(first).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator(".bp-chosen-seat")).toContainText("Seat 01");
     const assign = page.getByRole("button", { name: "Assign seat", exact: true });
     await expect(assign).toBeEnabled();
-    await student.selectOption("student-aarav");
+    await chooseBasicStudent(page, "Aarav Mehta");
     await expect(first).toHaveAttribute("aria-pressed", "false");
     await expect(assign).toBeDisabled();
-    await student.selectOption("");
+    await chooseBasicStudent(page, "Choose a student");
     await first.click();
     await jump.click();
-    await student.selectOption("student-aarav");
+    await chooseBasicStudent(page, "Aarav Mehta");
     await expect(assign).toBeDisabled();
     await expect(jump).toHaveCount(0);
     await page.getByRole("button", { name: /^Pick a seat/ }).click();
     await expect(page.locator('.bp-shifts button[aria-pressed="true"]')).toBeFocused();
     await expect(first).toBeInViewport({ ratio: 1 });
+});
+
+test("Basic desktop and tablet keep a seat chosen before an unseated student", async ({ page }, info) => {
+    test.skip(info.project.name.startsWith("mobile"));
+    await largeBasicMap(page);
+    const first = page.getByRole("button", { name: "Seat 01, Available", exact: true });
+    const assign = page.getByRole("button", { name: "Assign seat", exact: true });
+    await first.click();
+    await expect(assign).toBeDisabled();
+    await chooseBasicStudent(page, "Meera Singh");
+    await expect(assign).toBeEnabled();
+    await chooseBasicStudent(page, "Meera Singh");
+    await expect(first).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".bp-chosen-seat")).toContainText("Seat 01");
+    await expect(assign).toBeEnabled();
+    await chooseBasicStudent(page, "Aarav Mehta");
+    await expect(first).toHaveAttribute("aria-pressed", "false");
+    await expect(assign).toBeDisabled();
+});
+
+test("Basic seat filters preserve real choices and deselecting the same seat clears the draft", async ({ page }) => {
+    await largeBasicMap(page);
+    const map = page.getByRole("region", { name: "Seat availability" });
+    const search = map.getByRole("searchbox", { name: "Search seats" });
+    const free = map.getByRole("button", { name: "Available only" });
+    const last = map.getByRole("button", { name: "Seat 120, Available", exact: true });
+    const taken = map.getByRole("button", { name: "Seat 02, Occupied", exact: true });
+    const blocked = map.getByRole("button", { name: "Seat 03, Under repair", exact: true });
+    await expect(taken).toBeDisabled();
+    await expect(blocked).toBeDisabled();
+    await free.click();
+    await expect(taken).toHaveCount(0);
+    await expect(blocked).toHaveCount(0);
+    await search.fill("120");
+    await expect(map.getByRole("group", { name: "Seats", exact: true }).getByRole("button")).toHaveCount(1);
+    expect(await canLeaveBranch(page)).toBe(true);
+    await last.click();
+    await search.fill("999");
+    await expect(map.getByText("No seats match this view")).toBeVisible();
+    await expect(map.getByText("Seat 120 · Selected")).toBeVisible();
+    expect(await canLeaveBranch(page)).toBe(false);
+    await cancel(page);
+    await map.getByRole("button", { name: "Clear filters" }).click();
+    await expect(search).toHaveValue("");
+    await expect(free).toHaveAttribute("aria-pressed", "false");
+    await expect(last).toHaveAttribute("aria-pressed", "true");
+    await last.press("Space");
+    await expect(last).toHaveAttribute("aria-pressed", "false");
+    expect(await canLeaveBranch(page)).toBe(true);
+    await search.fill("03");
+    await expect(blocked).toBeDisabled();
+    await map.getByRole("button", { name: "Seat repairs" }).click();
+    await expect(map.getByRole("button", { name: "Reopen seat", exact: true })).toBeVisible();
+    await search.fill("120");
+    await map.getByRole("button", { name: "Mark under repair · 120" }).click();
+    const repair = page.getByRole("dialog", { name: "Mark under repair" });
+    await expect(repair).toContainText("Seat 120");
+    await repair.getByRole("button", { name: "Cancel" }).click();
+    await map.getByRole("button", { name: "Seat repairs" }).click();
+    await search.press("Escape");
+    await expect(search).toHaveValue("");
+    expect(await canLeaveBranch(page)).toBe(true);
 });
 
 test("Basic unsaved form dialog preserves drafts, traps focus and restores the parent", async ({ page }, info) => {
