@@ -90,11 +90,26 @@ the workspace can retain the draft when access changes. Browsing, cancelling
 and choosing the same date must leave the draft alone. Keep filters outside
 mutation forms. Mark a read-only filter group inside a drawer with
 `data-workspace-filter` so the dialog guard ignores those fields.
-Use the same marker on the QR sample form and seat search controls only.
-Temporary inputs must never replace the draft of an outer editor. Seat
-and shift buttons notify the workspace when the user makes a selection.
-Test a plan change after closing a preview, after clearing a search and
-after making a selection without typing.
+Scope that marker to temporary searches, previews and controls that save
+immediately. Keep the resulting student, seat or shift selection outside
+that scope. Use `notifyWorkspaceEdit` on the owning control when a genuine
+button choice changes the draft. Automatic data loads stay silent.
+
+Each mounted editor on the current route owns its draft. Use a stable
+`data-workspace-editor` across review and Back, and `data-workspace-dirty`
+on the nearest editor or form when its current values can be compared
+with the saved values. Clearing or saving one editor must leave others
+protected. For desk forms use `data-desk-initial` for controlled inputs
+and mount `data-desk-dirty` only while a picker has an unsaved selection.
+Shared dialogs in Basic report their dirty state through `useBasicDraft`.
+Basic setup tracks changed fields separately for each save target.
+
+Test navigation and a plan change after closing a preview, after clearing
+a search, after a button-only choice and after saving a second editor.
+Cancel the transition and check the actual retained values. Permission
+and feature checks stay live throughout. A denial removes private records
+even if an editor was dirty.
+
 Native time and local date-time fields keep their existing timezone semantics.
 Short editor actions may share a row. Leave destructive confirmations enough
 space for separate, fully labeled targets.

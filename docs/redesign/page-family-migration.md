@@ -1,5 +1,60 @@
 # Application page-family migration
 
+## Workspace drafts across plan changes · 16 December 2026
+
+Against `01af4252` at 390px, four new checks reproduced a lost Basic
+rejoining date, renewal notes disappearing behind a transition, QR
+requirements resetting after opening an applicant, and a warning after
+reverting to the saved QR value. All four passed after the fixes.
+
+The branch shell checks all edited, mounted forms on the current page.
+A downgrade keeps the confirmation open if a feature gate removes an
+editor. Denied access still removes private content immediately. Basic
+tracks shared QR and repair dialogs and keeps edits to separate setup
+cards independent. The tests cover search without selection, custom
+controls, closing nested editors, reverting, saving, cancelling and retrying.
+The desktop shift test also caught a validation message moving the
+Reserved switch during the first click. Untouched names now wait for
+editing or submission before showing errors.
+
+### Local checks
+
+The Windows launcher ran the following checks serially with synthetic
+records. Evidence is under `test-results/workspace-drafts-1216`.
+The Playwright command uses `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts`
+with `--project=mobile-390 --project=desktop-1440 --timeout=42000`.
+The output and JSON reports use a separate name for each run.
+
+- `--workers=2 visual-consistency.spec.ts -g 'calendar access refresh|Basic |renewal notes|access (401|403|404)'` passed 64 cases. Two phone-only
+  cases skipped on desktop and passed on mobile.
+- `--workers=2 draft-choices.spec.ts draft-filters.spec.ts whatsapp-controls.spec.ts desk-controls.spec.ts waiting-list-retry.spec.ts`
+  passed 63 cases initially. The three WhatsApp failures passed on
+  rerun after giving the full settings fixture priority and allowing a
+  stable page load. The notice test also targets the exact date inputs.
+- `--workers=2 dashboard-drafts.spec.ts whatsapp-controls.spec.ts visual-consistency.spec.ts -g 'dashboard threshold|attendance expectations|membership term dates|losing WhatsApp|drafts must be saved|Basic repair reason|Basic QR preview|publishing a QR|Basic rejoining|QR settings survive|QR settings stay|a calendar-only|renewal notes'` passed 25 cases. The desktop QR
+  pagination case stopped before the app mounted. Chromium reported
+  `ERR_NETWORK_IO_SUSPENDED` for the main script.
+- `--workers=1 dashboard-drafts.spec.ts whatsapp-controls.spec.ts visual-consistency.spec.ts draft-choices.spec.ts -g 'dashboard threshold|attendance expectations|membership term dates|losing WhatsApp|drafts must be saved|Basic repair reason|Basic QR preview|publishing a QR|Basic rejoining|QR settings survive|QR settings stay|a calendar-only|renewal notes|reserved switch|Basic setup saves|QR preview|saving a QR'` passed 36 cases, including the
+  affected desktop case. Across overlapping runs 142 distinct browser cases passed
+  when counted once per title, spec file and viewport.
+- `pnpm test:unit BranchWorkspaceShell workspace-navigation-guard desk-form-draft waiting-list-actions enquiry-desk allocation-student-selector whatsapp-collections-ui workspacePresentation admission-intake basic-workspace SettingsWorkspace seat-numbering renewals.test.ts AppSelect UpdateAllocationDialog AllocateSeatDialog AddStudentDialog whatsapp-foundation whatsapp-reports-ui seat-repair DashboardSettingsContent dashboard-setup-pagination BasicReceipt basicNavigation seatNumbering whatsappConsent` passed 201 tests in 24 files.
+- `pnpm exec eslint` on the 46 changed TypeScript paths,
+  `node .agents/skills/lab-lords-ui/scripts/review.mjs --base 01af4252`,
+  `node tests/shared-system/check-presentation.mjs 01af4252`,
+  `git diff --check 01af4252` and `node scripts/verify-offline-build.mjs`
+  passed.
+- `node .agent/interactive-review/workspace-drafts/pair.mjs --verify --resume`
+  completed 16 original and updated pairs after a desktop fixture timeout.
+  The local comparison covers QR settings after reviewing an applicant,
+  restoring a requirement, a student lookup and adding a seat range at
+  320, 390, 834 and 1440px. The guide and gallery are local review aids.
+
+Home, Features, Pricing and FAQ need no copy changes. These changes
+preserve existing signed-in workflows, entitlements and plan limits.
+No service, schedule, schema, migration or environment changes.
+Live Clerk sessions, physical devices, owner acceptance and release
+remain separate.
+
 ## QR sample forms and seat search · 16 December 2026
 
 At 390px on `8dad55ea`, typing a name in the QR preview replaced the

@@ -49,6 +49,12 @@ node .agents/skills/lab-lords-ui/scripts/review.mjs
   months where available. Retain date bounds, the authoritative calendar day,
   YYYY-MM-DD or YYYY-MM payloads and existing time zone rules. Preserve native
   time controls. Support typing, keyboard selection, clearing and cancellation.
+- Test a branch switch and a plan change with a real edit, including a choice
+  made without typing. Open and close a second editor, save an unrelated
+  card, then cancel the transition. Check that the original value survives.
+  Repeat with only a search, sample, reverted or saved value. These should
+  leave no warning. Check both workspace directions for shared dialogs.
+  Revoked access must still remove restricted records immediately.
 - For desk actions reuse DeskField inside DeskAction. Preserve native form
   names, initial values, required checks and draft protection. Verify that
   reverting a choice clears the warning and retry sends the intended payload.
