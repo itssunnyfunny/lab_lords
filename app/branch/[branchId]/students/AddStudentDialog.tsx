@@ -21,6 +21,7 @@ import { FieldError, fieldErrorClass, fieldErrorProps, useInlineFieldErrors } fr
 import { students } from "@/lib/api/students";
 import type { CapabilityDecision, CreateStudentDto } from "@/types";
 import { SeatPicker } from "@/components/allocations/SeatPicker";
+import { shiftFeeSelection } from "@/components/allocations/shiftFeeSelection";
 import { FORM_LIMITS, parseIntegerField, validateRequiredPhone, validateRequiredText } from "@/lib/formValidation";
 import { cn } from "@/lib/utils";
 
@@ -114,11 +115,10 @@ export function AddStudentDialog({
         setLinkFeeToSelection(false);
     }, [allocationDecision.allowed]);
 
-    const feeLinkLabel = selectedMultiShiftId
-        ? "selected multi-shift"
-        : selectedShiftIds.length === 1
-            ? "selected shift"
-            : null;
+    const { feeLinkLabel, feeLink } = shiftFeeSelection(
+        selectedShiftIds, selectedMultiShiftId, (!!createdStudentId || (wantsAllocation && allocationDecision.allowed)) && linkFeeToSelection,
+    );
+    const manualFee = feeLink ? undefined : formData.monthlyFee;
 
     useEffect(() => {
         if (!feeLinkLabel) setLinkFeeToSelection(false);
@@ -137,7 +137,7 @@ export function AddStudentDialog({
         if (!createdStudentId) {
             const nameResult = validateRequiredText(formData.name, "Student name");
             const phoneResult = validateRequiredPhone(formData.phone);
-            const monthlyFeeResult = parseIntegerField(formData.monthlyFee, "Monthly fee", {
+            const monthlyFeeResult = parseIntegerField(manualFee, "Monthly fee", {
                 min: 0,
                 max: FORM_LIMITS.moneyMax,
             });
@@ -207,22 +207,7 @@ export function AddStudentDialog({
                 if (!payload) throw new Error("Student details are required.");
                 const studentPayload: CreateStudentDto = {
                     ...payload,
-                    ...(wantsAllocation && allocationDecision.allowed && linkFeeToSelection && selectedMultiShiftId
-                        ? {
-                            monthlyFee: undefined,
-                            feeLinkedShiftId: null,
-                            feeLinkedMultiShiftId: selectedMultiShiftId,
-                        }
-                        : wantsAllocation && allocationDecision.allowed && linkFeeToSelection && selectedShiftIds.length === 1
-                            ? {
-                                monthlyFee: undefined,
-                                feeLinkedShiftId: selectedShiftIds[0],
-                                feeLinkedMultiShiftId: null,
-                            }
-                            : {
-                                feeLinkedShiftId: null,
-                                feeLinkedMultiShiftId: null,
-                            }),
+                    ...(feeLink ?? { feeLinkedShiftId: null, feeLinkedMultiShiftId: null }),
                 };
 
                 finalStudentObj = await students.create(branchId, studentPayload);
@@ -356,8 +341,8 @@ export function AddStudentDialog({
                                 <input
                                     id="add-student-monthly-fee"
                                     type="number"
-                                    disabled={!!createdStudentId || isLoading || linkFeeToSelection}
-                                    value={formData.monthlyFee ?? ""}
+                                    disabled={!!createdStudentId || isLoading || !!feeLink}
+                                    value={manualFee ?? ""}
                                     onChange={(e) => {
                                         setFormData({
                                             ...formData,
@@ -367,7 +352,7 @@ export function AddStudentDialog({
                                     }}
                                     onBlur={() => markTouched("monthlyFee")}
                                     className={cn(formControlClass, "px-3 py-2", fieldErrorClass(monthlyFeeError))}
-                                    placeholder={linkFeeToSelection ? t("Linked to shift price") : t("Branch default")}
+                                    placeholder={feeLink ? t("Linked to shift price") : t("Branch default")}
                                     min={0}
                                     max={FORM_LIMITS.moneyMax}
                                     step={1}
@@ -422,7 +407,14 @@ export function AddStudentDialog({
                                                 {...fieldErrorProps("add-student-allocation-error", allocationError)}
                                                 type="checkbox"
                                                 checked={wantsAllocation}
-                                                onChange={(e) => { setWantsAllocation(e.target.checked); markTouched("allocation"); }}
+                                                disabled={isLoading}
+                                                onChange={(e) => {
+                                                    if (admissionInFlight.current) return;
+                                                    setWantsAllocation(e.target.checked);
+                                                    // On a seat retry the student's fee is already saved.
+                                                    if (!e.target.checked && !savedStudent.current) setLinkFeeToSelection(false);
+                                                    markTouched("allocation");
+                                                }}
                                                 className={formCheckboxClass}
                                             />
                                             <span className="text-sm font-medium text-[color:var(--ui-form-label-strong)] transition-colors group-hover:text-[color:var(--ui-form-accent-hover)]">
@@ -497,12 +489,12 @@ export function AddStudentDialog({
                                                 <label className={cn("group mt-4 flex w-max cursor-pointer items-center gap-3 px-4 py-3", formSurfaceClass)}>
                                                     <input
                                                         type="checkbox"
-                                                        checked={linkFeeToSelection}
+                                                        checked={!!feeLink}
                                                         disabled={Boolean(createdStudentId) || isLoading}
                                                         onChange={(e) => setLinkFeeToSelection(e.target.checked)}
                                                         className={formCheckboxClass}
                                                     />
-                                                    <span className="text-sm font-medium text-[color:var(--ui-form-label-strong)] transition-colors group-hover:text-[color:var(--ui-form-accent-hover)]">{t("Link monthly fee to {feeLinkLabel} price", { feeLinkLabel: feeLinkLabel })}</span>
+                                                    <span className="text-sm font-medium text-[color:var(--ui-form-label-strong)] transition-colors group-hover:text-[color:var(--ui-form-accent-hover)]">{t("Link monthly fee to {feeLinkLabel} price", { feeLinkLabel: t(feeLinkLabel) })}</span>
                                                 </label>
                                             )}
                                         </div>

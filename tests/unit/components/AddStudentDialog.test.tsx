@@ -97,6 +97,7 @@ describe("admission bundle seat availability", () => {
         })) as FormElement[]; };
         const field = (id: string, value: string) => render().find(row => row.props.id === id)!.props.onChange!({ target: { value, checked: false } });
         field("add-student-name", "Saved admission"); field("add-student-phone", "9876543210");
+        field("add-student-monthly-fee", "-1"); // A linked price replaces this invalid manual draft.
         const allocationCheckbox = render().find(row => row.type === "input" && row.props.type === "checkbox")!;
         allocationCheckbox.props.onChange!({ target: { checked: true, value: "" } });
         const picker = () => render().find(row => row.type === SeatPicker) as ReactElement<ComponentProps<typeof SeatPicker>>;
@@ -107,13 +108,22 @@ describe("admission bundle seat availability", () => {
         fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ error: "Seat was just occupied" }) })
             .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
         const submit = () => render().find(row => row.props.id === "add-student-form")!.props.onSubmit!({ preventDefault: vi.fn() });
-        await submit();
+        const saving = submit();
+        expect(render().find(row => row.props.id === "add-student-allocation")!.props).toMatchObject({ disabled: true });
+        allocationCheckbox.props.onChange!({ target: { checked: false, value: "" } });
+        await saving;
         expect(picker().props.shiftsLocked).toBe(true);
+        allocationCheckbox.props.onChange!({ target: { checked: false, value: "" } });
+        expect(render().find(row => row.props.id === "add-student-monthly-fee")!.props).toMatchObject({
+            disabled: true, value: "", placeholder: "Linked to shift price",
+        });
+        allocationCheckbox.props.onChange!({ target: { checked: true, value: "" } });
         picker().props.onToggleShift(morning);
         expect(picker().props.selectedMultiShiftId).toBe("full_day");
         picker().props.onSelectSeat("second-seat"); await submit();
         expect(students.create).toHaveBeenCalledOnce();
         expect(students.create).toHaveBeenCalledWith("branch_1", expect.objectContaining({ feeLinkedMultiShiftId: "full_day", feeLinkedShiftId: null }));
+        expect(vi.mocked(students.create).mock.calls[0][1]).not.toHaveProperty("monthlyFee");
         expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ studentId: "saved_student", seatId: "second-seat", multiShiftId: "full_day", shiftIds: ["morning", "evening"] });
     });
     it("passes the selected bundle and disables both occupied and unoccupied seats under repair", async () => {
