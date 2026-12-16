@@ -40,6 +40,22 @@ describe("AI routes use the real shared access policy before complete payloads",
     expect(response.status).toBe(403); expect(await response.json()).not.toHaveProperty("snapshot");
     expect(mocks.report).not.toHaveBeenCalled();
   });
+  it("explains disabled reports without exposing saved data",async()=>{
+    mocks.entitlement.mockResolvedValue({});
+    mocks.report.mockRejectedValueOnce(new Error("AI is disabled for this branch"));
+    const route = await import("@/app/api/ai/branch/[branchId]/route");
+    const response = await route.GET(request(),params());
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({error:"Report unavailable",code:"AI_DISABLED"});
+  });
+  it("keeps unexpected report errors private",async()=>{
+    mocks.entitlement.mockResolvedValue({});
+    mocks.report.mockRejectedValueOnce(new Error("internal database detail"));
+    const route = await import("@/app/api/ai/branch/[branchId]/route");
+    const response = await route.GET(request(),params());
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({error:"Report unavailable"});
+  });
   it("returns the retirement response for a Basic-plan branch member without reading drafts",async()=>{
     const route=await import("@/app/api/ai/branch/[branchId]/messages/route");
     expect((await route.GET(request(),params())).status).toBe(410);
