@@ -108,7 +108,7 @@ export function WaitingListSeatDialog({ branchId, entryId, version, shiftId, nam
                     : eligibility.state === "changed" ? <div className="grid gap-3"><p className={formErrorBannerClass + " p-3"} role="alert">{t.owned("The waiting list changed. Refresh before continuing.")}</p>
                         <AppButton onClick={() => { close(); router.refresh(); }}>{t("Refresh")}</AppButton></div>
                     : eligibility.state === "unavailable" ? <p className={formErrorBannerClass + " p-3"} role="alert">{t.owned("Check the active shift and this student's existing allocations before confirming.")}</p>
-                    : eligibility.state === "ready" && <fieldset className="min-w-0" disabled={busy}><SeatPicker key={`${entryId}-${reviewVersion}-${mapVersion}`} branchId={branchId} studentId={eligibility.studentId}
+                    : eligibility.state === "ready" && <fieldset className="min-w-0" disabled={busy} data-desk-dirty={seatId ? "" : undefined}><SeatPicker key={`${entryId}-${reviewVersion}-${mapVersion}`} branchId={branchId} studentId={eligibility.studentId}
                         selectedShiftIds={[shiftId]} selectedSeatId={seatId} onSelectSeat={setSeatId} onToggleShift={() => {}} seatOnly /></fieldset>}
             </form>}
         </Dialog>

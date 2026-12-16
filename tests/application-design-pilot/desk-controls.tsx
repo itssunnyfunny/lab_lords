@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { CallbackPlan } from "@/components/operations/CallbackPlan";
 import { DeskAction } from "@/components/operations/DeskAction";
 import { DeskField } from "@/components/operations/DeskForm";
 import { ToastProvider } from "@/components/ui";
@@ -20,6 +21,9 @@ createRoot(document.getElementById("root")!).render(
                 </DeskField>
                 <DeskField label="Paid on" name="paidOn" type="date" required
                     defaultValue="2026-12-10" today="2026-12-12" max="2026-12-12" />
+            </DeskAction>
+            <DeskAction label="Record callback" submit="Save callback" action={save}>
+                <CallbackPlan date="2026-12-10" today="2026-12-12">{null}</CallbackPlan>
             </DeskAction>
             <DeskAction label="Join waiting list" submit="Save" action={save}>
                 <DeskField label="Preferred shift" name="shiftId" defaultValue="" required>

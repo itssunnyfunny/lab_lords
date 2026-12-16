@@ -59,6 +59,28 @@ test("expense dates and choices protect edits, allow reversion and retain the or
     expect(calls).toEqual(Array(2).fill({ id: "sample-expense", category: "rent", paidOn: "2026-12-11" }));
 });
 
+test("an edited callback date survives changing the next step and does not replace the original date on closure", async ({ page }) => {
+    const calls = await openDesk(page);
+    await page.getByRole("button", { name: "Record callback" }).click();
+    const dialog = page.getByRole("dialog");
+    const step = dialog.getByRole("combobox", { name: "Next step" });
+    const date = dialog.getByLabel("Callback date", { exact: true });
+    await date.fill("2026-12-16");
+    await step.click();
+    await page.getByRole("option", { name: "Close enquiry" }).click();
+    await expect(date).toBeHidden();
+    await step.click();
+    await page.getByRole("option", { name: "Schedule another call" }).click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+    await expect(date).toHaveValue("2026-12-16");
+    await dialog.getByRole("textbox", { name: "Call outcome" }).fill("No further calls");
+    await step.click();
+    await page.getByRole("option", { name: "Close enquiry" }).click();
+    await dialog.getByRole("button", { name: "Save callback" }).click();
+    await expect.poll(() => calls).toEqual([{ outcome: "No further calls", action: "close", nextContact: "2026-12-10" }]);
+});
+
 test("a missing shift blocks the form and search submits only the chosen option", async ({ page }) => {
     const calls = await openDesk(page);
     await page.getByRole("button", { name: "Join waiting list" }).click();

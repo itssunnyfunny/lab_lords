@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { hasUnsavedDeskForm } from "@/lib/deskFormDraft";
 
 function desk(...fields: unknown[]) {
+    const querySelector = vi.fn((): Element | null => null);
     const querySelectorAll = vi.fn(() => fields);
-    return { root: { querySelectorAll } as unknown as ParentNode, querySelectorAll };
+    return { root: { querySelector, querySelectorAll } as unknown as ParentNode, querySelector, querySelectorAll };
 }
 
 describe("desk drafts before switching branches", () => {
@@ -12,8 +13,16 @@ describe("desk drafts before switching branches", () => {
         expect(hasUnsavedDeskForm(null)).toBe(false);
         expect(hasUnsavedDeskForm(root)).toBe(false);
         expect(querySelectorAll).toHaveBeenCalledWith(
-            "form[data-desk-mutation] :is(input:not([type=hidden]), textarea, select)",
+            "form[data-desk-mutation] :is(input:not([type=hidden]), textarea, select):not([data-workspace-filter], [data-workspace-filter] *)",
         );
+    });
+
+    it("protects a picker selection only while it remains on a mounted desk form", () => {
+        const { root, querySelector } = desk();
+        querySelector.mockReturnValueOnce({} as Element);
+        expect(hasUnsavedDeskForm(root)).toBe(true);
+        expect(querySelector).toHaveBeenCalledWith("form[data-desk-mutation] [data-desk-dirty]");
+        expect(hasUnsavedDeskForm(root)).toBe(false);
     });
 
     it("keeps failed or partial edits protected and releases a saved, reset or manually restored form", () => {

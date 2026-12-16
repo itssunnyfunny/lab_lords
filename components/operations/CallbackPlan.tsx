@@ -14,10 +14,13 @@ export function CallbackPlan({ date, today, children }: {date: string; today: st
             <option value="reschedule">{t.owned("Schedule another call")}</option>
             <option value="close">{t.owned("Close enquiry")}</option>
         </DeskSelect>
-        {closing ? <>
+        <fieldset hidden={closing} disabled={closing} className="min-w-0">
+            <DeskField name="nextContact" label="Callback date" type="date" today={today} min={today} defaultValue={date < today ? today : date} required />
+        </fieldset>
+        {closing && <>
             <p className="text-sm">{t.owned("The enquiry moves to Closed. No student or fee will be created.")}</p>
             <input type="hidden" name="nextContact" value={date} />
-        </> : <DeskField name="nextContact" label="Callback date" type="date" today={today} min={today} defaultValue={date < today ? today : date} required />}
+        </>}
         {children}
     </>;
 }

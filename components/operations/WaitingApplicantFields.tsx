@@ -35,16 +35,18 @@ export function WaitingApplicantFields({ branchId }: { branchId: string }) {
         return () => { clearTimeout(timeout); controller.abort(); };
     }, [branchId, registered, member, query]);
     return <>
-        <fieldset className="ui-applicant-type"><legend>{t.owned("Applicant")}</legend>
+        <fieldset className="ui-applicant-type" data-desk-dirty={member ? "" : undefined}><legend>{t.owned("Applicant")}</legend>
             {[false, true].map(value => <label key={String(value)}>
-                <input type="radio" name="applicantType" value={value ? "member" : "new"} checked={registered === value} onChange={() => setRegistered(value)} />
+                <input type="radio" name="applicantType" data-workspace-filter value={value ? "member" : "new"} checked={registered === value} onChange={() => setRegistered(value)} />
                 {t.owned(value ? "Registered student" : "New applicant")}
             </label>)}</fieldset>
-        {!registered ? <>
+        {/* Keep manual entries recoverable without submitting them for a registered student. */}
+        <fieldset disabled={registered} hidden={registered} className={registered ? "hidden" : "grid min-w-0 gap-4"}>
             <DeskField label="Student name" name="name" required />
             <DeskField label="Mobile number" name="phone" type="tel" required />
-        </> : <>
-            <label className="grid gap-1.5 text-sm">{t.owned("Search active students")}
+        </fieldset>
+        {registered && <>
+            <label className="grid gap-1.5 text-sm" data-workspace-filter>{t.owned("Search active students")}
                 <input className={formControlClass} type="search" value={query} autoComplete="off"
                     ref={input => input?.setCustomValidity(searchError)}
                     onKeyDown={event => {
