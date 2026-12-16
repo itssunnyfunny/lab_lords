@@ -22,6 +22,30 @@ and local evidence are in `test-results/basic-review-310/checks.md`.
 No changes to public features, plans, prices or limits require new wording
 on Home, Features, Pricing or FAQ. Owner acceptance and release are pending.
 
+### Basic audit after the main update
+
+The audit starts at `bc974c8c`. Profile edits preserve untouched fields after a
+refresh. Setup recovery checks the actual shift and its normalized times.
+Seat moves retain the selected bundle, check other shift times and reload
+after a conflicting booking or repair. Staff can distinguish a replayed move
+from the current allocation.
+
+Payment drafts require review when the list of dues or balances changes.
+A missing response keeps the operation key. Collection requests include the
+existing signed-in account check. A viewer can look up a receipt after losing
+collection access. Unrelated work preserves deferred payment and move keys.
+A failed refresh keeps active Basic editors open with a retry action.
+Historical payments without receipts are labelled, and closing the receipt
+prevents a delayed download.
+
+Scoped lint, the presentation guard and 48 unit cases passed. Focused browser
+checks at 390 and 1440px exercised interrupted writes, permission changes,
+QR settings, altered dues and disputed seat moves. Local regression results,
+authenticated checks and paired samples are tracked separately under
+`test-results/basic-audit-310/`. No public capability, price, limit or plan
+changed. Home, Features, Pricing and FAQ need no wording change. Owner review
+and release remain pending.
+
 ## Basic daily work on phones and desktop · 16 December 2026
 
 Compared with `59358fd7`, the four Basic destinations still use the Basic
