@@ -55,21 +55,21 @@ const languages = [
     renewalAction: "Change to Basic",
     basicDescription: "Simple student, seat and fee management.",
     standardDescription: "For growing teams that need staff controls, analytics, and AI assistance.",
-    studentRecords: "Student records", spreadsheetImport: "Spreadsheet import", standardOnly: " — Standard or Pro",
+    studentRecords: "Student records", spreadsheetImport: "Spreadsheet import", standardOnly: " — Standard", comingSoon: "Coming soon",
     premiumCapabilities: ["Staff invitations, roles and permission controls", "Branch and cross-branch advanced analytics", "AI reports"],
   },
   { code: "hi", lang: "hi-IN", title: "बिलिंग और प्लान", billedPlan: "बिलिंग वाला प्लान", methodsTitle: "कार्ड से भुगतान करें",
     renewalAction: "Basic में बदलें",
     basicDescription: "छात्र, सीट और फीस का सरल प्रबंधन।",
     standardDescription: "बढ़ती टीमों के लिए स्टाफ नियंत्रण, विस्तृत आँकड़े और AI की मदद।",
-    studentRecords: "विद्यार्थी रिकॉर्ड", spreadsheetImport: "स्प्रेडशीट से आयात", standardOnly: " — Standard या Pro",
+    studentRecords: "विद्यार्थी रिकॉर्ड", spreadsheetImport: "स्प्रेडशीट से आयात", standardOnly: " — Standard", comingSoon: "जल्द आ रहा है",
     premiumCapabilities: ["स्टाफ को निमंत्रण, भूमिकाएँ और अनुमति नियंत्रण", "एक या कई ब्रांच के विस्तृत आँकड़े", "AI रिपोर्ट"],
   },
   { code: "hinglish", lang: "hi-Latn-IN", title: "Billing aur plans", billedPlan: "Billing wala plan", methodsTitle: "Card se payment karein",
     renewalAction: "Basic mein badlein",
     basicDescription: "Students, seats aur fees ka aasaan management.",
     standardDescription: "Badhti teams ke liye staff controls, analytics aur AI ki madad.",
-    studentRecords: "Student records", spreadsheetImport: "Spreadsheet import", standardOnly: " — Standard ya Pro",
+    studentRecords: "Student records", spreadsheetImport: "Spreadsheet import", standardOnly: " — Standard", comingSoon: "Jald aa raha hai",
     premiumCapabilities: ["Staff invitations, roles aur permission controls", "Branch aur cross-branch advanced analytics", "AI reports"],
   },
 ] as const;
@@ -106,6 +106,7 @@ for (const language of languages) {
     await expect(plans.getByRole("heading", { name: "Basic", exact: true })).toBeVisible();
     await expect(plans.getByRole("heading", { name: "Standard", exact: true })).toBeVisible();
     await expect(plans.getByRole("heading", { name: "Pro", exact: true })).toBeVisible();
+    await expect(plans.getByRole("button", { name: language.comingSoon, exact: true })).toBeDisabled();
     await expect(plans.getByText(language.basicDescription, { exact: true })).toBeVisible();
     await expect(plans.getByText(language.standardDescription, { exact: true })).toBeVisible();
     await expect(plans.getByText(language.studentRecords, { exact: true })).toHaveCount(3);
@@ -161,7 +162,7 @@ test("Basic reviews a card replacement and launches only the returned checkout w
   });
   await page.goto("/account/billing?organizationId=org-pilot&branchId=pilot&mode=after&lang=en");
   const plans = page.locator("#plans");
-  await expect(plans.getByText(/— Standard or Pro/)).toHaveCount(5);
+  await expect(plans.getByText(/— Standard$/)).toHaveCount(5);
   await expect(plans.getByText("Spreadsheet import", { exact: true })).toHaveCount(3);
   await expect(plans.getByText("Staff invitations, roles and permission controls", { exact: true })).toHaveCount(2);
   await expect(plans.getByText("Branch and cross-branch advanced analytics", { exact: true })).toHaveCount(2);
@@ -456,6 +457,20 @@ test("an unconfirmed cancellation keeps its warning after the billing overview r
   await expect(controls.getByRole("button", { name: "Undo cancellation", exact: true })).toHaveCount(0);
 });
 
+test("a stale Pro link does not start checkout or block switching to Basic", async ({ page }) => {
+  const fixture = await installBillingFixture(page);
+  await page.goto("/account/billing?organizationId=org-pilot&branchId=pilot&billingPlan=PRO&mode=after&lang=en");
+  await expect(page.locator("#billing")).toContainText("Pro is coming soon. Choose Basic or Standard.");
+  await expect(page.locator("#plans").getByRole("button", { name: "Coming soon", exact: true })).toBeDisabled();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Change to Basic", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Basic");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(fixture.commands).toHaveLength(0);
+  expect(await page.evaluate(() => Reflect.get(window, "__billingTestCheckouts"))).toEqual([]);
+});
+
 test("Pro shows its billed identity, WhatsApp conditions and both downgrade destinations", async ({ page }) => {
   await installBillingFixture(page, "PRO");
   await page.goto("/account/billing?organizationId=org-pilot&branchId=pilot&mode=after&lang=en");
@@ -463,7 +478,7 @@ test("Pro shows its billed identity, WhatsApp conditions and both downgrade dest
   await expect(plans.getByRole("button", { name: "Current plan", exact: true })).toBeDisabled();
   await expect(plans.getByRole("button", { name: "Change to Standard", exact: true })).toBeEnabled();
   await expect(plans.getByRole("button", { name: "Change to Basic", exact: true })).toBeEnabled();
-  await expect(plans.getByText(/unlimited messages are not included/)).toBeVisible();
+  await expect(plans.getByText(/Unlimited messages are not included/)).toBeVisible();
   await expect(page.locator("#billing")).toContainText(/₹499(?:\.00)?\/month/);
   await assertNoOverflow(page);
 });

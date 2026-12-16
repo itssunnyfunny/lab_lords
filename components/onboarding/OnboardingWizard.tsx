@@ -26,7 +26,7 @@ const headings = ["Tell us about your business", "Make room for your students", 
 const descriptions = [
     "A few details to make Lab Lords yours. You can edit these later.",
     "Count your physical seats, then choose when students can use them and what they pay.",
-    "Eligible new owners can try Basic, Standard or Pro for 30 days. No card needed.",
+    "Eligible new owners can try Basic or Standard for 30 days. No card needed.",
     "Review what will be created, then choose how to add your first students.",
 ] as const;
 const money = (amount: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount);
@@ -147,7 +147,7 @@ function OnboardingAccountPage({ accountId, requestedBillingPlan, initialPhone =
             if (schedule.multiShifts.some(row => Object.keys(validatedSchedule.errors).some(key => key.startsWith(`${row.clientId}.`)))) setCombinationsExpanded(true);
             return;
         }
-        if (step === 3 && !trialPlan) { setError("Choose Basic, Standard or Pro for your trial."); return; }
+        if (step === 3 && !isCheckoutBillingPlanId(trialPlan)) { setError("Choose Basic or Standard for your trial."); return; }
         resetFieldErrors(); setStep(previous => (previous + 1) as Step);
     };
     const goBack = (to: Step) => { setError(null); resetFieldErrors(); setStep(to); };
@@ -166,7 +166,7 @@ function OnboardingAccountPage({ accountId, requestedBillingPlan, initialPhone =
     const submit = async () => {
         if (!orgName.ok || !phone.ok || !branch.ok || !city.ok) { goBack(1); markSubmitted(); return; }
         if (!seatCount.ok || !seatLabels?.ok || Object.keys(validatedSchedule.errors).length) { goBack(2); markSubmitted(); return; }
-        if (!trialPlan) { goBack(3); return; }
+        if (!isCheckoutBillingPlanId(trialPlan)) { goBack(3); return; }
         if (!startingPoint) { setError("Choose to import records or add students manually."); return; }
         await completeSetup({ startingPoint, payload: {
             orgName: orgName.value, ownerPhone: phone.value, branchName: branch.value, city: city.value,
@@ -272,12 +272,17 @@ function OnboardingAccountPage({ accountId, requestedBillingPlan, initialPhone =
                             </div>}
                             {step === 3 && <div className="space-y-4">
                                 <div className={cn(entryInlineInfoClass, "p-4 text-sm")}><strong>{t.owned("This is your Lab Lords plan, not your student fees.")}</strong><p className="mt-1">{t.owned("Choose the plan for your first branch. Other branches can choose different plans. Paid billing requires your authorization.")}</p></div>
-                                <div className="ui-onboarding-plans grid gap-3 xl:grid-cols-3">{plans.map(plan => <button key={plan.id} type="button" aria-pressed={trialPlan === plan.id} onClick={() => { setTrialPlan(plan.id); setError(null); }} className={cn(formSurfaceClass, "relative flex flex-col items-start p-4 text-left", trialPlan === plan.id && "border-[color:var(--ui-form-accent)] ring-1 ring-[color:var(--ui-form-accent)]")}>
+                                <div className="ui-onboarding-plans grid gap-3 xl:grid-cols-3">{plans.map(plan => !isCheckoutBillingPlanId(plan.id) ? (
+                                    <div key={plan.id} className={cn(formSurfaceClass, "flex flex-col items-start p-4")}>
+                                        <span className="text-lg font-semibold">{t.owned(plan.shortName)}</span>
+                                        <span className="mt-3 text-xl font-semibold">{t.owned("Coming soon")}</span>
+                                        <span className="mt-4 text-sm leading-6">{t.owned(WHATSAPP_PLAN_AVAILABILITY)}</span>
+                                    </div>
+                                ) : <button key={plan.id} type="button" aria-pressed={trialPlan === plan.id} onClick={() => { setTrialPlan(plan.id); setError(null); }} className={cn(formSurfaceClass, "relative flex flex-col items-start p-4 text-left", trialPlan === plan.id && "border-[color:var(--ui-form-accent)] ring-1 ring-[color:var(--ui-form-accent)]")}>
                                     <span className="text-lg font-semibold">{t.owned(plan.shortName)}</span><span className="mt-3 text-xl font-semibold">{t.owned("Free for 30 days")}</span><span className={cn(formHelpTextClass, "mt-2 text-xs leading-5")}>{t.owned("Then {amount} per location / month", { amount: money(plan.amount ?? 0) })}</span>
-                                    <span className="mt-4 text-sm leading-6">{t.owned(plan.id === "BASIC" ? "Students, seats, fees and spreadsheet import." : plan.id === "STANDARD" ? "Basic features, plus attendance, follow-ups, staff, analytics and AI reports." : "Standard features, plus WhatsApp integration and automation, subject to setup and availability.")}</span>
+                                    <span className="mt-4 text-sm leading-6">{t.owned(plan.id === "BASIC" ? "Students, seats, fees and spreadsheet import." : "Basic features, plus attendance, follow-ups, staff, analytics and AI reports.")}</span>
                                     <span className="mt-auto flex items-center gap-2 pt-4 text-sm font-semibold text-[color:var(--ui-form-accent)]">{trialPlan === plan.id && <CheckCircle2 size={18} aria-hidden="true" />}{t.owned(trialPlan === plan.id ? "Selected" : "Choose this trial")}</span>
                                 </button>)}</div>
-                                <p className={cn(formHelpTextClass, "text-xs leading-5")}>{t.owned(WHATSAPP_PLAN_AVAILABILITY)}</p>
                                 <p className={cn(formHelpTextClass, "text-xs leading-5")}>{t.owned("One trial per owner. Changing your plan later does not restart or extend the trial. Paid access needs separate payment authorization.")}</p>
                             </div>}
                             {step === 4 && <div className="space-y-6">

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import About from "@/app/about/page";
 import Faq from "@/app/faq/page";
 import Setup from "@/app/how-it-works/page";
-import Pricing from "@/app/pricing/page";
+import Pricing, { metadata as pricingMetadata } from "@/app/pricing/page";
 import Features from "@/app/features/page";
 import Home, { metadata as homeMetadata } from "@/app/page";
 import Contact from "@/app/contact/page";
@@ -13,7 +13,7 @@ import copy from "@/lib/marketingCopy.json";
 import sitemap from "@/app/sitemap";
 import robots from "@/app/robots";
 import { faqGroups, getPublicFaqs, publicFaqs } from "@/lib/publicFaqs";
-import { publicBillingPlans } from "@/lib/billingPlans";
+import { publicBillingPlans, WHATSAPP_PLAN_AVAILABILITY } from "@/lib/billingPlans";
 import { publicMetadata } from "@/lib/publicMetadata";
 import { publicBranchBillingCopy } from "@/lib/publicBranchBillingCopy";
 import { publicCatalog } from "@/lib/public-i18n/catalog";
@@ -41,9 +41,18 @@ describe("complete public marketing journey", () => {
     expect(features).toContain(t(publicBranchBillingCopy.eligibleReports));
     expect(pricing).toContain(t(publicBranchBillingCopy.charges));
     for (const plan of publicBillingPlans()) {
-      expect(pricing).toContain(t(publicBranchBillingCopy.mixedLine, { plan: plan.shortName, amount: plan.amount! }));
+      const line = t(publicBranchBillingCopy.mixedLine, { plan: plan.shortName, amount: plan.amount! });
+      if (plan.id === "PRO") expect(pricing).not.toContain(line);
+      else expect(pricing).toContain(line);
     }
-    expect(pricing).toContain(t(publicBranchBillingCopy.mixedTotal, { total: "897" }));
+    expect(pricing).toContain(t(publicBranchBillingCopy.mixedTotal, { total: "398" }));
+    for (const page of [home, pricing]) {
+      expect(page).toContain(t("Coming soon"));
+      expect(page).toContain(t(WHATSAPP_PLAN_AVAILABILITY));
+      expect(page).not.toContain(t("Choose {plan}", { plan: "Pro" }));
+      for (const plan of ["Basic", "Standard"]) expect(page).toContain(t("Choose {plan}", { plan }));
+    }
+    expect(faq).toContain(`Pro (${t("Coming soon")})`);
     expect(pricing).not.toContain(t("Organization-wide plan, priced per active branch"));
     expect(faq).toContain(t(publicBranchBillingCopy.branches));
     expect(faq).toContain(t(publicBranchBillingCopy.trialEnd));
@@ -106,16 +115,20 @@ describe("complete public marketing journey", () => {
     expect([...ids].sort()).toEqual(publicFaqs.map(faq => faq.id).sort());
     for (const answer of getPublicFaqs(ids)) expect(answer.href).toMatch(/^\//);
   });
-  it("uses the public billing catalogue in the FAQ and comparison, with distinct Standard and Pro identities", async () => {
+  it("lists Pro as a preview without a purchase or trial action", async () => {
     const html = await renderPublic(<Pricing />);
     const [answer] = getPublicFaqs(["plans"]);
     for (const plan of publicBillingPlans()) {
       expect(html).toContain(plan.shortName);
       expect(answer.answer).toContain(String(plan.amount));
-      expect(html).toContain(`Choose ${plan.shortName}`);
     }
     expect(publicBillingPlans().find(plan => plan.id === "PRO")?.shortName).toBe("Pro");
-    expect(html).not.toMatch(/Agent Control|WhatsApp automation|Forever free|Annual discount/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Coming soon<\/button>/);
+    expect(html).not.toMatch(/Agent Control|Forever free|Annual discount/);
+    expect(pricingMetadata.description).toContain("Basic and Standard");
+    for (const Page of [Home, Pricing, Features, Faq, Setup]) {
+      expect(await renderPublic(<Page />)).not.toMatch(/Choose Pro|Basic, Standard or Pro|Standard and Pro|billingPlan=PRO/);
+    }
   });
   it("keeps public additions crawlable and operational routes out of the sitemap", async () => {
     const paths = sitemap().map(entry => new URL(entry.url).pathname);
@@ -141,12 +154,12 @@ describe("complete public marketing journey", () => {
     expect(html.match(/id="pricing"/g)).toHaveLength(1);
     expect(html).toContain('<section id="pricing"');
     for (const [name, amount] of [["Basic", "₹99"], ["Standard", "₹299"], ["Pro", "₹499"]]) {
-      expect(html).toContain(`Choose ${name}`);
+      expect(html).toContain(name);
       expect(html).toContain(amount);
     }
     expect(html).toContain("Per billable branch / month");
-    expect(html).toContain("Eligible new owners can try Basic, Standard or Pro for 30 days");
-    expect(html).toContain("WhatsApp requires integration setup and rollout availability.");
+    expect(html).toContain("Eligible new owners can try Basic or Standard for 30 days");
+    expect(html).toContain("Pro is coming soon. WhatsApp automation is on hold.");
     expect(html).toContain('href="/pricing"');
     expect(homeMetadata.description).toBe("Manage students, seats, attendance and fees for your self-study library. Keep payments, receipts and upcoming fee dates organised with Lab Lords.");
   });

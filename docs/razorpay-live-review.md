@@ -15,12 +15,12 @@ Verify these routes return `200` without Clerk authentication and remain linked 
 
 The Contact page must display the exact business/operational address supplied in Razorpay KYC. `NEXT_PUBLIC_BUSINESS_ADDRESS` cannot be empty, “available on request,” or another placeholder. Also confirm the monitored support email, one-business-day response time, billing/refund instructions, and Lab Lords brand name.
 
-Verify Basic at ₹99, Standard at ₹299 and Pro at ₹499 per branch per month.
-Three branches choosing one of each total ₹897 before tax. Each can renew
+Verify Basic at ₹99 and Standard at ₹299 per branch per month.
+Pro must say “Coming soon” with no purchase action. Each branch can renew
 on its own date and has its own invoice. Basic includes student records,
 reviewed imports, seats, shifts, allocations and fees. Standard adds staff
-administration, analytics and AI. Pro adds eligible WhatsApp functionality
-subject to sender setup and messaging terms. The once-per-owner trial uses
+administration, analytics and AI. WhatsApp automation is on hold.
+The once-per-owner trial uses
 the chosen trial tier and original expiry. A new branch can select a different
 future plan without extending that trial.
 
@@ -82,16 +82,16 @@ Use an isolated Test database, Test credentials and a restricted QA account cont
 
 1. Confirm onboarding stores the first branch’s future plan and grants one eligible owner trial without opening Checkout.
 2. Check the chosen trial tier, original end date, ₹0 plan fee today and quantity-one renewal quote for each branch. Confirm the first charge date against the provider.
-3. Authorise Basic, Standard and Pro. Exercise eligible card, UPI AutoPay and eMandate options offered by Checkout, including mobile Intent, desktop QR and delayed eMandate authorization.
+3. Authorise Basic and Standard. Confirm Pro requests stop before Checkout or provider writes. Exercise eligible card, UPI AutoPay and eMandate options offered by Checkout, including mobile Intent, desktop QR and delayed eMandate authorization.
 4. Decline authorisation, close Checkout without an attempt, retry with another eligible method, delay the callback, and complete via signed webhook. Existing trial/current entitlement must remain unchanged until mandate confirmation. Card contact remains editable and the saved-card OTP screen is absent.
 5. Confirm Basic direct calls to Standard analytics/staff/AI APIs return `403`; Standard succeeds when the role also permits it.
-6. Exercise all six directed plan changes and a payment-method switch on an existing branch mandate. Check the exact candidate identity, accepted method, quantity one and payment date quoted for the selected branch.
+6. Exercise Basic to Standard, Standard to Basic and a payment-method switch on an existing branch mandate. Verify upgrades to Pro are blocked. Check the exact candidate identity, accepted method, quantity one and payment date quoted for the selected branch.
 7. Verify an eligible upgrade after candidate authorization, a downgrade at its quoted boundary and Undo up to its stored cutoff. For a paid change allow one hour for authorization and 48 hours before the charge to retire the source. Verify scheduling, Undo and archival for one branch leave sibling mandates and original trial dates intact.
 8. Test candidate failure/undo, old-subscription cancellation retry, duplicate events, orphan adoption after response loss, overlapping-charge manual review, atomic cutover, and the three-day eMandate bank-confirmation grace. For initial checkout, deliberately lose the response after Razorpay accepts the create and verify owner retry performs provider reads only, adopts the one exact uncharged `CREATED` object, and leaves the provider create count at one. Inject zero matches, two exact matches, and one authorized/charged match; all must remain typed manual review without cancellation, recreation, entitlement, or cross-tenant/cross-mode adoption. Do not expect an automatic refund.
 9. Test renewal `PENDING`, `PAUSED`, `HALTED`, hosted mandate recovery, Card fallback recovery, and full-access restoration only after captured payment/paid invoice advances `paidThrough`.
 10. Replay callbacks and webhooks out of order, race two identical signed deliveries, reclaim one deliberately expired Test claim, and confirm one provider reconciliation plus one invoice/history/activation effect. Confirm a stale token cannot finalize its successor.
 11. Run the enabled preflight with Subscription settings, UPI Intent, UPI QR, webhook, and amount evidence flags; retain its aggregate account Methods API report.
-12. Verify the target Preview branch and Test credentials, invoke the protected billing schedule and inspect its execution result. Check the eight named schedules in the deployed environment.
+12. Verify the target Preview branch and Test credentials, invoke the protected billing schedule and inspect its execution result. Check the four named schedules in the deployed environment and confirm WhatsApp has no registered jobs.
 
 Run and retain results for Prisma validation/migration status, full Vitest, lint, production build, authenticated desktop/mobile Playwright, Test Mode lifecycle, and signed webhook reconciliation.
 
@@ -113,7 +113,7 @@ Also retain evidence of a signed Live webhook `2xx`, completed processing page, 
 Drain incompatible writers and active leases before applying the forward
 migrations. Check the structural initialization counts and any unresolved
 historical mandates. Verify signed Test webhooks, initial provisioning,
-replacement cutover, uncertainty recovery and the eight schedules against the
+replacement cutover, uncertainty recovery and the four schedules against the
 release candidate. Production release and any Live payment require separate
 operator authorization. Keep ambiguous provider outcomes on the original
 operation for read-only reconciliation.

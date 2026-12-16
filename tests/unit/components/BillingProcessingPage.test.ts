@@ -34,6 +34,13 @@ function gate(): ProcessingReconcileGate {
 }
 
 describe("billing processing reconciliation", () => {
+  it("explains why old Pro checkout links cannot be retried without hiding confirmed results", () => {
+    for (const state of ["CHECKOUT_OPEN", "ABANDONED", "DECLINED", "FAILED"] as const) {
+      expect(getBillingProcessingCopy({ ...operation(state), checkoutUnavailable: true }, false).body).toBe("Pro is coming soon. Choose Basic or Standard.");
+    }
+    expect(getBillingProcessingCopy({ ...operation("APPLIED"), checkoutUnavailable: true }, false).title).toBe("Billing update confirmed");
+  });
+
   it("offers an overdue recovery only when the server still allows payment on that mandate", () => {
     const pending = { ...operation("AWAITING_PROVIDER_CONFIRMATION"), confirmationDeadlineAt: "2026-08-07T10:15:00Z" };
     expect(getBillingProcessingCopy(pending, true).title).toBe("Confirmation is taking longer than usual");

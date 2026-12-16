@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readTestCredentials } from "./test-credentials.mjs";
+import { isCheckoutBillingPlanId } from "../../lib/billingPlans";
 
 const plans = ["BASIC", "STANDARD", "PRO"] as const;
 const database = "lab_lords_branch_plans_preauth_test";
@@ -20,6 +21,7 @@ function check(ok: unknown, reason: string): asserts ok {
 
 async function main() {
   check(args.length === 1 && (prepare || serve || args[0] === "--inspect"), "use --prepare, --inspect or --serve");
+  check(!(prepare || serve) || plans.every(isCheckoutBillingPlanId), "three-plan checkout is on hold");
   const containerId = process.env.BILLING_REAL_TEST_CONTAINER_ID;
   const port = process.env.BILLING_REAL_TEST_PORT;
   check(containerId && /^[a-f0-9]{64}$/.test(containerId) && port && /^\d{4,5}$/.test(port), "container identity required");

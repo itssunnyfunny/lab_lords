@@ -157,6 +157,7 @@ export type BillingInvoiceDto = BillingOverview["invoices"][number] & {
 export type BillingInvoicePage = { items: BillingInvoiceDto[]; nextCursor: string | null };
 
 export type BillingOperationDto = {
+  checkoutUnavailable?: true;
   clientIntent?: BranchBillingIntentReceipt;
   canResumePaymentRecovery?: boolean;
   requiresPaymentRecoveryReview?: true;

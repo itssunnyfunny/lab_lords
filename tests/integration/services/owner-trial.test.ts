@@ -20,7 +20,7 @@ describe("owner-level trials", () => {
     expect(await testPrisma.ownerTrialGrant.findUniqueOrThrow({ where: { ownerId: owner.id } })).toEqual(grant);
     expect(await testPrisma.organizationSubscription.findUniqueOrThrow({ where: { id: subscription.id } })).toEqual(subscription);
   });
-  it.each(["BASIC", "STANDARD", "PRO"] as const)("persists a real %s trial with one original expiry and no provider subscription", async trialPlan => {
+  it.each(["BASIC", "STANDARD"] as const)("persists a real %s trial with one original expiry and no provider subscription", async trialPlan => {
     const owner = await createUser();
     const input = { userId: owner.id, idempotencyKey: randomUUID(), trialPlan, selectedPostTrialPlan: trialPlan,
       ownerPhone: "9876543210", orgData: { name: "Trial Library" }, branchData: { name: "Main location" },
@@ -47,7 +47,7 @@ describe("owner-level trials", () => {
       .rejects.toMatchObject({ code: "ONBOARDING_KEY_CONFLICT" });
     await expect(OnboardingService.createNetwork({ ...input, idempotencyKey: randomUUID() }))
       .rejects.toMatchObject({ code: "ORGANIZATION_ALREADY_EXISTS" });
-    await testPrisma.branchBillingAgreement.update({ where: { branchId: result.branch.id }, data: { selectedPlan: trialPlan === "PRO" ? "BASIC" : "PRO" } });
+    await testPrisma.branchBillingAgreement.update({ where: { branchId: result.branch.id }, data: { selectedPlan: "PRO" } });
     expect(await EntitlementService.getBranchProfile(result.branch.id)).toMatchObject({ effectivePlan: trialPlan });
     expect(await testPrisma.ownerTrialGrant.findUniqueOrThrow({ where: { ownerId: owner.id } })).toEqual(grant);
     await testPrisma.ownerTrialGrant.update({ where: { ownerId: owner.id }, data: { trialEndsAt: new Date(Date.now() - 1000) } });
@@ -58,12 +58,12 @@ describe("owner-level trials", () => {
   it("does not start another trial for a previously consumed owner", async () => {
     const owner = await createUser();
     const consumed = await testPrisma.ownerTrialGrant.create({ data: { ownerId: owner.id, source: "ONBOARDING", status: "EXPIRED", trialPlan: "STANDARD", trialStartedAt: new Date("2026-01-01"), trialEndsAt: new Date("2026-01-31") } });
-    const result = await OnboardingService.createNetwork({ userId: owner.id, idempotencyKey: randomUUID(), selectedPostTrialPlan: "PRO", trialPlan: "PRO", ownerPhone: "9876543210", orgData: { name: "Later library" }, branchData: { name: "Main" }, shifts: [{ name: "Daily", startTime: "06:00", endTime: "22:00", price: 0 }], multiShifts: [] });
+    const result = await OnboardingService.createNetwork({ userId: owner.id, idempotencyKey: randomUUID(), selectedPostTrialPlan: "BASIC", trialPlan: "BASIC", ownerPhone: "9876543210", orgData: { name: "Later library" }, branchData: { name: "Main" }, shifts: [{ name: "Daily", startTime: "06:00", endTime: "22:00", price: 0 }], multiShifts: [] });
     expect(await testPrisma.ownerTrialGrant.findUniqueOrThrow({ where: { ownerId: owner.id } })).toEqual(consumed);
     expect(await EntitlementService.getBranchProfile(result.branch.id)).toMatchObject({ canWrite: false });
   });
 
-  it("retains Standard for legacy commands even when the post-trial preference is Pro", async () => {
+  it("retains Standard for legacy commands even when the post-trial preference is Basic", async () => {
     const owner = await createUser();
     const result = await onboarding(owner.id, "legacy");
     expect(await testPrisma.ownerTrialGrant.findUniqueOrThrow({ where: { ownerId: owner.id } })).toMatchObject({ trialPlan: "STANDARD" });
@@ -77,7 +77,7 @@ describe("owner-level trials", () => {
   const onboarding = (userId: string, suffix: string) => OnboardingService.createNetwork({
     userId,
     idempotencyKey: randomUUID(),
-    selectedPostTrialPlan: "PRO",
+    selectedPostTrialPlan: "BASIC",
     ownerPhone: "9876543210",
     orgData: { name: `Owner Org ${suffix}` },
     branchData: { name: `Main ${suffix}` },

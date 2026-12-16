@@ -1,10 +1,11 @@
 /** Plans only. No subscriptions, mandates, invoices, captures or database writes. */
 import { existsSync, readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync } from "node:fs";
 import { readTestCredentials } from "./test-credentials.mjs";
-import { BILLING_PLAN_IDS, getActiveBillingPlan } from "../../lib/billingPlans";
+import { BILLING_PLAN_IDS, getActiveBillingPlan, isCheckoutBillingPlanId } from "../../lib/billingPlans";
 import type { RazorpayPlanCatalogEntry, RazorpayPlanCatalogStore } from "../../services/razorpayPlanCatalog.service";
 
 async function main() {
+  if (!BILLING_PLAN_IDS.every(isCheckoutBillingPlanId)) throw new Error("Three-plan checkout is on hold");
   if (process.argv.slice(2).some(arg => arg !== "--verify-discovery")) throw new Error("Unsupported argument");
   const discoveryOnly = process.argv.includes("--verify-discovery");
   const { keyId: key, keySecret: secret } = readTestCredentials();

@@ -1,5 +1,9 @@
 # Lab Lords: Current Architecture and Implementation State
 
+## Pro sales and WhatsApp hold · local, 16 December 2026
+
+Only Basic and Standard accept new trials, future selections, subscriptions and plan changes. Pro stays visible at ₹499 per branch per month with “Coming soon”. The same catalogue check covers checkout retries and queued changes. Existing grants, verified charges, payment recovery and cancellation keep their original identities. The [release procedure](../production-runbook.md#vercel-schedules) covers the four core jobs and the independent WhatsApp hold. This entry supersedes earlier availability and schedule descriptions. Deployment remains unverified.
+
 ## Library desk presentation · local, 14 December 2026
 
 The separate mobile workspace is based on merge #305 (`5d468d5f`).
@@ -103,7 +107,7 @@ The branch desk records expenses already paid and shows monthly fee cash receive
 
 ## Independent branch billing — local, 25 November 2026
 
-Each branch owns a quantity-one agreement and its own future selection. Onboarding creates the first agreement atomically and a forward migration initializes retained branches without copying settlement. Account Billing presents each branch's current mandate, effective access, operations and invoices. Organization-wide reporting filters eligible branches. The eight protected schedules retain their individual cadences. See [branch billing operations](../billing/independent-branch-rollout.md). Earlier dated entries describe the implementation at the time.
+Each branch owns a quantity-one agreement and its own future selection. Onboarding creates the first agreement atomically and a forward migration initializes retained branches without copying settlement. Account Billing presents each branch's current mandate, effective access, operations and invoices. Organization-wide reporting filters eligible branches. The four core schedules retain their individual cadences. WhatsApp scheduling is paused. See [branch billing operations](../billing/independent-branch-rollout.md). Earlier dated entries describe the implementation at the time.
 
 ## Student fees, imports and branch operations — local, 2026-11-18
 
@@ -1348,6 +1352,8 @@ Authoritative code: `services/staff.service.ts`, `services/staffInvite.service.t
 
 ### WhatsApp managed Utility delivery, reports, and operations
 
+The outbound workflows described below are paused in this release. The release hold takes precedence over operator flags for onboarding, manual queuing, sending, planning, health and maintenance. Signed inbound status and opt-out evidence still requires both integration and webhook ingestion controls.
+
 The [13 November 2026 local audit](../audits/whatsapp-integration-2026-11-13.md)
 adds current creator-permission checks before dispatching queued manual reminders
 and service notices, and retains committed dispatcher counts on later batch
@@ -1670,9 +1676,9 @@ Current purchases and billing controls operate on branch agreements. The ledger 
   and rejected requests perform no Razorpay read or mutation.
 - `BASIC` is displayed as Basic and costs INR 99 per active branch per month.
 - `STANDARD` is displayed as Standard and costs INR 299 per active branch per month.
-- `PRO` is displayed as Pro and costs INR 499 per active branch per month.
+- `PRO` is displayed as coming soon at INR 499 per active branch per month. New purchases and trials are closed.
 - Standard grants staff management, advanced analytics and AI access. Pro adds
-  `WHATSAPP_AUTOMATION`; public copy discloses setup/rollout and messaging terms.
+  `WHATSAPP_AUTOMATION`. The release hold blocks outbound work even with that entitlement.
   Entitlement is separate from integration readiness.
 - A branch agreement owns one current position, one pending replacement, its
   future selection and its own quantity-one charge. The branch lifecycle and
@@ -1879,7 +1885,7 @@ The following modules exist but are not referenced by current application routes
 | Razorpay | Server API client, Checkout, exact-byte bounded webhook signatures, token-fenced webhook receipts, provider-authoritative reconciliation, and plan catalog are implemented | Operators verify the target mode, recurring-method approvals, webhook reachability, write-pause setting and provider health in the deployment environment. |
 | Meta WhatsApp Cloud API | Direct bounded `v25.0` provider client, owner-bound Embedded Signup, sender/branch state, phone registration, template/health reads, managed Utility creation, individual approved Utility-template delivery, deterministic aggregate reports, typed notices, durable outbox, signed status/scoped/full STOP processing, safety/incidents, and expiring estimated-cost controls exist; arbitrary delivery and credit sharing do not | App Review/Advanced Access, app/config/system-user credentials, Test/Live assets, callback reachability, flags/canaries, template approval/category, current rate-card signoff, customer billing/legal ownership, `UNKNOWN` operations, alerts, and provider health are unknown |
 | Vercel Workflow | Workflow 4.6 integration, opaque-ID orchestration, and a PostgreSQL import ledger/runner are implemented | Production approval, Fluid Compute/runtime setup, provider retention/residency review, feature flag, mutation cap, benchmarks, SLOs, and active-run health are unknown |
-| Vercel Cron | Eight Production GET schedules are declared: daily payment, hourly billing, daily import retention, collection planning every 15 minutes, report planning every 15 minutes, dispatch every 5 minutes, provider-health reconciliation every 30 minutes, and WhatsApp maintenance daily. WhatsApp jobs return held before gated work when their controls are false | Whether the deployment plan accepts these frequencies, the deployment is Production, schedules/callback protection are correct, and recent run evidence is healthy is unknown |
+| Vercel Schedules | Four authenticated GET schedules cover daily admissions, daily payments, hourly billing and daily import retention. WhatsApp has no static jobs. | Verify registered schedules, protection and execution history after promotion. |
 | Google Analytics | Consent-aware GA bootstrap and event helpers are implemented | Measurement ID and live collection state are unknown |
 | Support email | Public pages and `mailto:` bug reports are implemented | Mailbox monitoring and response operations are unknown |
 

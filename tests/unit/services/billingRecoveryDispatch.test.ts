@@ -197,6 +197,19 @@ beforeEach(() => {
 afterEach(() => { setRazorpayClientForTests(null); vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 describe("recovered billing actions permit future changes", () => {
+  it("blocks a previously queued Pro upgrade before any provider dispatch", async () => {
+    const f = fixture();
+    vi.mocked(BillingMutationService.processNext).mockRestore();
+    Object.assign(f.state.changes[0], { status: "QUEUED", failureCategory: null, failureCode: null });
+    f.state.actions.length = 0;
+    await expect(BillingMutationService.processNext("org_1", now)).rejects.toThrow("Pro is coming soon");
+    expect(f.fetchSubscription).not.toHaveBeenCalled();
+    expect(f.updateSubscription).not.toHaveBeenCalled();
+    expect(f.state.actions).toHaveLength(0);
+    expect(f.state.changes[0]).toMatchObject({ status: "FAILED", failureCategory: "PRE_PROVIDER_FAILURE" });
+    expect(f.state.organizations[0].billingMutationLeaseToken).toBeNull();
+  });
+
   it.each([
     "SCHEDULED_UNDO_OUTCOME_UNKNOWN", "SCHEDULED_UNDO_RECONCILIATION_FAILED", "SCHEDULED_UNDO_LEASE_EXPIRED",
   ])("read-only recovery confirms %s with billing writes held and never replays the queue", async failureCode => {

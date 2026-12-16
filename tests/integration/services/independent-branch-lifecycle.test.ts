@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BranchService } from "@/services/branch.service";
+import { BillingService } from "@/services/billing.service";
 import { EntitlementService } from "@/services/entitlement.service";
 import { IndependentBranchLifecycle } from "@/services/independentBranchLifecycle.service";
 import { OwnerTrialService } from "@/services/ownerTrial.service";
@@ -12,10 +13,10 @@ beforeEach(resetDatabase);
 afterEach(() => vi.unstubAllEnvs());
 afterAll(disconnectDatabase);
 
-it("enrolls the first branch once, keeping its selected Pro owner trial distinct from its future Basic plan", async () => {
+it("enrolls the first branch once, keeping its Standard owner trial distinct from its future Basic plan", async () => {
     const owner = await createUser();
     const input = { userId: owner.id, idempotencyKey: randomUUID(), ownerPhone: "9876543210",
-        selectedPostTrialPlan: "BASIC" as const, trialPlan: "PRO" as const,
+        selectedPostTrialPlan: "BASIC" as const, trialPlan: "STANDARD" as const,
         orgData: { name: "Study rooms" }, branchData: { name: "Main" },
         shifts: [{ name: "Daily", startTime: "06:00", endTime: "22:00", price: 500 }], multiShifts: [] };
     const first = await OnboardingService.createNetwork(input);
@@ -24,9 +25,20 @@ it("enrolls the first branch once, keeping its selected Pro owner trial distinct
     expect(await db.branchBillingAgreement.findUniqueOrThrow({ where: { branchId: first.branch.id } })).toMatchObject({
         organizationId: first.org.id, selectedPlan: "BASIC",
     });
-    expect(await EntitlementService.getBranchProfile(first.branch.id)).toMatchObject({ billingStatus: "ACTIVE", effectivePlan: "PRO" });
-    expect(await db.ownerTrialGrant.count({ where: { ownerId: owner.id, trialPlan: "PRO", status: "ACTIVE" } })).toBe(1);
+    expect(await EntitlementService.getBranchProfile(first.branch.id)).toMatchObject({ billingStatus: "ACTIVE", effectivePlan: "STANDARD" });
+    expect(await db.ownerTrialGrant.count({ where: { ownerId: owner.id, trialPlan: "STANDARD", status: "ACTIVE" } })).toBe(1);
     expect(await db.organizationSubscription.count()).toBe(0);
+});
+
+it("leaves an unclaimed migrated Pro trial untouched during the sales hold", async () => {
+    const owner = await createUser();
+    const org = await createOrg({ ownerId: owner.id, billingModelVersion: "BRANCH_V3" });
+    const branch = await createBranch({ organizationId: org.id, billingStatus: "PENDING_ACTIVATION", selectedPlan: "STANDARD" });
+    const grant = await db.ownerTrialGrant.create({ data: { ownerId: owner.id, source: "MIGRATION", status: "AVAILABLE", trialPlan: "PRO" } });
+    const overview = await BillingService.listPlansForOrganization(owner.id, org.id, branch.id);
+    expect(overview.ownerTrialEligibility).toMatchObject({ claimable: false });
+    await expect(OwnerTrialService.claimMigratedTrial(owner.id, org.id)).rejects.toThrow("Pro is coming soon");
+    expect(await db.ownerTrialGrant.findUniqueOrThrow({ where: { id: grant.id } })).toEqual(grant);
 });
 
 it("claims an available migrated trial once for never-billed branches after pending checkouts resolve", async () => {

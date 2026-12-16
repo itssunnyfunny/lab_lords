@@ -15,7 +15,7 @@ import { BillingReadOnlyError, SubscriptionEntitlementError } from "@/services/e
 import { BillingWritesDisabledError } from "@/lib/billingFeature";
 import { BillingChangeInProgressError } from "@/lib/billingErrors";
 import { billingHttpStatus } from "@/lib/billingHttp";
-import { isCheckoutBillingPlanId } from "@/lib/billingPlans";
+import { isBillingPlanId } from "@/lib/billingPlans";
 
 function getErrorMessage(error: unknown) {
     return error instanceof Error ? error.message : "Internal Server Error";
@@ -40,8 +40,8 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: "organizationId is required" }, { status: 400 });
         }
         await OrganizationService.getOrganizationForOwnerAccess(organizationId, user.id);
-        if (!isCheckoutBillingPlanId(body.futurePlan)) {
-            return NextResponse.json({ error: "Choose Basic, Standard or Pro for this branch." }, { status: 400 });
+        if (!isBillingPlanId(body.futurePlan)) {
+            return NextResponse.json({ error: "Choose Basic or Standard for this branch." }, { status: 400 });
         }
         const idempotencyKey = req.headers.get("idempotency-key")?.trim();
         if (!idempotencyKey) {

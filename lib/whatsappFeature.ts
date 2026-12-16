@@ -1,3 +1,5 @@
+import { WHATSAPP_RELEASE_HELD } from "@/lib/whatsappRelease";
+
 export const WHATSAPP_INTEGRATION_FLAG = "WHATSAPP_INTEGRATION_ENABLED" as const;
 export const WHATSAPP_META_ONBOARDING_WRITES_FLAG =
   "WHATSAPP_META_ONBOARDING_WRITES_ENABLED" as const;
@@ -130,13 +132,15 @@ function enabled(value: string | undefined) {
 export function isWhatsAppIntegrationEnabled(
   env: Readonly<Record<string, string | undefined>> = process.env
 ) {
-  return enabled(env[WHATSAPP_INTEGRATION_FLAG]);
+  return !WHATSAPP_RELEASE_HELD && enabled(env[WHATSAPP_INTEGRATION_FLAG]);
 }
 
 export function isWhatsAppWebhookIngestEnabled(
   env: Readonly<Record<string, string | undefined>> = process.env
 ) {
-  return isWhatsAppIntegrationEnabled(env) && enabled(env[WHATSAPP_WEBHOOK_INGEST_FLAG]);
+  // Signed delivery evidence and STOP must still reach the existing webhook
+  // during an outbound hold. Both original operator controls remain required.
+  return enabled(env[WHATSAPP_INTEGRATION_FLAG]) && enabled(env[WHATSAPP_WEBHOOK_INGEST_FLAG]);
 }
 
 export function resolveWhatsAppProviderMode(
@@ -320,6 +324,7 @@ export function isWhatsAppLiveAutomationOrganizationEnabled(
   organizationId: string,
   env: Readonly<Record<string, string | undefined>> = process.env
 ) {
+  if (!isWhatsAppIntegrationEnabled(env)) return false;
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(organizationId)) return false;
   const mode = resolveWhatsAppProviderMode(env);
   if (mode === "TEST") return true;

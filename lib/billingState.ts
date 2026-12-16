@@ -1,4 +1,4 @@
-import { billingPlanName, billingPlanRank, type BillingPlanId } from "@/lib/billingPlans";
+import { billingPlanName, billingPlanRank, isCheckoutBillingPlanId, type BillingPlanId } from "@/lib/billingPlans";
 import type { BranchBillingStatus, SaasSubscriptionStatus } from "@/app/generated/prisma/enums";
 import type { BillingExperience } from "@/types/billingExperience";
 import type { OrganizationBillingChange, OrganizationSubscription } from "@/app/generated/prisma/client";
@@ -10,6 +10,12 @@ export const TERMINAL_STATUSES = new Set<SaasSubscriptionStatus>(["CANCELLED", "
 /** Recovery uses the existing mandate and requires the next settled invoice. */
 export function isPaymentRecoveryAuthorization(change: { type: string; idempotencyKey: string }) {
   return change.type === "SUBSCRIPTION_AUTHORIZATION" && change.idempotencyKey.startsWith("payment-recovery:");
+}
+
+export function isPlanCheckoutUnavailable(change: { type: string; idempotencyKey: string; toPlan: string | null }) {
+  return change.toPlan != null && !isCheckoutBillingPlanId(change.toPlan)
+    && ["SUBSCRIPTION_AUTHORIZATION", "PLAN_UPGRADE", "PLAN_DOWNGRADE", "TRIAL_SUBSCRIPTION_UPDATE"].includes(change.type)
+    && !isPaymentRecoveryAuthorization(change);
 }
 
 export const PAYMENT_RECOVERY_REVIEW_MESSAGE = "Razorpay has not confirmed this payment. You can check its status again.";

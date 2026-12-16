@@ -12,6 +12,11 @@
 - **Must preserve—enforced:** A branch, recording actor and request ID identify one expense. Amounts are positive whole rupees. Reversals retain the original payment date, category and amount, and require a reason, actor and timestamp.
 - **Service-layer contract—not DB-enforced:** A paid expense uses a calendar date in the organization’s timezone. A month’s surplus is recorded dated fee collections plus eligible legacy cash received, less expenses paid that month. Voids and reversed expenses are excluded. Income excludes inferred dates, imported resolutions, waived sums and open debt. A reversal corrects the original month's register. No money moves when recording or reversing an expense.
 
+## Pro and WhatsApp release hold
+
+- **Service-layer contract—not DB-enforced:** Only Basic and Standard are available for new trials, future branch choices, checkout and upgrades. Previously committed setup receipts can replay. A retained Pro mandate or trial keeps its original identity and dates. Reconciliation, recovery, cancellation and same-plan payment-method servicing remain available for existing obligations. An open or failed Pro checkout cannot be reused to acquire Pro.
+- **Service-layer contract—not DB-enforced:** The WhatsApp hold overrides outbound rollout flags and pauses worker execution. Signed status and opt-out processing retain their operator gates, signature checks, tenant checks and replay protection.
+
 ## Independent branch agreements — local implementation, 25 November 2026
 
 - **Must preserve—enforced:** Every new workspace uses BRANCH_V3 and assigns each branch one agreement in its tenant. Current and pending provider positions are unique to that agreement. Its catalogue subscription has quantity one. The original aggregate ledger retains its historical ownership.

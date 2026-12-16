@@ -34,7 +34,7 @@ import {
 } from "@/services/defaultShifts";
 import { generateSeatLabelsForSeatCount, type SeatNumberingConfig } from "@/lib/seatNumbering";
 import { OrganizationAccessNotFoundError } from "@/lib/organizationErrors";
-import { isCheckoutBillingPlanId, type BillingPlanId } from "@/lib/billingPlans";
+import { isCheckoutBillingPlanId, PRO_COMING_SOON, type BillingPlanId } from "@/lib/billingPlans";
 import { BillingResourceNotFoundError, BillingValidationError } from "@/lib/billingErrors";
 import { IndependentBranchLifecycle } from "./independentBranchLifecycle.service";
 import type {
@@ -272,9 +272,6 @@ export class BranchService {
                   AND "billingModelVersion" = 'BRANCH_V3' FOR UPDATE
             `;
             if (!locked.length) throw new OrganizationAccessNotFoundError();
-            if (!isCheckoutBillingPlanId(futurePlan)) {
-                throw new BillingValidationError("Choose Basic, Standard or Pro for this branch.");
-            }
             const previous = await tx.organizationBillingChange.findUnique({
                 where: { idempotencyKey }, include: { branch: true },
             });
@@ -295,6 +292,9 @@ export class BranchService {
                 }
                 return { ...branch, billingChangeId: previous.id, action: "NONE" as const,
                     processingUrl: branch.billingStatus === "PENDING_ACTIVATION" ? accountBillingHref(organizationId, branch.id) : null };
+            }
+            if (!isCheckoutBillingPlanId(futurePlan)) {
+                throw new BillingValidationError(futurePlan === "PRO" ? PRO_COMING_SOON : "Choose Basic or Standard for this branch.");
             }
 
             const now = new Date();

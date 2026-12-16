@@ -13,7 +13,7 @@ import {
   areRazorpayBillingWritesEnabled,
   assertRazorpayBillingWritesEnabled,
 } from "@/lib/billingFeature";
-import { getBillingPlan } from "@/lib/billingPlans";
+import { getActiveBillingPlan, getBillingPlan } from "@/lib/billingPlans";
 import {
   BillingValidationError,
   BillingChangeInProgressError,
@@ -536,12 +536,19 @@ export class BillingMutationService {
           organizationId: true,
           currentOrganizationId: true, currentAgreementBranchId: true,
           providerPaymentMethod: true,
+          plan: true,
         },
       });
       if (!source
         || source.organizationId !== organizationId
         || !isCurrentSlot(source, organizationId)) {
         throw new BillingMutationSourceChangedError();
+      }
+      // A queued upgrade may have been admitted before sales paused. Fresh
+      // dispatch and safe retries share this path. Reconciliation stays separate.
+      if (claimed.toPlan && claimed.toPlan !== source.plan
+        && claimed.type !== "CANCELLATION" && claimed.type !== "UNSUPPORTED_METHOD_CANCELLATION") {
+        getActiveBillingPlan(claimed.toPlan);
       }
       const replacementPolicy = {
           agreementBranchId: claimed.agreementBranchId,

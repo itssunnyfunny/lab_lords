@@ -130,7 +130,7 @@ export default function OrgAnalyticsPage({ params }: { params: Promise<{ orgId: 
     }
 
     if (!analyticsAvailable) {
-        return <AppPanel title={t("Organization analytics")} description={t.owned("Advanced analytics requires a branch on Standard or Pro.")}><Link href={accountBillingHref(orgId)}>{t.owned("Manage branch plan")}</Link></AppPanel>;
+        return <AppPanel title={t("Organization analytics")} description={t.owned("Standard includes advanced analytics for each subscribed branch.")}><Link href={accountBillingHref(orgId)}>{t.owned("Manage branch plan")}</Link></AppPanel>;
     }
 
     if (snapshotState.status !== "error" && (scopeChanged || (snapshotState.status === "loading" && !snapshot))) {

@@ -348,10 +348,13 @@ test("independent branch billing lists separate charges and confirms one named c
     await expect(page.getByText("Next charge", { exact: false })).toHaveCount(3);
     expect(scopes).toEqual([]);
     await page.goto("/account/billing?organizationId=org-pilot&branchId=standard&billingPlan=PRO");
-    const confirmation = page.getByRole("dialog", { name: /replacement mandate for Pro/i });
+    await expect(page.locator("#billing")).toContainText("Pro is coming soon. Choose Basic or Standard.");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.goto("/account/billing?organizationId=org-pilot&branchId=standard&billingPlan=BASIC");
+    const confirmation = page.getByRole("dialog", { name: /replacement mandate for Basic/i });
     await expect(confirmation).toBeVisible();
     await expect(confirmation).toContainText("East");
-    await expect(confirmation).toContainText("WhatsApp integration and automation");
+    await expect(confirmation).toContainText("Standard → Basic");
     await expect(confirmation).toContainText("Planned first charge on the new subscription · 2 January 2027");
     await expect(confirmation).toContainText("Your current subscription is scheduled to renew on 2 December 2026 before the change.");
     await expect(confirmation).toContainText("Undo deadline");
@@ -436,8 +439,8 @@ test("independent branch Pro to Standard preserves a core settings edit on the W
     const confirmedRequests = settings.assignments();
     await settings.refresh("STANDARD");
     const restriction = page.locator("#whatsapp");
-    await expect(restriction).toContainText("East needs the Pro plan for this feature.");
-    await expect(restriction.getByRole("link", { name: "Manage branch plan" })).toHaveAttribute("href", /branchId=pilot/);
+    await expect(restriction).toContainText("Pro is coming soon. WhatsApp automation is on hold.");
+    await expect(restriction.getByRole("link", { name: "Manage branch plan" })).toHaveCount(0);
     await expect(page).toHaveURL(/#whatsapp$/);
     await expect(name).toHaveValue("Edited on Pro");
     await page.getByRole("button", { name: "Save changes" }).click();
@@ -468,7 +471,7 @@ test("independent branch Pro to Basic guards a settings draft on the WhatsApp de
     await settings.refresh("BASIC");
     await dialog.getByRole("button", { name: "Continue to the updated workspace" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Continue to the updated workspace" }).click();
-    await expect(page.locator("[data-basic-workspace] #whatsapp")).toContainText("East needs the Pro plan for this feature.");
+    await expect(page.locator("[data-basic-workspace] #whatsapp")).toContainText("Pro is coming soon. WhatsApp automation is on hold.");
     expect(settings.commands).toHaveLength(0);
 });
 
@@ -489,7 +492,7 @@ test("independent branch settings tracks a pending save across WhatsApp access a
         await page.getByRole("button", { name: "Save changes" }).click();
         await expect.poll(() => writes).toBe(1);
         await settings.refresh("STANDARD");
-        await expect(page.locator("#whatsapp")).toContainText("East needs the Pro plan for this feature.");
+        await expect(page.locator("#whatsapp")).toContainText("Pro is coming soon. WhatsApp automation is on hold.");
         await expect(page.getByRole("button", { name: "Saving" })).toBeDisabled();
         await settings.refresh("BASIC");
         const transition = page.getByRole("dialog", { name: "Workspace access changed" });
@@ -498,7 +501,14 @@ test("independent branch settings tracks a pending save across WhatsApp access a
     } finally {
         finishSave();
     }
-    await expect(page.locator("[data-basic-workspace] #whatsapp")).toContainText("East needs the Pro plan for this feature.");
+    // The shell retains an open downgrade confirmation after the editor closes.
+    await expect(page.locator("#profile")).toContainText("Saved across downgrade");
+    const proceed = page.getByRole("dialog", { name: "Workspace access changed" })
+        .getByRole("button", { name: "Continue to the updated workspace" });
+    await expect(proceed).toBeEnabled();
+    await proceed.click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Continue to the updated workspace" }).click();
+    await expect(page.locator("[data-basic-workspace] #whatsapp")).toContainText("Pro is coming soon. WhatsApp automation is on hold.");
     expect(writes).toBe(1);
     expect(settings.commands.filter(command => command.path === "/api/branches/pilot")).toMatchObject([{ body: { name: "Saved across downgrade" } }]);
 });

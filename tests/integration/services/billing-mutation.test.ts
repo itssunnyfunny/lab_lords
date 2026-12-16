@@ -286,7 +286,7 @@ describe("serialized workspace billing mutations", () => {
     return { owner, organization, first, subscription, commercialIntent };
   }
 
-  it.each([["BASIC", "PRO"], ["PRO", "BASIC"]] as const)(
+  it.each([["BASIC", "STANDARD"], ["PRO", "BASIC"]] as const)(
     "changes the future plan of an active %s trial branch to %s while retaining its original grant", async (from, to) => {
       const { owner, organization, first, subscription } = await setup({ plan: from, independent: true });
       const run = <T>(work: () => Promise<T>) => withOwnerBillingScope(owner.id, organization.id, first.id, work);
@@ -315,14 +315,27 @@ describe("serialized workspace billing mutations", () => {
       await run(() => BillingReconciliationService.reconcileProviderSubscription(candidate.id,
         { paymentId: "pay_auth", commercialIntentChangeId: change.id }));
       const synced = await run(() => BillingReplacementService.syncAuthorizedAccess(change.id));
-      expect(synced.action).toBe(to === "PRO" ? "GRANT" : "NONE");
-      expect(await EntitlementService.getBranchProfile(first.id)).toMatchObject({ effectivePlan: "PRO", billingStatus: "ACTIVE" });
+      expect(synced.action).toBe(to === "STANDARD" ? "GRANT" : "NONE");
+      expect(await EntitlementService.getBranchProfile(first.id)).toMatchObject({ effectivePlan: to === "STANDARD" ? to : from, billingStatus: "ACTIVE" });
       expect(await testPrisma.ownerTrialGrant.findUniqueOrThrow({ where: { id: grant.id } })).toEqual(grant);
       expect(await testPrisma.organizationSubscriptionInvoice.count({ where: { agreementBranchId: first.id } })).toBe(0);
     });
 
+  it.each(["BASIC", "STANDARD"] as const)("refuses a %s to Pro upgrade before any selection or provider change", async plan => {
+    const { owner, organization, first } = await setup({ plan, independent: true });
+    const provider = fakeRazorpay();
+    setRazorpayClientForTests(provider);
+    await expect(withOwnerBillingScope(owner.id, organization.id, first.id, () =>
+      BillingService.changeWorkspacePlan(owner.id, organization.id, "PRO", "held-upgrade"))).rejects.toThrow("coming soon");
+    expect(await testPrisma.branchBillingAgreement.findUniqueOrThrow({ where: { branchId: first.id } }))
+      .toMatchObject({ selectedPlan: plan, billingMutationSequence: 1 });
+    expect(await testPrisma.organizationBillingChange.count({ where: { idempotencyKey: "held-upgrade" } })).toBe(0);
+    expect(provider.createSubscription).not.toHaveBeenCalled();
+    expect(provider.updateSubscription).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ["BASIC", "STANDARD"], ["BASIC", "PRO"], ["STANDARD", "PRO"],
+    ["BASIC", "STANDARD"],
     ["STANDARD", "BASIC"], ["PRO", "STANDARD"], ["PRO", "BASIC"], ["PRO", "PRO"],
   ] as const)("isolates %s to %s authorization, grant, settlement and promotion", async (from, to) => {
     vi.stubEnv("RAZORPAY_MULTI_METHOD_SUBSCRIPTIONS_ENABLED", "false");
@@ -418,8 +431,7 @@ describe("serialized workspace billing mutations", () => {
   });
 
   it.each([
-    ["BASIC", "STANDARD", "PLAN_UPGRADE"], ["BASIC", "PRO", "PLAN_UPGRADE"],
-    ["STANDARD", "PRO", "PLAN_UPGRADE"], ["STANDARD", "BASIC", "PLAN_DOWNGRADE"],
+    ["BASIC", "STANDARD", "PLAN_UPGRADE"], ["STANDARD", "BASIC", "PLAN_DOWNGRADE"],
     ["PRO", "STANDARD", "PLAN_DOWNGRADE"], ["PRO", "BASIC", "PLAN_DOWNGRADE"],
   ] as const)("prepares %s to %s once with exact quantity and preserves the source", async (sourcePlan, targetPlan, type) => {
     const { owner, organization, subscription, first } = await setup({ plan: sourcePlan });
@@ -433,7 +445,7 @@ describe("serialized workspace billing mutations", () => {
     expect(change).toMatchObject({ type, status: "AWAITING_PAYMENT", fromPlan: sourcePlan, toPlan: targetPlan, toQuantity: 1, accessGrantedAt: null });
     expect(change.effectiveAt!.getTime()).toBeGreaterThan(Date.now());
     expect(candidate).toMatchObject({ plan: targetPlan, quantity: 1, paidThrough: null,
-      amountSubunits: targetPlan === "BASIC" ? 9900 : targetPlan === "STANDARD" ? 29900 : 49900 });
+      amountSubunits: targetPlan === "BASIC" ? 9900 : 29900 });
     await BillingService.changeWorkspacePlan(owner.id, organization.id, targetPlan, key);
     expect(razorpay.createSubscription).toHaveBeenCalledTimes(1);
     expect(razorpay.updateSubscription).not.toHaveBeenCalled();

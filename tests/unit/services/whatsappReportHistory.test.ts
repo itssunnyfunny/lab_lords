@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/whatsappRelease", () => ({ WHATSAPP_RELEASE_HELD: false }));
+
 const mocks = vi.hoisted(() => ({
   authorize: vi.fn(), findOrganization: vi.fn(), findOwnerOrganization: vi.fn(),
   findBranch: vi.fn(), findMessages: vi.fn(),

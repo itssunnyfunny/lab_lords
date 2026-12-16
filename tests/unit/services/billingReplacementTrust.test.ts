@@ -114,6 +114,7 @@ vi.mock("@/services/razorpayPlanCatalog.service", () => ({
 }));
 
 import { BillingService } from "@/services/billing.service";
+import { ensureRazorpayPlanCatalogEntry } from "@/services/razorpayPlanCatalog.service";
 
 const createdAt = new Date("2026-08-10T00:00:00.000Z");
 
@@ -414,8 +415,56 @@ describe("replacement billing trust and race contracts", () => {
     expect(mocks.failReplacementCheckout).not.toHaveBeenCalled();
   });
 
+  it("rejects Pro checkout and upgrade before catalogue writes or queued provider work", async () => {
+    await expect(BillingService.createSubscriptionCheckout("owner_1", "org_1", { plan: "PRO" }))
+      .rejects.toThrow("Pro is coming soon");
+    await expect(BillingService.changeWorkspacePlan("owner_1", "org_1", "PRO", "upgrade"))
+      .rejects.toThrow("Pro is coming soon");
+    expect(ensureRazorpayPlanCatalogEntry).not.toHaveBeenCalled();
+    expect(mocks.enqueueMutation).not.toHaveBeenCalled();
+    expect(mocks.billingChangeUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.processNextMutation).not.toHaveBeenCalled();
+  });
+
+  it.each(["initial", "replacement"])("keeps a stale Pro %s readable without issuing checkout or reopening it on retry", async kind => {
+    const source = sourceSubscription({ status: "CREATED", plan: "PRO", currentAgreementBranchId: "branch" });
+    const change = replacementChange({
+      auditEvents: [], idempotencyKey: "old-authorization", agreementBranchId: "branch",
+      undoCutoffAt: new Date(Date.now() + 86400000),
+      ...(kind === "initial" ? {
+        type: "SUBSCRIPTION_AUTHORIZATION", organizationSubscription: source,
+        authorizedRazorpaySubscriptionId: source.razorpaySubscriptionId,
+        authorizedProviderExpireAt: new Date(Date.now() + 86400000), replacementSubscription: null,
+        replacementSubscriptionId: null,
+      } : {}),
+    });
+    mocks.billingChangeFindFirst.mockResolvedValue(change);
+    mocks.billingChangeFindUnique.mockResolvedValue(change);
+    mocks.billingChangeUpdateMany.mockResolvedValue({ count: 0 });
+    for (const result of [
+      await BillingService.getBillingOperation("owner_1", "org_1", change.id),
+      await BillingService.retryBillingOperation("owner_1", "org_1", change.id),
+    ]) {
+      expect(result).toMatchObject({ operation: { id: change.id, checkoutUnavailable: true } });
+      expect(result).not.toHaveProperty("checkout");
+      expect(result).not.toHaveProperty("keyId");
+    }
+    expect(mocks.billingChangeUpdate).not.toHaveBeenCalled();
+    expect(mocks.enqueueMutation).not.toHaveBeenCalled();
+  });
+
+  it("does not treat an unapproved Pro checkout as a mandate for a payment method change", async () => {
+    mocks.getOrganizationForOwnerAccess.mockResolvedValue({
+      ...organization(), subscription: sourceSubscription({ status: "CREATED", plan: "PRO" }),
+    });
+    await expect(BillingService.createPaymentMethodReplacement("owner_1", "org_1", "method"))
+      .rejects.toThrow("active recurring mandate");
+    expect(mocks.enqueueMutation).not.toHaveBeenCalled();
+  });
+
   it("returns the existing PROCESSING plan replacement when an idempotent retry has no candidate yet", async () => {
     const processing = replacementChange({
+      toPlan: "STANDARD",
       replacementSubscriptionId: null,
       replacementSubscription: null,
       status: "PROCESSING",
@@ -427,7 +476,7 @@ describe("replacement billing trust and race contracts", () => {
     const result = await BillingService.changeWorkspacePlan(
       "owner_1",
       "org_1",
-      "PRO",
+      "STANDARD",
       "same-plan-change-request"
     );
 
@@ -445,6 +494,7 @@ describe("replacement billing trust and race contracts", () => {
     });
     const key = crypto.randomUUID();
     const queued = replacementChange({
+      toPlan: action === "payment method" ? "BASIC" : "STANDARD",
       agreementBranchId: "branch", idempotencyKey: key, status: "QUEUED", operationStatus: "AWAITING_PROVIDER_CONFIRMATION",
       replacementSubscription: null, replacementSubscriptionId: null,
     });
@@ -453,7 +503,7 @@ describe("replacement billing trust and race contracts", () => {
     mocks.billingChangeFindUniqueOrThrow.mockResolvedValue(queued);
     const result = action === "payment method"
       ? await BillingService.createPaymentMethodReplacement("owner_1", "org_1", key)
-      : await BillingService.changeWorkspacePlan("owner_1", "org_1", "PRO", key);
+      : await BillingService.changeWorkspacePlan("owner_1", "org_1", "STANDARD", key);
     expect(mocks.billingChangeFindUniqueOrThrow).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ id: queued.id, organizationId: "org_1" }),
     }));
@@ -466,6 +516,7 @@ describe("replacement billing trust and race contracts", () => {
 
   it("returns an exact cancellation-pending replacement as processing and never reopens checkout", async () => {
     const cancellationPending = replacementChange({
+      toPlan: "STANDARD",
       status: "FAILED",
       operationStatus: "FAILED",
       failureCategory: "PROVIDER_AUTHORIZATION_FAILED",
@@ -478,7 +529,7 @@ describe("replacement billing trust and race contracts", () => {
     const result = await BillingService.changeWorkspacePlan(
       "owner_1",
       "org_1",
-      "PRO",
+      "STANDARD",
       "same-cancellation-pending-request"
     );
 

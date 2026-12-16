@@ -15,7 +15,7 @@ import {
 } from "@/services/defaultShifts";
 import { generateSeatLabelsForSeatCount, type SeatNumberingConfig } from "@/lib/seatNumbering";
 import { OwnerTrialService } from "@/services/ownerTrial.service";
-import { isCheckoutBillingPlanId, type CheckoutBillingPlanId } from "@/lib/billingPlans";
+import { isBillingPlanId, isCheckoutBillingPlanId, PRO_COMING_SOON, type CheckoutBillingPlanId } from "@/lib/billingPlans";
 import { hashOnboardingRequest, invalidOnboardingRequest, normalizeOnboardingKey, OnboardingRequestError } from "@/lib/onboardingRequest";
 
 interface CreateNetworkParams {
@@ -53,11 +53,11 @@ export class OnboardingService {
     static async createNetwork(params: CreateNetworkParams) {
         const idempotencyKey = normalizeOnboardingKey(params.idempotencyKey);
         const { userId, orgData, branchData } = params;
-        if (!isCheckoutBillingPlanId(params.selectedPostTrialPlan)) {
-            throw invalidOnboardingRequest("Choose Basic, Standard or Pro as the post-trial plan.");
+        if (!isBillingPlanId(params.selectedPostTrialPlan)) {
+            throw invalidOnboardingRequest("Choose Basic or Standard as the post-trial plan.");
         }
-        if (params.trialPlan !== undefined && !isCheckoutBillingPlanId(params.trialPlan)) {
-            throw invalidOnboardingRequest("Choose Basic, Standard or Pro for your trial.");
+        if (params.trialPlan !== undefined && !isBillingPlanId(params.trialPlan)) {
+            throw invalidOnboardingRequest("Choose Basic or Standard for your trial.");
         }
         if (params.trialPlan !== undefined) {
             if (!Array.isArray(params.shifts) || params.shifts.length === 0 || !Array.isArray(params.multiShifts)) {
@@ -141,6 +141,11 @@ export class OnboardingService {
                     throw new OnboardingRequestError("ONBOARDING_RESULT_NOT_FOUND", "Workspace setup result not found.", 404);
                 }
                 return { org: { id: branch.organizationId }, branch: { id: branch.id } };
+            }
+            // Honor a frozen, already-committed request even if sales later pause.
+            if (!isCheckoutBillingPlanId(params.selectedPostTrialPlan)
+                || (params.trialPlan !== undefined && !isCheckoutBillingPlanId(params.trialPlan))) {
+                throw invalidOnboardingRequest(PRO_COMING_SOON);
             }
             // The owner row lock serializes different command keys too. Keep
             // legacy organizations readable; never merge or delete their data.

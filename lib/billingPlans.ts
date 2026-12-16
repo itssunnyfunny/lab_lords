@@ -13,7 +13,8 @@ export function billingPlanName(planId: string | null | undefined) {
   return getBillingPlan(planId ?? "")?.shortName ?? "No active plan";
 }
 
-export const WHATSAPP_PLAN_AVAILABILITY = "WhatsApp requires integration setup and rollout availability. Messaging charges and usage terms apply; unlimited messages are not included.";
+export const WHATSAPP_PLAN_AVAILABILITY = "Pro is coming soon. WhatsApp automation is on hold. Messaging charges and usage terms will apply. Unlimited messages are not included.";
+export const PRO_COMING_SOON = "Pro is coming soon. Choose Basic or Standard.";
 
 export const BILLING_ENTITLEMENTS = [
   "STAFF_MANAGEMENT",
@@ -124,7 +125,8 @@ export const BILLING_PLANS: BillingPlan[] = [
     currency: "INR",
     period: "monthly",
     interval: 1,
-    active: true,
+    active: false,
+    comingSoon: true,
     visible: true,
     description: "Everything in Standard, plus WhatsApp integration and automation.",
     features: [
@@ -148,13 +150,14 @@ export function isCheckoutBillingPlanId(
   planId: string | null | undefined
 ): planId is CheckoutBillingPlanId {
   const plan = typeof planId === "string" ? getBillingPlan(planId) : null;
-  return Boolean(plan?.visible && plan.active && plan.amount != null);
+  return Boolean(plan?.visible && plan.active && !plan.comingSoon && plan.amount != null);
 }
 
 export function getActiveBillingPlan(planId: string): BillingPlan {
   const plan = getBillingPlan(planId);
   if (!plan) throw new BillingValidationError("Unknown subscription plan");
-  if (!plan.visible || !plan.active || plan.amount == null) {
+  if (plan.id === "PRO" && plan.comingSoon) throw new BillingValidationError(PRO_COMING_SOON);
+  if (!isCheckoutBillingPlanId(plan.id)) {
     throw new BillingValidationError(`${plan.shortName} is not available for checkout yet`);
   }
   return plan;

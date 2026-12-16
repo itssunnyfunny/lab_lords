@@ -3,6 +3,7 @@ import { LocalizedError } from "@/components/settings/LocalizedText";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
 import Link from "next/link";
+import { PRO_COMING_SOON } from "@/lib/billingPlans";
 import { accountBillingOperationReturn, accountBillingProcessingDestination } from "@/lib/accountNavigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -111,6 +112,9 @@ export function getBillingProcessingCopy(operation: BillingOperationDto | null, 
   if (operation.canResumePaymentRecovery) return { title: "Payment recovery", body: "You can continue the payment for this branch’s existing subscription." };
   if (operation.canResumePaymentRecovery === false && isBillingOperationTerminal(operation.operationStatus)) {
     return { title: "Payment recovery ended", body: "Return to billing to see the available actions for this branch." };
+  }
+  if (operation.checkoutUnavailable && (isBillingOperationTerminal(operation.operationStatus) || operation.operationStatus === "CHECKOUT_OPEN")) {
+    return { title: "Coming soon", body: PRO_COMING_SOON };
   }
   if (operation.operationStatus === "ABANDONED") return { title: "Payment was not completed", body: "Your current plan or trial has not been changed." };
   if (operation.operationStatus === "DECLINED") return { title: "Authorization was not confirmed", body: "You can retry with another supported recurring payment method. Check your bank statement before retrying if the provider response was unclear." };
@@ -316,7 +320,7 @@ export default function BillingProcessingContent({ orgId, changeId, branchId, re
 
   return (
     <RecordListPage title={t("Billing confirmation")} description={t("Provider-confirmed subscription processing")}>
-      {operation && !reconciliationOnly && !successful && operation.canResumePaymentRecovery !== false && <RazorpayCheckoutScript
+      {operation && !operation.checkoutUnavailable && !reconciliationOnly && !successful && operation.canResumePaymentRecovery !== false && <RazorpayCheckoutScript
         onReady={() => setCheckoutReady(true)}
         onError={() => setError("Razorpay Checkout could not be loaded. Check your connection and try again.")}
       />}
@@ -332,7 +336,7 @@ export default function BillingProcessingContent({ orgId, changeId, branchId, re
           </div>
           {error && <p className="text-sm text-[color:var(--ui-tone-danger-text)]" role="alert"><LocalizedError error={error} /></p>}
           <div className="flex flex-wrap justify-center gap-3">
-            {(reconciliationOnly || resumeRecovery || (failed && operation.canResumePaymentRecovery === undefined)) && (
+            {(reconciliationOnly || resumeRecovery || (failed && !operation.checkoutUnavailable && operation.canResumePaymentRecovery === undefined)) && (
               <AppButton
                 density="compact"
                 icon={RotateCcw}

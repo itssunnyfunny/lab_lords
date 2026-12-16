@@ -102,7 +102,8 @@ test("homepage uses the approved prototype messaging and section progression", a
     await expect(page.locator("#features").getByRole("heading", { name: title, exact: true })).toBeVisible();
     await expect(page.locator("#features").getByText(description, { exact: true })).toBeVisible();
   }
-  await expect(page.getByRole("button", { name: /^Choose (Basic|Standard|Pro)$/ })).toHaveCount(3);
+  await expect(page.getByRole("button", { name: /^Choose (Basic|Standard|Pro)$/ })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Coming soon", exact: true })).toBeDisabled();
   await expect(page.locator("main #pricing article")).toHaveCount(3);
   const proof = page.getByRole("region", { name: "See how it works in your library" });
   await expect(proof.getByText("Sample data", { exact: true })).toBeVisible();
@@ -192,7 +193,7 @@ test("botanical dashboard keeps sample shifts and seats keyboard accessible with
 
 for (const [route, title, description] of [
   ["/features", "Tools for everyday library work.", "From your first student record to your next branch, keep the daily details together."],
-  ["/pricing", "Simple plans for your library.", "Try Basic, Standard or Pro for 30 days. Choose the plan that fits your everyday work."],
+  ["/pricing", "Simple plans for your library.", "Try Basic or Standard for 30 days. Choose the plan that fits your everyday work."],
 ]) {
   test(`${route} stays accessible and reflows on a narrow phone`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });
@@ -223,7 +224,7 @@ test("public landing reflows at 320px and browser-style 400% zoom", async ({ pag
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => { document.documentElement.style.zoom = "4"; });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  for (const name of ["Choose Basic", "Choose Standard", "Choose Pro"]) {
+  for (const name of ["Choose Basic", "Choose Standard", "Coming soon"]) {
     const button = page.locator("#pricing").getByRole("button", { name, exact: true });
     await button.scrollIntoViewIfNeeded();
     await expect(button).toBeInViewport({ ratio: 1 });
@@ -265,21 +266,22 @@ test("public landing visual regression", async ({ page }, testInfo) => {
   });
 });
 
-test("homepage shows all three monthly branch plans with direct plan actions", async ({ page }, testInfo) => {
+test("homepage offers Basic and Standard and previews Pro", async ({ page }, testInfo) => {
   await page.goto("/");
   const pricing = page.locator("main #pricing");
   await expect(page.locator("#pricing")).toHaveCount(1);
-  await expect(pricing).toContainText("Choose Basic, Standard or Pro for each branch.");
+  await expect(pricing).toContainText("Choose Basic or Standard for each branch.");
   for (const [name, amount] of [["Basic", "₹99"], ["Standard", "₹299"], ["Pro", "₹499"]] as const) {
     const card = pricing.getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
     await expect(card.getByText(amount, { exact: true })).toBeVisible();
     await expect(card.getByText("Per billable branch / month", { exact: true })).toBeVisible();
-    await expect(card.getByRole("button", { name: `Choose ${name}`, exact: true })).toBeEnabled();
+    if (name === "Pro") await expect(card.getByRole("button", { name: "Coming soon", exact: true })).toBeDisabled();
+    else await expect(card.getByRole("button", { name: `Choose ${name}`, exact: true })).toBeEnabled();
     await card.screenshot({ path: testInfo.outputPath(`homepage-${name.toLowerCase()}.png`) });
   }
-  await expect(pricing).toContainText("Eligible new owners can try Basic, Standard or Pro for 30 days");
+  await expect(pricing).toContainText("Eligible new owners can try Basic or Standard for 30 days");
   await expect(pricing).toContainText("Everything in Standard, plus WhatsApp integration and automation.");
-  await expect(pricing).toContainText("unlimited messages are not included");
+  await expect(pricing).toContainText("Unlimited messages are not included");
   await expect(pricing.getByRole("link", { name: "View pricing", exact: true })).toHaveAttribute("href", "/pricing");
   await pricing.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("homepage-plans.png") });
@@ -290,7 +292,8 @@ test("public pricing exposes Basic, Standard and Pro with their separate capabil
   for (const [name, amount] of [["Basic", "₹99"], ["Standard", "₹299"], ["Pro", "₹499"]] as const) {
     const card = page.locator("#pricing").getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
     await expect(card.getByText(amount, { exact: true })).toBeVisible();
-    await expect(card.getByRole("button", { name: `Choose ${name}`, exact: true })).toBeVisible();
+    if (name === "Pro") await expect(card.getByRole("button", { name: "Coming soon", exact: true })).toBeDisabled();
+    else await expect(card.getByRole("button", { name: `Choose ${name}`, exact: true })).toBeVisible();
   }
   await expect(page.getByText(/Agent Control/i)).toHaveCount(0);
   for (const capability of [
@@ -313,17 +316,19 @@ test("public pricing exposes Basic, Standard and Pro with their separate capabil
   await expect(basic.getByText("Spreadsheet import", { exact: true })).toBeVisible();
   await expect(standard.getByText("Not included in Standard", { exact: true })).toHaveCount(1);
   await expect(pro.getByText(/Not included/)).toHaveCount(0);
-  await expect(pro).toContainText("WhatsApp requires integration setup and rollout availability.");
+  await expect(pro).toContainText("Pro is coming soon. WhatsApp automation is on hold.");
+  await expect(page.getByRole("columnheader", { name: "Pro Coming soon" })).toBeVisible();
   await expect(page.getByText(/billable branch \/ month/)).toHaveCount(3);
   await expect(page.getByText("Organization-wide plan, priced per active branch")).toHaveCount(0);
   const example = page.locator("#branch-billing");
   await expect(example).toContainText("Each branch has its own charge and invoice, and renewal dates can differ.");
-  await expect(example).toContainText("Together these plans cost ₹897 per month before tax. Each branch is billed separately.");
+  await expect(example).toContainText("Together these plans cost ₹398 per month before tax. Each branch is billed separately.");
+  await expect(example).not.toContainText("One Pro branch");
   await page.screenshot({ path: testInfo.outputPath("public-pricing.png"), fullPage: true });
 });
 
 for (const route of ["/", "/pricing"]) {
-  for (const [label, planId] of [["Choose Basic", "BASIC"], ["Choose Standard", "STANDARD"], ["Choose Pro", "PRO"]] as const) {
+  for (const [label, planId] of [["Choose Basic", "BASIC"], ["Choose Standard", "STANDARD"]] as const) {
     test(`${route} ${label} preserves the signed-out selected-plan continuation`, async ({ page }) => {
       test.skip(!hasClerkCredentials(), "Clerk credentials are required to verify the signed-out plan journey.");
       await page.goto(route);
@@ -499,7 +504,7 @@ test("the pricing bookmark reaches the homepage plans and keyboard access opens 
   await expect(page.locator("#pricing")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Choose Basic", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose Standard", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Choose Pro", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Coming soon", exact: true })).toBeDisabled();
 });
 
 test("standalone pages link to the setup walkthrough with working history", async ({ page }) => {

@@ -8,6 +8,8 @@ import {
   WhatsAppReportService,
 } from "@/services/whatsappReport.service";
 
+vi.mock("@/lib/whatsappRelease", () => ({ WHATSAPP_RELEASE_HELD: false }));
+
 const mocks = vi.hoisted(() => ({
   getDailyReportMetrics: vi.fn(),
 }));

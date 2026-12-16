@@ -696,7 +696,7 @@ function BranchSettingsContent({ branchId, access }: { branchId: string; access:
                                 onChange={value => updateForm("aiEnabled", value)}
                                 disabled={!hasAiAccess || mutationsDisabled}
                                 label={!hasAiAccess ? t("AI requires the Standard plan") : form.aiEnabled ? t("AI generation enabled") : t("AI generation disabled")}
-                                description={!hasAiAccess ? t.owned("This branch needs Standard or Pro for AI reports.") : form.aiEnabled ? t("Branch AI reports can run using the current branch data.") : t("AI report generation will return a disabled state for this branch.")}
+                                description={!hasAiAccess ? t.owned("Standard includes AI reports for this branch.") : form.aiEnabled ? t("Branch AI reports can run using the current branch data.") : t("AI report generation will return a disabled state for this branch.")}
                             />
                         </SettingsField>
                     ) : (

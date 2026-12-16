@@ -122,6 +122,12 @@ function review(args) {
         console.log("Inspect untracked additions manually. The palette guard checks tracked changes only.");
         console.log("node tests/shared-system/check-presentation.mjs " + base);
     }
+    if (ui.some(path => /billing|branchcapabilities|createbranchdialog|onboardingwizard|i18n\/onboarding/i.test(path))) {
+        for (const [directory, spec] of [["billing-verification", "billing.spec.ts"], ["onboarding-browser", "onboarding.spec.ts"]]) {
+            const fixture = "tests/" + directory + "/playwright.config.ts";
+            if (has(fixture) && has("tests/" + directory + "/" + spec)) console.log(runner + "pnpm exec playwright test --config " + fixture + " " + spec);
+        }
+    }
     const shared = "tests/shared-system/playwright.config.ts";
     if (has(shared) || has(config)) {
         console.log("Keep captures separate from previous runs and owner review evidence.");

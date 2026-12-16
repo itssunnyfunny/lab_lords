@@ -10,7 +10,7 @@ import { BillingExperienceService } from "@/services/billingExperience.service";
 import { projectDirectoryBilling } from "@/services/branchBillingDirectory.service";
 import { OrganizationAccessNotFoundError } from "@/lib/organizationErrors";
 import { billingHttpStatus } from "@/lib/billingHttp";
-import { isCheckoutBillingPlanId } from "@/lib/billingPlans";
+import { isBillingPlanId } from "@/lib/billingPlans";
 
 // Correctly type the params as a Promise for Next.js 15+
 interface Params {
@@ -68,8 +68,8 @@ export async function POST(req: Request, { params }: Params) {
         }
 
         const body = await req.json();
-        if (!isCheckoutBillingPlanId(body.futurePlan)) {
-            return NextResponse.json({ error: "Choose Basic, Standard or Pro for this branch." }, { status: 400 });
+        if (!isBillingPlanId(body.futurePlan)) {
+            return NextResponse.json({ error: "Choose Basic or Standard for this branch." }, { status: 400 });
         }
 
         const nameResult = validateRequiredText(body.name, "Branch name", 120);

@@ -3,6 +3,8 @@ import { processWebhookEvents } from "@/services/whatsappWebhook.service";
 import { createTestWorld } from "@/tests/factories";
 import { disconnectDatabase, resetDatabase, testPrisma } from "@/tests/setup/db";
 
+vi.mock("@/lib/whatsappRelease", () => ({ WHATSAPP_RELEASE_HELD: false }));
+
 describe("WhatsApp inbound identity across envelopes", () => {
   beforeEach(async () => { await resetDatabase(); vi.stubEnv("WHATSAPP_REPORTS_ENABLED", "true");
     vi.stubEnv("WHATSAPP_INTEGRATION_ENABLED", "true"); });

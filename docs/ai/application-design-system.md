@@ -548,4 +548,6 @@ The import workspace follows the active branch in all three plans. The switcher
 uses the authorized directory and resolves the destination before restoring a
 page or form. Account Billing keeps the selected organization and branch in the
 URL and labels its prices, operations and invoices with that scope.
+Use the visible catalogue to show plans and check checkout eligibility separately. A coming-soon plan keeps its label and a disabled action or static preview. Preserve the actual current plan on existing mandates. The [billing fixture](../../tests/billing-verification/billing.spec.ts) covers language, stale links and current plans. The [onboarding fixture](../../tests/onboarding-browser/onboarding.spec.ts) verifies the submitted trial and future plan.
+
 See [local verification and rollout](../billing/independent-branch-rollout.md).

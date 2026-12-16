@@ -382,6 +382,25 @@ describe("independent branch evidence", () => {
     return () => BillingExperienceService.getBillingExperience(branch.organizationId, "owner_1", branch.id);
   }
 
+  it("shows an existing Pro mandate but drops a stale Pro preference and checkout actions", async () => {
+    const branch = independentBranch("selected", "PRO");
+    const read = ownerReads(branch);
+    await expect(read()).resolves.toMatchObject({
+      effectivePlan: "PRO", selectedPostTrialPlan: "PRO", authorizationStatus: "AUTHORIZED",
+    });
+    Object.assign(branch.billingAgreement, { subscription: null });
+    await expect(read()).resolves.toMatchObject({
+      selectedPostTrialPlan: null, paymentAction: "CHOOSE_PLAN", projectedUnitAmount: 0,
+    });
+    const old = organization().pendingSubscriptionReplacement.replacementBillingChange;
+    mocks.latestChange.mockResolvedValue({ ...old, operationStatus: "CHECKOUT_OPEN" });
+    await expect(read()).resolves.toMatchObject({
+      latestOperation: { toPlan: "PRO" }, paymentAction: "WAIT_FOR_CONFIRMATION",
+    });
+    mocks.latestChange.mockResolvedValue({ ...old, operationStatus: "FAILED" });
+    await expect(read()).resolves.toMatchObject({ paymentAction: "CHOOSE_PLAN" });
+  });
+
   it("offers recovery after the local deadline only for the unpaid current branch mandate", async () => {
     const branch = independentBranch("selected", "STANDARD");
     const subscription = Object.assign(branch.billingAgreement.subscription, {

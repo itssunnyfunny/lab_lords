@@ -1,6 +1,9 @@
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const release = vi.hoisted(() => ({ WHATSAPP_RELEASE_HELD: false }));
+vi.mock("@/lib/whatsappRelease", () => release);
+
 const mocks = vi.hoisted(() => {
   const tx = {
     whatsAppInboundMessageReceipt: { createMany: vi.fn() },
@@ -153,6 +156,7 @@ function templateEnvelope(field: string, value: Record<string, unknown>) {
 }
 
 beforeEach(() => {
+  release.WHATSAPP_RELEASE_HELD = false;
   mocks.tx.whatsAppInboundMessageReceipt.createMany.mockResolvedValue({ count: 1 });
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
@@ -454,6 +458,7 @@ describe("WhatsApp webhook durable processing", () => {
   });
 
   it("continues signed status projection after migration when every write kill switch is off", async () => {
+    release.WHATSAPP_RELEASE_HELD = true;
     vi.stubEnv("WHATSAPP_META_MESSAGE_WRITES_ENABLED", "false");
     mocks.schemaProbe.mockResolvedValue(true);
     mocks.tx.whatsAppMessage.findFirst.mockResolvedValue({ id: "message_kill_switch" });
@@ -574,7 +579,9 @@ describe("WhatsApp webhook durable processing", () => {
     }));
   });
 
-  it("opts out all sender-scoped consent types and disables mappings for exact STOP", async () => {
+  it("opts out all sender-scoped consent types and disables mappings for exact STOP during the release hold", async () => {
+    release.WHATSAPP_RELEASE_HELD = true;
+    mocks.schemaProbe.mockResolvedValue(true);
     mocks.tx.whatsAppConsent.findUnique.mockResolvedValue(null);
     mocks.tx.whatsAppConsent.create
       .mockResolvedValueOnce({ id: "consent_operational", policyVersion: null })

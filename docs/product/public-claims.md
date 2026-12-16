@@ -1,5 +1,22 @@
 # Public wording and feature claims
 
+## Pro and WhatsApp on hold · local, 16 December 2026
+
+The owner has paused new Pro trials and subscriptions. This supersedes the
+earlier three-plan offer in the [November review](#independent-branch-plans--local-review-25-november-2026).
+It does not establish a production release or a launch date.
+
+- Home and Pricing now say “Choose Basic or Standard for each branch” and
+  “Try Basic or Standard for 30 days”. The Pro card retains its catalogue
+  price and shows “Coming soon” in place of “Choose Pro”. The note begins
+  “Pro is coming soon. WhatsApp automation is on hold.” The comparison
+  labels the Pro column and the two-branch example totals ₹398 before tax.
+- Features shows the available plans. The FAQ labels the Pro price
+  “Pro (Coming soon)” and limits the trial answer to Basic or Standard.
+  Setup, solution pages, pricing metadata, Hindi and Hinglish match.
+  These are new-customer choices. Existing account history and plan
+  entitlements remain separate from public availability.
+
 ## Desk workflow presentation · 14 December 2026
 
 Home, Features, Pricing and FAQ keep their existing wording. The local
@@ -308,8 +325,8 @@ The repository establishes product facts, not a new marketing tone.
   or database check. No production data, saved environment or provider state was
   read or changed by this content task.
 - **Still unconfirmed:** deployed import availability and the independent
-  WhatsApp delivery/automation/report/notice gates and commercial rollout. Do not
-  expand their public promises or label them unavailable/coming soon. Physical
+  WhatsApp delivery/automation/report/notice gates. The owner’s December hold
+  now governs public Pro wording. Physical
   camera/printer behaviour and native device sharing were not exercised here.
 - The GitHub CLI was unauthenticated, GitHub search returned no results, and
   Vercel project-detail lookup returned `INVALID_ARGUMENT`. The successful
@@ -339,7 +356,7 @@ evidence for a feature does not establish production release of this catalogue.
 | Reports and AI assistance / implemented in deployed code | `lib/billingPlans.ts`, AI report page/service and branch capability policy | Standard or Pro; analytics and payment-view permission; advisory output | Current production revision; no provider generation executed here | Read summaries of recorded figures and review them alongside your library's records. | Features, Pricing, FAQ |
 | Reviewed spreadsheet import | `lib/importFeature.ts`, `importing/`, import routes | Basic, Standard and Pro with student permission, branch writability, row-specific permissions and the plan mutation limit | Source and local verification, deployment unconfirmed | Reviewed spreadsheet import in every plan. No new claim for PDF beta, OCR, every format or whole-file rollback | Home/Features/Pricing/FAQ/setup copy |
 
-| WhatsApp / implemented, independently gated; commercial availability unknown | `lib/whatsappFeature.ts`, `services/whatsapp*.ts`, public catalogue filtering | Pro entitlement plus separate permissions, flags, mode/canaries, consent and templates | No fresh gate/provider/delivery evidence | Pro includes conditional integration/automation entitlement; setup/rollout and usage terms apply. No unlimited messages or delivery guarantee | Home, Pricing and conditional Pro plan description |
+| WhatsApp / on hold | `lib/whatsappFeature.ts`, `services/whatsapp*.ts`, public catalogue filtering | Pro entitlement plus separate permissions, flags, mode/canaries, consent and templates | Local hold, no fresh delivery evidence | Pro is coming soon. WhatsApp automation is on hold. Messaging charges and usage terms will apply. Unlimited messages are not included. | Home, Pricing and the Pro plan description |
 | Standalone AI Messages / retired in current branch | Authenticated 410 routes; AI draft generation removed; historical drafts retained | AI Reports remain available to Standard and Pro with existing permissions | Local implementation, not release evidence | Home, Features, Pricing, FAQ and fee-reminder copy describe AI reports only; no message drafting claim | Features, Pricing, FAQ, Terms and fee-reminder solution |
 
 ## Meaning to preserve

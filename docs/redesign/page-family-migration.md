@@ -1,5 +1,15 @@
 # Application page-family migration
 
+## Pro and WhatsApp hold
+
+On 16 December 2026 the local checkout based on `59358fd7` marked Pro as coming soon in English, Hindi and Hinglish. Public pricing, branch creation, trial selection and Account Billing retain Basic and Standard. The [four scheduled jobs](../production-runbook.md#vercel-schedules) exclude WhatsApp. The former five-minute sender no longer requires a merge hold. See the [public copy record](../product/public-claims.md). Owner review and deployment remain separate.
+
+Local verification used a sample owner and a fresh disposable PostgreSQL instance. The 1,185-test unit selection passed, followed by a focused 72-test run that included the new Pro sales cases. All 317 integration cases passed. Lint, the presentation guard and the offline production build passed. The homepage baselines were reviewed at 390 and 1440px, then verified with updates off. Four signed-out Clerk continuation cases were skipped in the offline configuration.
+
+The ignored gallery under `test-results/pro/gallery` compares five views at 320, 390, 834 and 1440px. The interactive comparison covers pricing, an old Pro link, trial selection and the branch plan menu. Shared checkout validation used the Windows launcher until a separate interactive preview held the slot. The owner authorized serial checks outside the launcher for the remainder of this task.
+
+The browser checks passed for billing (21), onboarding (10), public pages (28) and branch navigation (16). The navigation fixture verifies direct plan URLs. The billing fixture simulates the payment script for button clicks. The pending-save test now follows the existing workspace confirmation after saving before checking the Basic hold notice. It passed at all four widths. No workspace transition logic changed.
+
 ## Monthly fee choices during seat changes · 16 December 2026
 
 At `1733c708` the 390px browser checks reproduced two mismatches.
@@ -297,8 +307,7 @@ preserve the advertised capabilities. Deploy the attendance handler and
 controls together as described in the [runbook](../production-runbook.md#student-self-check-in).
 No new schema, migration, environment or scheduling change is needed.
 Live Clerk, physical devices, owner approval and deployment remain open.
-Keep the five-minute WhatsApp schedule and hold the merge until hosting
-supports it.
+The [16 December hold](#pro-and-whatsapp-hold) supersedes the earlier merge restriction for the five-minute WhatsApp sender.
 
 ## Basic student actions · 15 December 2026
 
@@ -329,7 +338,7 @@ Reports and 24 screenshot pairs are under `test-results/basic-repair-1215`.
 Only signed-in Basic presentation changed. Home, Features, Pricing and
 FAQ need no copy changes. Physical device and owner review remain open.
 The Vercel deployment of the preceding revision failed after compilation.
-The existing five-minute WhatsApp sender schedule is unchanged.
+The sender was still scheduled on that revision. See the later [Pro and WhatsApp hold](#pro-and-whatsapp-hold).
 
 ## Calendar draft protection and public pages · 15 December 2026
 

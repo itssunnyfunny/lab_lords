@@ -42,7 +42,7 @@ async function choosePlan(page: Page, plan: string) {
     await page.getByRole("button").filter({ has: page.getByText(plan, { exact: true }) }).click();
 }
 
-for (const plan of ["Basic", "Standard", "Pro"]) test(`single-session ${plan} setup has explicit fees and no unwanted combinations`, async ({ page }, testInfo) => {
+for (const plan of ["Basic", "Standard"]) test(`single-session ${plan} setup has explicit fees and no unwanted combinations`, async ({ page }, testInfo) => {
     const { submissions, errors } = await prepare(page);
     const capture = async (step: string) => {
         if (plan === "Basic") await page.locator('[data-app-design-pilot="workspace"]').last().screenshot({ path: testInfo.outputPath(`${step}.png`) });
@@ -55,6 +55,9 @@ for (const plan of ["Basic", "Standard", "Pro"]) test(`single-session ${plan} se
     await page.getByLabel("Student monthly fee (₹)", { exact: true }).fill("600");
     await capture("seats-timings");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(page.getByText("Coming soon", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button").filter({ has: page.getByText("Pro", { exact: true }) })).toHaveCount(0);
+    await expect(page.getByText("Choose this trial", { exact: true })).toHaveCount(2);
     await choosePlan(page, plan);
     await capture("trial");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -189,6 +192,7 @@ for (const language of ["hi", "hinglish"] as const) test(`${language} setup vali
     await page.getByRole("button", { name: tr("Continue"), exact: true }).click();
     await expect(page.getByText(tr("Enter a monthly fee, or enter 0 for no fee."), { exact: true })).toBeVisible();
     await singleSession(page, language);
+    await expect(page.getByText(tr("Coming soon"), { exact: true })).toBeVisible();
     await choosePlan(page, "Basic");
     await page.getByRole("button", { name: tr("Back"), exact: true }).click();
     await expect(page.getByLabel(tr("Student monthly fee (₹)"), { exact: true })).toHaveValue("600");
