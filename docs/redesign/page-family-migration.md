@@ -1,5 +1,44 @@
 # Application page-family migration
 
+## Basic daily work on phones and desktop · 16 December 2026
+
+Compared with `59358fd7`, the four Basic destinations still use the Basic
+palette, navigation and services. Overview links to the records behind the
+counts. The student list keeps filters across profile visits. Profiles group
+seat and shift information, monthly fees and outstanding dues. Student and
+setup forms explain invalid values in place and keep independent drafts.
+
+Seat selection works in either order for an unseated student. Changing the
+student, shift or source allocation invalidates the old seat. A long map has
+search and availability filters, plus repair controls for authorized staff.
+The shared choice control handles student and allocation selection. A recovered
+assignment refreshes the map without posting it again.
+
+Fees group balances and waivers by student. Partial payments show the resulting
+balance, retain amounts typed before changing the selected dues and identify
+locker rents. The history list supports retry without dropping earlier pages.
+The existing receipt and collection services remain authoritative.
+
+The worktree doctor, scoped lint, 39 database-free unit tests, presentation
+guard against `59358fd7` and offline production build passed. In the
+visual-consistency suite, 66 Basic checks passed at 390 and 1440px. Another
+17 targeted checks passed at 320 and 834px. Seven viewport-specific cases
+skipped their inapplicable widths. The comparison covered ten paired screens
+at all four widths, Hindi and Hinglish at 320px, payment and receipt updates,
+and admission through seat assignment, moving and reactivation. Its first
+capture stopped at the browser's unsaved-seat prompt. The harness now
+accepts that prompt between isolated samples. All 18 authenticated Basic
+browser cases passed with a Clerk development owner and a disposable
+PostgreSQL database created from the current migrations. The lifecycle
+check assigns a seat through the signed-in branch API. The receipt check
+creates its own collection. All 25 Basic service tests passed on a separate
+disposable database. Local commands and results are in the ignored
+`test-results/basic-plan-1216/checks.md`.
+
+The original and updated local examples use synthetic records. No change to
+plan entitlements, prices or customer promises requires copy changes on Home,
+Features, Pricing or FAQ. Visual approval and release remain pending.
+
 ## Monthly fee choices during seat changes · 16 December 2026
 
 At `1733c708` the 390px browser checks reproduced two mismatches.
