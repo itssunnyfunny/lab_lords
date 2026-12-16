@@ -1,28 +1,13 @@
 "use client";
-import { useId, useRef, useState } from "react";
+import { useId } from "react";
 import { LANGUAGE_OPTIONS, type InterfaceLanguage } from "@/lib/i18n/language";
 import { translate } from "@/lib/i18n";
-import { notifyUserPreferencesChanged, useUserPreferences } from "./UserPreferencesApplier";
+import { useLanguagePreference } from "./useLanguagePreference";
 import { formControlClass } from "@/components/ui/formSurface";
 
 export function LanguageControls({ documentOnly = false, compact = false }: { documentOnly?: boolean; compact?: boolean }) {
-    const preferences = useUserPreferences();
+    const { preferences, save, busy, result } = useLanguagePreference();
     const controlId = useId();
-    const [busy, setBusy] = useState(false);
-    const [result, setResult] = useState<"Saved" | "Unable to save language. Try again." | null>(null);
-    const inFlight = useRef(false);
-    async function save(field: "interfaceLanguage" | "documentLanguage", value: InterfaceLanguage) {
-        if (inFlight.current) return;
-        inFlight.current = true; setBusy(true); setResult(null);
-        try {
-            const response = await fetch("/api/users/me", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [field]: value }) });
-            if (!response.ok) throw new Error("save");
-            // Publish only the requested field. A concurrent profile save cannot change other purposes.
-            notifyUserPreferencesChanged({ [field]: value }, preferences.ownerKey);
-            setResult("Saved");
-        } catch { setResult("Unable to save language. Try again."); }
-        finally { inFlight.current = false; setBusy(false); }
-    }
     const fields = documentOnly ? ["documentLanguage"] as const : compact ? ["interfaceLanguage"] as const : ["interfaceLanguage", "documentLanguage"] as const;
     if (preferences.ownerKey === "signed-out") return null;
     return <div className={compact ? "max-w-32 text-xs" : "space-y-3 p-4 text-sm"}>
