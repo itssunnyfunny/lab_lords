@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/formSurface";
 import { FieldError, fieldErrorClass, fieldErrorProps, useInlineFieldErrors } from "@/components/ui/InlineFieldError";
 import { SeatPicker, shiftSelectionLabel, type ShiftCapacity } from "./SeatPicker";
+import { shiftFeeSelection } from "./shiftFeeSelection";
 import { FORM_LIMITS, parseIntegerField } from "@/lib/formValidation";
 import { cn } from "@/lib/utils";
 import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
@@ -107,11 +108,10 @@ export function UpdateAllocationDialog({
         resetFieldErrors();
     }, [isOpen, currentShiftIds, currentMultiShiftId, resetFieldErrors]);
 
-    const feeLinkLabel = selectedMultiShiftId
-        ? t("selected multi-shift")
-        : selectedShiftIds.length === 1
-            ? t("selected shift")
-            : null;
+    const { feeLinkLabel, feeLink } = shiftFeeSelection(
+        selectedShiftIds, selectedMultiShiftId, canManageStudentFees && linkFeeToSelection,
+    );
+    const manualFee = canManageStudentFees && !feeLink ? newFee : "";
 
     useEffect(() => {
         if (!feeLinkLabel) setLinkFeeToSelection(false);
@@ -145,8 +145,8 @@ export function UpdateAllocationDialog({
         if (!selectedSeatId || selectedShiftIds.length === 0) {
             errors.selection = "Select at least one shift and a seat.";
         }
-        const newFeeResult = newFee.trim() !== ""
-            ? parseIntegerField(newFee, "Monthly fee", { min: 0, max: FORM_LIMITS.moneyMax })
+        const newFeeResult = manualFee.trim() !== ""
+            ? parseIntegerField(manualFee, "Monthly fee", { min: 0, max: FORM_LIMITS.moneyMax })
             : null;
         if (newFeeResult && !newFeeResult.ok) errors.fee = newFeeResult.error;
         if (Object.values(errors).some(Boolean)) return { errors, newFeeResult: null };
@@ -169,20 +169,10 @@ export function UpdateAllocationDialog({
         if (!moveCompleted.current && !moveCommand.current) {
             const result = validateForm();
             if (Object.values(result.errors).some(Boolean)) return;
-            pendingFeeBody.current = canManageStudentFees && (linkFeeToSelection || newFee.trim() !== "")
-                ? JSON.stringify({
-                    id: studentId,
-                    ...(linkFeeToSelection && selectedMultiShiftId
-                        ? { feeLinkedShiftId: null, feeLinkedMultiShiftId: selectedMultiShiftId }
-                        : linkFeeToSelection && selectedShiftIds.length === 1
-                            ? { feeLinkedShiftId: selectedShiftIds[0], feeLinkedMultiShiftId: null }
-                            : {
-                                monthlyFee: result.newFeeResult?.ok ? result.newFeeResult.value : undefined,
-                                feeLinkedShiftId: null,
-                                feeLinkedMultiShiftId: null,
-                            }),
-                })
-                : null;
+            const feeChange = feeLink ?? (result.newFeeResult?.ok
+                ? { monthlyFee: result.newFeeResult.value, feeLinkedShiftId: null, feeLinkedMultiShiftId: null }
+                : null);
+            pendingFeeBody.current = feeChange ? JSON.stringify({ id: studentId, ...feeChange }) : null;
             moveCommand.current = {
                 key: crypto.randomUUID(),
                 ownerKey,
@@ -267,7 +257,7 @@ export function UpdateAllocationDialog({
         selectedShiftIds.some(id => !currentShiftIds.includes(id));
     const hasChanges = submitting || moveUncertain || (allocationUpdated
         ? !!pendingFeeBody.current
-        : selectionChanged || linkFeeToSelection || newFee !== "");
+        : selectionChanged || !!feeLink || manualFee !== "");
 
     return (
         <Dialog
@@ -324,7 +314,7 @@ export function UpdateAllocationDialog({
                     />
                     <FieldError id="update-allocation-selection-error" error={selectionError} />
 
-                    {canManageStudentFees && feeLinkLabel && (
+                    {canManageStudentFees && (
                         <div className={cn("ui-seat-fee-edit mt-5 space-y-3 p-4", formSurfaceClass)}>
                             <div className="flex items-center gap-3">
                                 <label htmlFor="update-allocation-fee" className={cn("whitespace-nowrap text-xs", formHelpTextClass)}>
@@ -342,11 +332,11 @@ export function UpdateAllocationDialog({
                                         max={FORM_LIMITS.moneyMax}
                                         step={1}
                                         inputMode="numeric"
-                                        value={newFee}
-                                        disabled={linkFeeToSelection}
+                                        value={manualFee}
+                                        disabled={!!feeLink}
                                         onChange={e => { setNewFee(e.target.value); setSubmitError(null); }}
                                         onBlur={() => markTouched("fee")}
-                                        placeholder={linkFeeToSelection ? t("Linked to shift price") : t("Update fee (optional)")}
+                                        placeholder={feeLink ? t("Linked to shift price") : t("Update fee (optional)")}
                                         className={cn(formControlClass, "py-2 pl-10 pr-3 text-sm", fieldErrorClass(feeError))}
                                         {...fieldErrorProps("update-allocation-fee-error", feeError)}
                                     />
@@ -354,15 +344,17 @@ export function UpdateAllocationDialog({
                             </div>
                             <FieldError id="update-allocation-fee-error" error={feeError} />
 
-                            <label className="ui-seat-fee-link group flex w-max cursor-pointer items-center gap-3">
-                                <input
-                                    type="checkbox"
-                                    checked={linkFeeToSelection}
-                                    onChange={(e) => setLinkFeeToSelection(e.target.checked)}
-                                    className={formCheckboxClass}
-                                />
-                                <span className={cn("text-sm font-medium transition-colors group-hover:text-[color:var(--ui-form-accent-hover)]", formLabelClass)}>{t("Link monthly fee to {feeLinkLabel} price", { feeLinkLabel: feeLinkLabel })}</span>
-                            </label>
+                            {feeLinkLabel && (
+                                <label className="ui-seat-fee-link group flex w-max cursor-pointer items-center gap-3">
+                                    <input
+                                        type="checkbox"
+                                        checked={!!feeLink}
+                                        onChange={(e) => setLinkFeeToSelection(e.target.checked)}
+                                        className={formCheckboxClass}
+                                    />
+                                    <span className={cn("text-sm font-medium transition-colors group-hover:text-[color:var(--ui-form-accent-hover)]", formLabelClass)}>{t("Link monthly fee to {feeLinkLabel} price", { feeLinkLabel: t(feeLinkLabel) })}</span>
+                                </label>
+                            )}
                         </div>
                     )}
 

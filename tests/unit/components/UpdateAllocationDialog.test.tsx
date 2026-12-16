@@ -204,7 +204,9 @@ describe("allocation move partial success", () => {
             type: "MULTISHIFT", shiftId: "full_day", name: "Full day", componentShiftIds: ["morning", "evening"],
         } as ShiftCapacity);
         view.picker().props.onSelectSeat("seat_2");
+        view.fee("-1"); // Only the selected fee source should be validated or submitted.
         view.render().find(element => element.props.type === "checkbox")!.props.onChange!({ target: { checked: true, value: "" } });
+        expect(view.input()!.props).toMatchObject({ disabled: true, value: "", placeholder: "Linked to shift price" });
         await view.confirm().props.onClick!();
         // Parent rerenders with a new array must not reset completed progress.
         view.props.currentShiftIds = ["morning"];

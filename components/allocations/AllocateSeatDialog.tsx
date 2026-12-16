@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/formSurface";
 import { FieldError, useInlineFieldErrors } from "@/components/ui/InlineFieldError";
 import { SeatPicker, shiftSelectionLabel, type ShiftCapacity } from "./SeatPicker";
+import { shiftFeeSelection } from "./shiftFeeSelection";
 import { cn } from "@/lib/utils";
 import { getStudentDisplayName } from "@/lib/studentRoster";
 import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
@@ -125,11 +126,9 @@ export function AllocateSeatDialog({
         resetFieldErrors,
     ]);
 
-    const feeLinkLabel = selectedMultiShiftId
-        ? t("selected multi-shift")
-        : selectedShiftIds.length === 1
-            ? t("selected shift")
-            : null;
+    const { feeLinkLabel, feeLink } = shiftFeeSelection(
+        selectedShiftIds, selectedMultiShiftId, canLinkFee && linkFeeToSelection,
+    );
 
     useEffect(() => {
         if (!feeLinkLabel) setLinkFeeToSelection(false);
@@ -259,12 +258,8 @@ export function AllocateSeatDialog({
                     const data = await res.json().catch(() => ({}));
                     throw new Error(data.error || "Failed to allocate seat");
                 }
-                if (canLinkFee && linkFeeToSelection) {
-                    feeBody = JSON.stringify({
-                        id: sid,
-                        feeLinkedShiftId: selectedMultiShiftId ? null : selectedShiftIds[0],
-                        feeLinkedMultiShiftId: selectedMultiShiftId,
-                    });
+                if (feeLink) {
+                    feeBody = JSON.stringify({ id: sid, ...feeLink });
                     setPendingFeeBody(feeBody);
                 }
             }
@@ -299,7 +294,7 @@ export function AllocateSeatDialog({
     const effectiveStudentId = preselectedStudentId ?? studentId;
     const effectiveStudentName = studentName;
     const hasStudent = !!effectiveStudentId;
-    const hasChanges = submitting || !!pendingFeeBody || linkFeeToSelection ||
+    const hasChanges = submitting || !!pendingFeeBody || !!feeLink ||
         effectiveStudentId !== (preselectedStudentId ?? "") ||
         selectedSeatId !== (preselectedSeatId ?? null) ||
         selectedMultiShiftId !== (preselectedMultiShiftId ?? null) ||
@@ -425,11 +420,11 @@ export function AllocateSeatDialog({
                                 <label className={cn("ui-seat-fee-link group flex w-max cursor-pointer items-center gap-3 px-4 py-3", formSurfaceClass, formSurfaceHoverClass)}>
                                     <input
                                         type="checkbox"
-                                        checked={linkFeeToSelection}
+                                        checked={!!feeLink}
                                         onChange={(e) => setLinkFeeToSelection(e.target.checked)}
                                         className={formCheckboxClass}
                                     />
-                                    <span className="text-sm font-medium text-[color:var(--ui-form-label-strong)] transition-colors group-hover:text-[color:var(--ui-form-accent-hover)]">{t("Link monthly fee to {feeLinkLabel} price", { feeLinkLabel: feeLinkLabel })}</span>
+                                    <span className="text-sm font-medium text-[color:var(--ui-form-label-strong)] transition-colors group-hover:text-[color:var(--ui-form-accent-hover)]">{t("Link monthly fee to {feeLinkLabel} price", { feeLinkLabel: t(feeLinkLabel) })}</span>
                                 </label>
                             )}
                         </fieldset>
