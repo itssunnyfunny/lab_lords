@@ -24,7 +24,7 @@ import { StudentMark } from "@/components/ui/StudentMark";
 import { activeAllocations, loadBasicData, type BasicData } from "./data";
 import { basicRequest, useBasicOperation } from "./useBasicOperation";
 import { BasicStudentForm, type StudentInput } from "./BasicStudentForm";
-import { BasicHistory, BasicPaymentForm, BasicReceipt, useBasicFormat } from "./BasicFees";
+import { BasicFees, FeeDetails, BasicHistory, BasicPaymentForm, BasicReceipt, useBasicFormat } from "./BasicFees";
 import { BasicSeatMap, type BasicSeatChoice } from "./BasicSeats";
 import { BasicSetup, useBasicSetupDrafts } from "./BasicSetup";
 import { BasicStudentStatus } from "./BasicStudentStatus";
@@ -35,6 +35,7 @@ import { parseStudentRejoiningDate, validateStudentRejoiningDate } from "@/utils
 import { BasicAdmissionReview } from "./BasicAdmissionReview";
 import "@/styles/basic-product.css";
 import "@/styles/basic-forms.css";
+import "@/styles/basic-fees.css";
 import { useBasicNavigationGuard } from "./useBasicNavigationGuard";
 import { accountBillingHref } from "@/lib/accountNavigation";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -283,9 +284,8 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const blockedPageReason = pageDecision.reason ?? "This feature requires the Standard plan.";
     const pageAllowed=area==="imports" ? hasBranchCapability(access,"importView") : area==="setup" ? access.permissions.manage_branch : areas.some(a=>a.key===area && hasBranchCapability(access,a.capability));
     const roster=(data?.students??[]).filter(s=>(s.name+" "+(s.phone??"")).toLowerCase().includes(query.toLowerCase()));
-    const feeStudents=[...new Map(feeRows.map(p=>[p.studentId,{id:p.studentId,name:p.student?.name??data?.students.find(s=>s.id===p.studentId)?.name??t("Student")}])).values()].filter(s=>s.name.toLowerCase().includes(query.toLowerCase()));
     const modalStudent=modal?.kind==="student"?data?.students.find(s=>s.id===modal.id):undefined;
-    const paymentStudent=modal?.kind==="payment"?data?.students.find(s=>s.id===modal.id):undefined;
+    const paymentStudent=modal?.kind==="payment" && hasBranchCapability(access, "studentsView") ? data?.students.find(s=>s.id===modal.id):undefined;
     return <div className="bp-prototype" data-basic-workspace><RouteTitleUpdater basic />
         <a href="#bp-main" className="bp-skip">{t.owned("Skip to content")}</a>
         <div className="bp-app">
@@ -377,21 +377,10 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                             {selected&&can("paymentsView")&&can("studentsView")&&<button className="bp-text-button" onClick={()=>go(root+"/students/"+selected.id)}>{t.owned("Review student fees")}<ArrowRight size={17}/></button>}
                         </aside></div>
                     </>}
-                    {area==="fees"&&<><div className="bp-page-heading"><div><h1>{t.owned("Student fees")}</h1><p>{t.owned("A clear view of what’s paid and what’s left.")}</p></div><button className="bp-button bp-button-secondary" disabled={disabled||!can("paymentsGenerate")} onClick={async()=>{const result=await operation.run(operation.command("setup","/branches/"+access.branchId+"/payments/generate","POST",{}));if(result)setNotice(t.owned("Due fees refreshed."));}}>{t.owned("Refresh due fees")}</button></div>
-                        <div className="bp-fee-summary"><div><span>{t.owned("Left to collect")}</span><strong>{money(feeRows.reduce((sum,p)=>sum+remainingFee(p),0))}</strong></div><div><span>{t.owned("Received this month")}</span><strong>{money(data.summary.money?.collectedThisMonth??0)}</strong></div></div>
-                        <div className="bp-list-panel"><label className="bp-search"><Search size={18}/><input aria-label={t.owned("Search fees")} placeholder={t.owned("Find a student")} value={query} onChange={e=>{setQuery(e.target.value);setLimit(50);}}/></label>
-                            {feeStudents.slice(0,limit).map(s => {
-                                const due = balance(s.id);
-                                return <div className="bp-fee-row" key={s.id}>
-                                    <span className="bp-person"><StudentMark className="bp-avatar" name={s.name} /><strong>{s.name}</strong></span>
-                                    {due > 0 ? <>
-                                        <div className="bp-fee-amount"><strong>{money(due)}</strong><small>{t("Remaining due")}</small></div>
-                                        <button className="bp-button bp-button-secondary" disabled={disabled||!can("paymentsRecord")} onClick={()=>setModal({kind:"payment",id:s.id})}>{t.owned("Record payment")}</button>
-                                    </> : <span className="bp-fee-status is-paid">{t.owned("No outstanding dues")}</span>}
-                                </div>;
-                            })}
-                            {!feeStudents.length&&<p className="bp-empty">{t.owned("No student fees are waiting for payment.")}</p>}{feeStudents.length>limit&&<button className="bp-button" onClick={()=>setLimit(v=>v+50)}>{t("Load more")}</button>}
-                        </div><FeeDetails fees={feeRows}/><BasicHistory branchId={access.branchId} revision={revision} onReceipt={receipt=>setModal({kind:"receipt",receipt})}/>
+                    {area==="fees"&&<><div className="bp-page-heading"><div><h1>{t.owned("Student fees")}</h1></div><button className="bp-button bp-button-secondary" disabled={disabled||!can("paymentsGenerate")} onClick={async()=>{const result=await operation.run(operation.command("setup","/branches/"+access.branchId+"/payments/generate","POST",{}));if(result)setNotice(t.owned("Due fees refreshed."));}}>{t.owned("Refresh due fees")}</button></div>
+                        <BasicFees fees={feeRows} students={data.students} collectedThisMonth={data.summary.money?.collectedThisMonth}
+                            disabled={disabled || !can("paymentsRecord")} onRecord={id => setModal({kind:"payment", id})}
+                            branchId={access.branchId} revision={revision} onReceipt={receipt => setModal({kind:"receipt", receipt})} />
                     </>}
                     {area==="setup"&&<BasicSetup data={data} disabled={disabled||!can("settingsManage")} field={setup.field} onSave={async(url,method,body)=>{
                         if(!can("settingsManage")||disabled)return;
@@ -404,7 +393,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         </div></div>
         <nav className="bp-mobile-nav" aria-label={t("Daily navigation")}>{visibleAreas.map(({key,label,icon:Icon})=><Link key={key} href={root+(key?"/"+key:"")} aria-current={area===key?"page":undefined}><Icon size={20} aria-hidden="true"/><span>{t.owned(label)}</span></Link>)}</nav>
         {modal?.kind==="student"&&data&&<BasicStudentForm key={modal.id??"new"} student={modalStudent} defaultFee={data.branch.defaultFee??0} admissionFee={data.branch.defaultAdmissionFee??0} pending={operation.pending} locked={!!operation.saved||!can("studentsManage")} error={operation.error} onSave={(input,next)=>void saveStudent(input,next)} onRecover={operation.saved?()=>void recover():undefined} onClose={close} scope={scope} canAssign={can("allocationsManage")} onDirtyChange={changed=>changed?markDirty():clean()}/>}
-        {modal?.kind==="payment"&&<BasicPaymentForm key={modal.id} name={paymentStudent?.name??feeStudents.find(s=>s.id===modal.id)?.name??t("Student")} fees={studentFees(modal.id)} pending={operation.pending} locked={!!operation.saved||!can("paymentsRecord")} error={operation.error} onRecord={(amount,method,ids)=>void recordPayment(amount,method,ids)} onRecover={operation.saved?()=>void recover():undefined} onClose={close} onDirty={markDirty}/>}
+        {modal?.kind==="payment"&&<BasicPaymentForm key={modal.id} name={paymentStudent?.name??feeRows.find(p=>p.studentId===modal.id)?.student?.name??t("Student")} fees={studentFees(modal.id)} pending={operation.pending} locked={!!operation.saved||!can("paymentsRecord")} error={operation.error} onRecord={(amount,method,ids)=>void recordPayment(amount,method,ids)} onRecover={operation.saved?()=>void recover():undefined} onClose={close} onDirtyChange={changed=>changed?markDirty():clean()}/>}
         {modal?.kind==="status"&&data&&<BasicStudentStatus key={modal.id} name={data.students.find(s=>s.id===modal.id)?.name??t("Student")} status={modal.status} pending={operation.pending} locked={!!operation.saved||!can("studentsManage")} error={operation.error} onDirtyChange={changed=>changed?markDirty():clean()} onConfirm={date=>void changeStatus(date)} onRecover={operation.saved?()=>void recover():undefined} onClose={close}/>}
         {modal?.kind === "enrollments" && <BasicDialog title="Enrollment history" onClose={close}>
             <StudentEnrollmentHistory key={modal.id} branchId={access.branchId} studentId={modal.id} />
@@ -418,8 +407,4 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
             overlayClassName="app-design-pilot-overlay bp-prototype bp-modal-overlay" className="bp-modal-card" />
         {dirty&&<span className="bp-sr-only" role="status">{t.owned("Unsaved changes")}</span>}
     </div>;
-}
-function FeeDetails({fees}:{fees:BasicData["payments"]}) {
-    const t=useTranslation(),{money,feeDate:date}=useBasicFormat();
-    return <details className="bp-fee-details"><summary>{t.owned("Fee balances and waivers")}</summary>{fees.map(p=><div key={p.id}><strong>{p.student?.name} · {t.owned(studentFeeLabel(p.type))}</strong><p>{t("Due date")}: {date(p.dueDate)}{p.periodStart&&p.periodEnd&&<> · {t("Fee period")}: {date(p.periodStart)} – {date(p.periodEnd)}</>}</p><div className="ui-fee-state"><span>{t.owned(p.status)}</span>{p.status==="DUE"&&p.collectedAmount>0&&<span>{t("Partially paid")}</span>}{p.isOverdue&&<span>{t("Overdue")}</span>}</div><p>{t.owned("Billed")}: {money(p.amount)} · {t("Paid")}: {money(p.ledgerBacked?p.collectedAmount:p.status==="PAID"?p.amount:0)} · {t("Waived")}: {money(p.ledgerBacked?p.waivedAmount:p.status==="WAIVED"?p.amount:0)} · {t("Remaining due")}: {money(remainingFee(p))}</p></div>)}</details>;
 }
