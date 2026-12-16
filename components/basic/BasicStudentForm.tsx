@@ -1,43 +1,131 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { ArrowRight } from "lucide-react";
 import type { StudentListItem } from "@/lib/api/students";
+import { FORM_LIMITS, validateRequiredPhone } from "@/lib/formValidation";
 import { BasicDialog } from "./BasicDialog";
 import { useTranslation } from "@/components/settings/LocalizedText";
+
 export type StudentInput = { name: string; phone?: string; monthlyFee?: number; admissionFee?: number };
-export function BasicStudentForm({ student, defaultFee, admissionFee, pending, locked, error, onSave, onClose, scope, onDirty, onRecover }: {
-    student?: StudentListItem; defaultFee: number; admissionFee: number; pending: boolean; locked: boolean; error: string;
-    onSave: (input: StudentInput, chooseSeat: boolean) => void; onClose: () => void; scope: string; onDirty: () => void; onRecover?: () => void;
+type Fields = { name: string; phone: string; fee: string; admission: string };
+const keys = ["name", "phone", "fee", "admission"] as const;
+
+function restoreDraft(key: string, defaults: Fields): Fields {
+    try {
+        const stored = JSON.parse(sessionStorage.getItem(key) ?? "null");
+        const restored = { ...defaults };
+        for (const field of keys) {
+            if (typeof stored?.[field] === "string") restored[field] = stored[field];
+        }
+        return restored;
+    } catch {
+        return defaults;
+    }
+}
+
+export function BasicStudentForm({ student, defaultFee, admissionFee, canAssign, pending, locked, error, onSave, onClose, scope, onDirtyChange, onRecover }: {
+    student?: StudentListItem; defaultFee: number; admissionFee: number; canAssign: boolean; pending: boolean; locked: boolean; error: string;
+    onSave: (input: StudentInput, chooseSeat: boolean) => void; onClose: () => void; scope: string; onDirtyChange: (dirty: boolean) => void; onRecover?: () => void;
 }) {
-    const t = useTranslation();
+    const t = useTranslation(), id = useId();
     const draftKey = "basic-student-draft:v1:" + scope + ":" + (student?.id ?? "new");
-    const [draft] = useState(() => { try { return JSON.parse(sessionStorage.getItem(draftKey) ?? "null") as Record<string, string> | null; } catch { return null; } });
-    function changed(event: FormEvent<HTMLFormElement>) {
-        onDirty();
-        try { sessionStorage.setItem(draftKey, JSON.stringify(Object.fromEntries(new FormData(event.currentTarget)))); } catch { /* The navigation guard still protects this form. */ }
+    const defaults = { name: student?.name ?? "", phone: student?.phone ?? "", fee: String(student?.monthlyFee ?? defaultFee), admission: String(admissionFee) };
+    const [initial] = useState(() => restoreDraft(draftKey, defaults));
+    const restored = keys.some(key => initial[key] !== defaults[key]);
+    const [fields, setFields] = useState(initial);
+    const [submitted, setSubmitted] = useState(false);
+    const chooseSeat = !student && canAssign;
+    const phoneRequired = !student || student.phone !== null;
+    const phone = fields.phone.trim();
+    const phoneChanged = phone !== defaults.phone.trim();
+    const invalidPhone = (!student || phoneChanged) && (phoneRequired || !!phone) && !validateRequiredPhone(phone).ok;
+    const amountError = t.owned("Enter a whole amount from ₹0 to ₹1,00,00,000.");
+    function validFee(value: string) {
+        return /^\d+$/.test(value) && Number(value) <= FORM_LIMITS.moneyMax;
+    }
+    const errors = {
+        name: !fields.name.trim() ? t("{field} is required.", { field: t("Student name") }) : "",
+        phone: invalidPhone ? t("Enter a valid Indian mobile number.") : "",
+        fee: !validFee(fields.fee) ? amountError : "",
+        admission: !student && !validFee(fields.admission) ? amountError : "",
+    };
+    function field(name: keyof Fields) {
+        return {
+            id: id + name, name, value: fields[name],
+            "aria-invalid": submitted && !!errors[name],
+            "aria-describedby": [submitted && errors[name] && id + name + "-error", (name === "fee" || name === "admission") && id + name + "-help"].filter(Boolean).join(" ") || undefined,
+            onChange(event: React.ChangeEvent<HTMLInputElement>) {
+                const next = { ...fields, [name]: event.currentTarget.value };
+                setFields(next);
+                // A restored draft has already survived a confirmed close. Only new edits need another prompt.
+                const changed = keys.some(key => next[key] !== defaults[key]);
+                onDirtyChange(changed && keys.some(key => next[key] !== initial[key]));
+                try {
+                    if (changed) sessionStorage.setItem(draftKey, JSON.stringify(next));
+                    else sessionStorage.removeItem(draftKey);
+                } catch { /* The navigation guard still protects this form. */ }
+            },
+        };
+    }
+    function feedback(name: keyof Fields) {
+        return submitted && errors[name] && <p className="bp-error" id={id + name + "-error"}>{errors[name]}</p>;
     }
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         if (locked || pending) return;
-        const data = new FormData(event.currentTarget);
-        const phone = String(data.get("phone") ?? "").trim();
-        onSave({ name: String(data.get("name")).trim(), ...(phone ? { phone } : {}), ...(!student || Number(data.get("fee")) !== student.monthlyFee ? { monthlyFee: Number(data.get("fee")) } : {}), ...(!student ? { admissionFee: Number(data.get("admission")) } : {}) },
-            (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "seat");
+        setSubmitted(true);
+        const invalid = keys.find(key => errors[key]);
+        if (invalid) {
+            event.currentTarget.querySelector<HTMLInputElement>(`input[name="${invalid}"]`)?.focus();
+            return;
+        }
+        const monthlyFee = Number(fields.fee);
+        onSave({
+            name: fields.name.trim(),
+            ...(phone && phoneChanged ? { phone } : {}),
+            ...(!student || monthlyFee !== student.monthlyFee ? { monthlyFee } : {}),
+            ...(!student ? { admissionFee: Number(fields.admission) } : {}),
+        }, chooseSeat && (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "seat");
     }
     return <BasicDialog title={student ? "Edit student" : "Add a student"} onClose={onClose} pending={pending}>
-        <p className="bp-dialog-intro">{t.owned(student ? "Keep their details up to date." : "A few details, then we’ll find them a seat.")}</p>
-        <form onSubmit={submit} onChange={changed}>
-            <fieldset disabled={pending || locked} className="bp-form-fields">
-                <label>{t("Student name")}<input name="name" defaultValue={draft?.name ?? student?.name} autoComplete="off" required maxLength={80} data-dialog-initial-focus /></label>
-                <label>{t("Mobile number")}<div className="bp-phone-input">{!student && <span>+91</span>}<input name="phone" aria-label={t("Mobile number")} type="tel" defaultValue={draft?.phone ?? student?.phone ?? ""} autoComplete="off" inputMode="numeric" pattern={student ? undefined : "[0-9]{10}"} required={!student || student.phone !== null} /></div></label>
-                <label>{t("Monthly fee")}<div className="bp-money-input"><span>₹</span><input name="fee" aria-label={t("Monthly fee")} type="number" inputMode="numeric" min="0" step="1" max="2147483647" defaultValue={draft?.fee ?? student?.monthlyFee ?? defaultFee} required /></div><small>{t.owned("Monthly fees start one month after joining. Changes apply to future dues.")}</small></label>
-                {!student && <label>{t.owned("Admission fee")}<div className="bp-money-input"><span>₹</span><input name="admission" aria-label={t.owned("Admission fee")} type="number" inputMode="numeric" min="0" step="1" max="2147483647" defaultValue={draft?.admission ?? admissionFee} required /></div><small>{t.owned("A one-time fee, due when the student joins.")}</small></label>}
+        <form className="bp-student-editor" onSubmit={submit} noValidate>
+            {restored && <p className="bp-draft-note" role="status">{t.owned("Draft restored")}</p>}
+            <fieldset disabled={pending || locked} className="bp-editor-fields">
+                <div className="bp-editor-field">
+                    <label htmlFor={id + "name"}>{t("Student name")}</label>
+                    <input {...field("name")} autoComplete="off" required maxLength={FORM_LIMITS.nameMax} data-dialog-initial-focus />
+                    {feedback("name")}
+                </div>
+                <div className="bp-editor-field">
+                    <label htmlFor={id + "phone"}>{t("Mobile number")}{!phoneRequired && <small> ({t("Optional")})</small>}</label>
+                    <input {...field("phone")} type="tel" autoComplete="off" inputMode="tel" required={phoneRequired} placeholder="+91 98765 43210" />
+                    {feedback("phone")}
+                </div>
+                <div className="bp-editor-pair bp-editor-fees">
+                    {(["fee", "admission"] as const).map(name => student && name === "admission" ? null :
+                        <div key={name} className="bp-editor-field">
+                            <label htmlFor={id + name}>{name === "fee" ? t("Monthly fee") : t.owned("Admission fee")}</label>
+                            <div className="bp-money-input">
+                                <span aria-hidden="true">₹</span>
+                                <input {...field(name)} type="number" inputMode="numeric" min="0" step="1" max={FORM_LIMITS.moneyMax} required />
+                            </div>
+                            {feedback(name)}
+                            <p id={id + name + "-help"} className="bp-editor-help">{name === "fee"
+                                ? t.owned("Monthly fees start one month after joining. Changes apply to future dues.")
+                                : t.owned("A one-time fee, due when the student joins.")}</p>
+                        </div>)}
+                </div>
             </fieldset>
             {error && <p role="alert" className="bp-error">{t.error(error)}</p>}
-            {onRecover&&!pending&&<button type="button" className="bp-button bp-button-secondary" onClick={onRecover}>{t.owned("Check saved operation")}</button>}
-            <footer className="bp-dialog-footer">
-                <button type={student ? "button" : "submit"} className="bp-button bp-button-quiet" disabled={pending || locked} value="later" onClick={student ? onClose : undefined}>{t.owned(student ? "Cancel" : "Save for later")}</button>
-                <button className="bp-button bp-button-primary" type="submit" disabled={pending || locked} value={student ? "save" : "seat"}>{t.owned(pending ? "Saving…" : student ? "Save changes" : "Save & choose seat")}<ArrowRight size={17} /></button>
+            {onRecover && !pending && <button type="button" className="bp-button bp-button-secondary" onClick={onRecover}>{t.owned("Check saved operation")}</button>}
+            <footer className="bp-dialog-footer bp-editor-actions">
+                {chooseSeat
+                    ? <button type="submit" className="bp-button bp-button-secondary" disabled={pending || locked} value="later">{t.owned("Save without a seat")}</button>
+                    : <button type="button" className="bp-button bp-button-quiet" disabled={pending} onClick={onClose}>{t("Cancel")}</button>}
+                <button className="bp-button bp-button-primary" type="submit" disabled={pending || locked} value={chooseSeat ? "seat" : "save"}>
+                    {t.owned(pending ? "Saving…" : student ? "Save changes" : chooseSeat ? "Save & choose seat" : "Save")}
+                    {chooseSeat && !pending && <ArrowRight size={17} aria-hidden="true" />}
+                </button>
             </footer>
         </form>
     </BasicDialog>;
