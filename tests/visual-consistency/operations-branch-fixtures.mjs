@@ -1,5 +1,6 @@
-// Paired review only. These projections read the same in-memory source that
-// serves the pilot's own pages. No application service or provider is imported.
+// Synthetic previews only. No application service or provider is imported.
+import { existsSync } from "node:fs";
+
 const branch = "/api/branches/pilot";
 const analytics = "/api/analytics/branch/pilot";
 const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
@@ -83,7 +84,33 @@ function trends(params, fees, occupancy) {
     return points;
 }
 
-function aiReport(summary, roster, fees, now) {
+// Fixed example shared by the visual sweep and the standalone reporting suite.
+export const sampleBranchReport = {
+    version: "2.0",
+    meta: { branchId: "pilot", branchName: "Shanti Study Library", asOf: "2026-09-28T06:00:00.000Z",
+        timezone: "Asia/Kolkata", paymentGraceDays: 3 },
+    snapshot: {
+        students: { active: 18, inactive: 3, unseated: 2 },
+        seats: { capacity: 24, used: 17, shifts: [
+            { name: "Evening", used: 5, capacity: 12 }, { name: "Morning", used: 12, capacity: 12 },
+        ] },
+        fees: { outstanding: 7600, overdue: 4200, overdueFees: 4, overdueStudents: 3,
+            activeOverdueStudents: 3, oldestDaysBeyondGrace: 9, upcoming: 5800, upcomingFees: 5 },
+        collections: { month: 24800, recent: 8600, previous: 6400 },
+        followUpsDue: 2,
+    },
+    report: { health: "REVIEW", priorities: ["OVERDUE", "FOLLOW_UPS", "SEATING", "UPCOMING"],
+        commentary: {
+            observation: "Overdue fees remain open while one shift has room for more students.",
+            question: "Would the quieter shift suit students looking for a seat?",
+        } },
+    hasPendingChanges: false,
+    nextAllowedCallAt: "2026-09-28T06:05:00.000Z",
+};
+
+// The paired preview starts each process in its own checkout. Older reference
+// pages still need the original response, exclusively in this synthetic harness.
+function referenceReport(summary, roster, fees, now) {
     const { paidAmount, dueAmount } = financials(fees);
     const report = { healthScore: "MODERATE_RISK", executiveSummary: "Collections need follow-up while seats remain available.",
         priorityFocus: "Review outstanding student fees.", keyFindings: ["Open balances are visible in Payments.", "Available seats are listed by shift."],
@@ -100,6 +127,54 @@ function aiReport(summary, roster, fees, now) {
             students: { total: roster.length, active: summary.activeStudents, inactive: roster.length - summary.activeStudents },
             payments: { dueCount: due.length, paidCount: fees.filter(f => f.status === "PAID").length, overdueCount: due.length, overdueAmount: dueAmount } },
         risks: { total: due.length ? 1 : 0, items: due.length ? [{ type: "OVERDUE_COLLECTIONS", severity: "MEDIUM", explanation: "Recorded balances remain outstanding." }] : [] } };
+}
+
+function aiReport(summary, roster, fees, receipts, now, followUpChanges) {
+    if (!existsSync("ai/contracts/branchReport.ts")) return referenceReport(summary, roster, fees, now);
+    const { paymentGraceDays } = sampleBranchReport.meta;
+    const due = fees.filter(fee => fee.status === "DUE");
+    const daysLate = fee => (Date.parse(now) - Date.parse(day(fee.dueDate))) / 86_400_000 - paymentGraceDays;
+    const overdue = due.filter(fee => daysLate(fee) > 0);
+    const debtors = new Set(overdue.map(fee => fee.studentId));
+    const active = roster.filter(student => student.status === "ACTIVE");
+    const activeOverdueStudents = active.filter(student => debtors.has(student.id)).length;
+    // Every pilot allocation belongs to a different active student, including
+    // the busy scenario whose additional allocations live on the seats.
+    const unseated = Math.max(0, active.length - summary.assignedSeats);
+    const followUpsDue = due.filter(fee => {
+        const change = followUpChanges.get(fee.id);
+        return !change || (!change.completedAt && change.nextFollowUpAt && day(change.nextFollowUpAt) <= now);
+    }).length;
+    const priorities = [];
+    if (overdue.length) priorities.push("OVERDUE");
+    if (followUpsDue) priorities.push("FOLLOW_UPS");
+    if (unseated) priorities.push("SEATING");
+    const shifts = summary.seatDetails.shifts.map(({ shiftName, used, capacity }) => ({ name: shiftName, used, capacity }));
+    if (!unseated && summary.assignedSeats < summary.totalSeats && shifts.some(s => s.capacity && s.used === s.capacity)) priorities.push("SHIFT_MIX");
+    const urgent = overdue.length > 5 || activeOverdueStudents * 10 > active.length * 3;
+    // Move the sample receipt history together so the most recent receipt
+    // falls yesterday. Partial collections count even when the fee is open.
+    const latest = Math.max(...receipts.map(row => Date.parse(day(row.collectedAt))));
+    const collected = (from, through) => sum(receipts.filter(row => {
+        const age = 1 + (latest - Date.parse(day(row.collectedAt))) / 86_400_000;
+        return age >= from && age <= through;
+    }), "amount");
+    return {
+        ...sampleBranchReport,
+        meta: { ...sampleBranchReport.meta, asOf: new Date().toISOString() },
+        nextAllowedCallAt: new Date().toISOString(),
+        snapshot: {
+            students: { active: active.length, inactive: roster.length - active.length, unseated },
+            seats: { capacity: summary.totalSeats, used: summary.assignedSeats, shifts },
+            fees: { outstanding: financials(due).dueAmount, overdue: financials(overdue).dueAmount,
+                overdueFees: overdue.length, overdueStudents: debtors.size, activeOverdueStudents,
+                oldestDaysBeyondGrace: Math.max(0, ...overdue.map(daysLate)), upcoming: 0, upcomingFees: 0 },
+            collections: { month: collected(1, Number(now.slice(-2)) - 1), recent: collected(1, 7), previous: collected(8, 14) },
+            followUpsDue,
+        },
+        report: { health: urgent ? "URGENT" : priorities.length ? "REVIEW" : roster.length ? "STEADY" : "EMPTY",
+            priorities, commentary: null },
+    };
 }
 
 export function operationsBranchFixtures() {
@@ -134,7 +209,10 @@ export function operationsBranchFixtures() {
             const money = financials(allFees);
             if (path.endsWith("/basic-overview")) return { branchId: "pilot", today: now, activeStudents: snapshot.activeStudents,
                 money: access.permissions.view_payments ? { collectedThisMonth: money.paidAmount, pendingDues: money.dueAmount } : null };
-            if (path === "/api/ai/branch/pilot") return aiReport(snapshot, await students(), allFees, now);
+            if (path === "/api/ai/branch/pilot") {
+                const receipts = (await source(branch + "/collections")).items;
+                return aiReport(snapshot, await students(), allFees, receipts, now, followUpChanges);
+            }
             const scope = params.get("period") === "month" ? allFees.filter(f => f.periodStart.startsWith(now.slice(0, 7))) : allFees;
             if (path.endsWith("/trends")) return trends(params, scope, snapshot.occupancyRate);
             const nonfinancial = { ...snapshot };

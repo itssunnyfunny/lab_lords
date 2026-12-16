@@ -1,5 +1,99 @@
 # Application page-family migration
 
+## AI report integration with the mobile workspace · 16 December 2026
+
+After integrating `59358fd7`, the report keeps the mobile workspace layout
+and its data timestamp. The [phone journey](../../tests/visual-consistency/mobile-operations.spec.ts)
+now follows the overdue action to the collections queue. The report reuses
+the shared recorded collections calculation. No schema changes are required.
+
+The Windows launcher ran `pnpm prisma validate`, `pnpm prisma generate` and
+`pnpm prisma migrate deploy` with a new, disposable PostgreSQL 16 instance.
+All 3,759 tests in 432 files passed with `pnpm test`.
+`pnpm test:workflow --configLoader runner`, `pnpm test:worktrees`,
+`node tests/shared-system/check-presentation.mjs origin/main` and
+`git diff origin/main --check` passed. The local `pnpm test:coverage` rerun
+was stopped to free the shared slot. Coverage, lint and build await PR CI.
+The browser results below predate integration. Report, mobile and localization
+browser checks on the combined changes remain pending.
+
+## AI report layout and document controls · local review, 15–16 December 2026
+
+The [report](../../app/branch/%5BbranchId%5D/ai/reports/page.tsx) opens
+with the first check and a direct link to its queue. The remaining checks,
+weekly comparison and unused shift slots follow the four fee figures. On narrow
+screens, large figures get a full row. Download or print uses the shared dialog
+and picker. It keeps a failed language choice available for retry. A delayed
+account read updates an untouched picker. No report regeneration is needed
+for either operation. The existing plan, permission, branch and data checks
+are unchanged.
+
+Local Chrome covered 320, 390, 834 and 1440 px, Basic denial, restricted
+staff, Standard and Pro, English, Hindi and Hinglish. The [report](../../tests/application-design-pilot/reporting-family.spec.ts)
+and [account](../../tests/application-design-pilot/settings-family.spec.ts) checks
+passed 44/44 with no serious or critical axe violations in the report screen.
+The [localization checks](../../tests/localization-browser/localization.spec.ts)
+cover the account selector and completed receipt. Two stale test assumptions
+were corrected after the initial failures. Basic names the branch and required
+plan. Interface language is selected in preferences before collecting a fee.
+
+Synthetic comparisons kept the 12 December UI frozen. The local, ignored
+`test-results/ai-ui/` directory holds the guide, gallery, matching source
+hashes, full commands in `handoff.md` and 80 screenshots. All 160 gallery
+image checks and 248 layout checks passed. Both versions opened the same ₹4,200
+worklist at phone and desktop widths. The guide exercised language isolation,
+refresh failure and recovery. The picker, failed save, saved choice and
+disabled exports were captured on each screen size.
+
+Commands ran from the assigned checkout. The two ignored config wrappers
+reuse the repository fixtures with installed Chrome and isolated output
+directories. The first selects the four visual projects. The second preserves
+the desktop and mobile localization projects.
+
+```powershell
+$runner = '.\scripts\worktree-run.ps1'
+$checkout = (Get-Location).Path
+$expected = 'codex/ai-reports'
+node scripts/worktree-setup.mjs doctor --expect codex/ai-reports
+node "$HOME/.codex/skills/lab-lords-ui/scripts/review.mjs" 'app/branch/[branchId]/ai/reports/page.tsx' 'components/ai/BranchReportContent.tsx' 'components/ai/reportDocument.ts' 'components/settings/LanguageControls.tsx' 'components/settings/useLanguagePreference.ts' 'lib/i18n/analytics.ts' tests/application-design-pilot/reporting-family.spec.ts tests/localization-browser/localization.spec.ts
+node tests/shared-system/check-presentation.mjs HEAD
+& $runner -Worktree $checkout -ExpectedBranch $expected pnpm test:unit tests/unit/lib/localization.test.ts tests/unit/lib/branch-capabilities.test.ts tests/unit/components/AppSelect.test.tsx tests/unit/components/date-display-preferences.test.ts tests/unit/components/report-default-dates.test.tsx tests/unit/analytics/branch-health-consistency.test.ts tests/unit/analytics/branch-report-cache.test.ts tests/unit/api/ai-entitlement.route.test.ts tests/unit/services/branchReportSnapshot.test.ts
+$env:PLAYWRIGHT_REVIEW_EVIDENCE_DIR='test-results/ai-ui/final-evidence'; $env:VISUAL_AUDIT_RUN_ROOT='test-results/ai-ui/final-browser'; $env:VISUAL_AUDIT_PORT='4367'; & $runner -Worktree $checkout -ExpectedBranch $expected pnpm exec playwright test --config test-results/ai-ui/all.config.ts reporting-family.spec.ts settings-family.spec.ts -g 'reporting pages|AI report|document controls|failed refresh|real account settings' --workers=2
+& $runner -Worktree $checkout -ExpectedBranch $expected pnpm exec playwright test --config test-results/ai-ui/local.config.ts -g 'language save|late preference save|personal choices|full collection' --workers=1
+& $runner -Worktree $checkout -ExpectedBranch $expected node test-results/ai-ui/pair.mjs --capture
+& $runner -Worktree $checkout -ExpectedBranch $expected pnpm lint
+& $runner -Worktree $checkout -ExpectedBranch $expected node scripts/verify-offline-build.mjs
+git diff --check
+```
+
+The branch check and UI skill review completed. The presentation guard,
+manual review of untracked styles, 77 unit tests in nine files, eight
+localization checks, lint, offline production build and diff check passed.
+The build also verified both import workflows.
+
+The [public wording review](../product/public-claims.md) still applies.
+Home, Features, Pricing and FAQ describe the same advisory summaries and
+plans. No public copy changes were needed. Physical devices, a live model and
+production data were outside this check. Owner acceptance and release remain
+pending.
+
+## Branch AI report — local, 12 December 2026
+
+The [report page](../../app/branch/%5BbranchId%5D/ai/reports/page.tsx)
+uses the shared branch guard, compact panels, action buttons and language
+preferences. The linked review list, balances, two completed weeks of
+collections and shift capacity use the same [report content](../../components/ai/BranchReportContent.tsx)
+as the printed and downloadable document.
+
+All 12 [reporting browser checks](../../tests/application-design-pilot/reporting-family.spec.ts)
+passed locally on desktop and mobile. They cover the screen, refresh, loss of
+access, Hindi and Hinglish at 320 px, print mode and the offline HTML download.
+The report screen had no serious or critical axe findings in either viewport.
+The desktop, mobile and shift captures are local in
+`test-results/reporting/application-rollout-evidence/reporting/`. The earlier
+checked-in captures show the retired design.
+Owner visual review remains pending. This change has not been released.
+
 ## Monthly fee choices during seat changes · 16 December 2026
 
 At `1733c708` the 390px browser checks reproduced two mismatches.

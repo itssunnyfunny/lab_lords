@@ -136,6 +136,10 @@ test("full collection uses the same fee amount after a Hinglish language switch"
     await expect(dialog.getByLabel("Mile hue paise (poore rupees mein)")).toHaveValue("1200");
     await dialog.getByRole("button", { name: "Payment record karna confirm karein", exact: true }).click();
     await expect(dialog.getByRole("heading", { name: "Payment record ho gaya" })).toBeVisible();
+    await dialog.getByLabel(doc).selectOption("hi");
+    await expect(dialog.getByRole("heading", { name: "फीस की रसीद" })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "hi-Latn-IN");
+    expect(state.patches.at(-1)).toEqual({ documentLanguage: "hi" });
     expect(state.fees.attempts).toHaveLength(1);
     expect(state.fees.records.size).toBe(1);
     expect(state.fees.attempts[0]).toMatchObject({ amount: 1200, studentId: "student", paymentIds: ["payment"] });

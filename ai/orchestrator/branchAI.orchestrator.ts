@@ -1,225 +1,95 @@
+import { isDeepStrictEqual } from "node:util";
 import { AccessPolicy, type BranchAccessContext } from "@/services/accessPolicy.service";
 import { claimGeneration, publishGeneration, releaseGeneration } from "@/ai/generationLease";
-import { readBranchSnapshotForAI } from "../readers/branch.reader"
-import { detectBranchRisks } from "../riskDetection/branchRiskDetector"
-import { suggestActionsForBranch } from "../actionSuggestions/branchActionSuggester"
-import { generateBranchHealthReport } from "../branchHealthReport"
-import { AIBranchReportSnapshot, AIStructuredBranchReport } from "../contracts/structuredReport.contract"
-import { prisma } from "@/lib/prisma"
-import type { Prisma } from "@/app/generated/prisma/client"
-import { dashboardToday } from "@/lib/dashboardMath"
-import { PAYMENT_OVERDUE_POLICY_SELECT } from "@/services/paymentOverduePolicy"
+import { branchReportSchema, type BranchAIResponse, type BranchReport } from "@/ai/contracts/branchReport";
+import { generateReport } from "@/ai/branchReport";
+import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/app/generated/prisma/client";
+import { dashboardToday } from "@/lib/dashboardMath";
+import { attendanceTimezone } from "@/lib/attendance";
+import { PAYMENT_OVERDUE_POLICY_SELECT } from "@/services/paymentOverduePolicy";
+import { readReportSnapshot } from "@/services/branchReportSnapshot.service";
 
+const COOLDOWN = 5 * 60_000;
+const LEGACY_TIMEOUT = 10 * 60_000;
 
-export interface BranchAIResponse {
-    version: "1.0"
-
-    meta: {
-        branchId: string
-        branchName: string
-        generatedAt: string
-        paymentOverdueRuleVersion: string
-    }
-
-    hasPendingChanges?: boolean
-    nextAllowedCallAt?: string
-
-    report: AIStructuredBranchReport
-    snapshot?: AIBranchReportSnapshot
-
-    // Legacy fields kept for compatibility if needed, but 'report' is now the main structured object
-    risks: {
-        total: number
-        items: unknown[]
-    }
-
-    actions: {
-        total: number
-        items: unknown[]
-    }
-
-}
-
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const STUCK_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes - force reset if stuck running
-const PAYMENT_OVERDUE_RULE_VERSION = "organization-grace-v4";
-
-function buildReportSnapshot(snapshot: Awaited<ReturnType<typeof readBranchSnapshotForAI>>): AIBranchReportSnapshot {
-    return {
-        branchName: snapshot.branchName,
-        asOf: snapshot.asOf.toISOString(),
-        seats: {
-            total: snapshot.seats.total,
-            occupied: snapshot.seats.occupied,
-            available: snapshot.seats.available,
-            utilizationPercent: snapshot.seats.utilizationPercent,
-            shiftBreakdown: snapshot.seats.shiftBreakdown.map((shift) => ({
-                shiftName: shift.shiftName,
-                used: shift.used,
-                capacity: shift.capacity,
-                occupancyPercent: shift.occupancyPercent,
-            })),
-        },
-        students: {
-            total: snapshot.students.total,
-            active: snapshot.students.active,
-            inactive: snapshot.students.inactive,
-        },
-        payments: {
-            dueCount: snapshot.payments.dueCount,
-            paidCount: snapshot.payments.paidCount,
-            overdueCount: snapshot.payments.overdueCount,
-            overdueAmount: snapshot.payments.overduePayments.reduce((total, payment) => total + payment.amount, 0),
-        },
-    };
-}
-
-export async function runBranchAI(
-    access: BranchAccessContext
-): Promise<BranchAIResponse> {
+export async function runBranchAI(access: BranchAccessContext): Promise<BranchAIResponse> {
     const { branchId } = await AccessPolicy.recheckCapability(access, "aiGenerate");
     const now = new Date();
-
-    // 0️⃣ Check Caching & Rate Limiting & Concurrency
     const branch = await prisma.branch.findUnique({
         where: { id: branchId },
         select: { lastDataChange: true, name: true, aiLastCalledAt: true, aiStatus: true, aiEnabled: true,
-            organization: { select: PAYMENT_OVERDUE_POLICY_SELECT } }
+            organization: { select: PAYMENT_OVERDUE_POLICY_SELECT } },
     });
+    if (!branch?.aiEnabled) throw new Error("AI is disabled for this branch");
 
-    if (!branch) throw new Error("Branch not found");
-    if (!branch.aiEnabled) throw new Error("AI is disabled for this branch");
-    const { paymentGraceDays, timezone } = branch.organization;
-    const paymentOverdueRuleVersion = `${PAYMENT_OVERDUE_RULE_VERSION}:${paymentGraceDays}:${timezone}`;
+    const { paymentGraceDays } = branch.organization;
+    const timezone = attendanceTimezone(branch.organization.timezone);
+    const [last, lease] = await Promise.all([
+        prisma.branchAIReport.findFirst({ where: { branchId }, orderBy: { createdAt: "desc" } }),
+        prisma.branchGenerationLease.findUnique({ where: { branchId_kind: { branchId, kind: "REPORT" } } }),
+    ]);
 
-    const lastReport = await prisma.branchAIReport.findFirst({
-        where: { branchId },
-        orderBy: { createdAt: 'desc' }
-    });
-    const lastReportData = lastReport?.data as { meta?: { paymentOverdueRuleVersion?: string } } | undefined;
-    const lastReportUsesCurrentPaymentRule =
-        lastReportData?.meta?.paymentOverdueRuleVersion === paymentOverdueRuleVersion;
-
-    const lastCalledAt = branch.aiLastCalledAt ? branch.aiLastCalledAt.getTime() : 0;
-    const timeSinceLastCall = now.getTime() - lastCalledAt;
-
-    // Status Calculations
-    const isRateLimited = timeSinceLastCall < CACHE_TTL_MS;
-    const hasDataChanged = branch.lastDataChange.getTime() > lastCalledAt;
-    const lastReportIsFromToday = lastReport
-        ? dashboardToday(lastReport.createdAt, timezone) === dashboardToday(now, timezone)
-        : false;
-
-    const lease = await prisma.branchGenerationLease.findUnique({
-        where: { branchId_kind: { branchId, kind: "REPORT" } }
-    });
-    // Durable ownership controls takeover; the timeout only covers pre-migration status.
-    const isRunning = branch.aiStatus === "RUNNING";
-    const actuallyRunning = lease
-        ? Boolean(lease.token && lease.leaseUntil && lease.leaseUntil > now)
-        : isRunning && timeSinceLastCall <= STUCK_TIMEOUT_MS;
-    const runsForTooLong = isRunning && !actuallyRunning;
-
-    // Derived fields for response
-    const nextAllowedCallAt = new Date(lastCalledAt + CACHE_TTL_MS).toISOString();
-    const responseExtras = {
-        hasPendingChanges: hasDataChanged,
-        nextAllowedCallAt: actuallyRunning && lease?.leaseUntil
-            ? new Date(Math.max(lease.leaseUntil.getTime(), isRateLimited ? lastCalledAt + CACHE_TTL_MS : 0)).toISOString()
-            : isRateLimited ? nextAllowedCallAt : now.toISOString()
+    // Apply the same admission checks to every return path, including a lost
+    // generation race. A legacy row stays in history and is never served here.
+    const parsed = branchReportSchema.safeParse(last?.data).data;
+    const today = dashboardToday(now, timezone);
+    const cached = parsed && parsed.meta.branchId === branchId &&
+        parsed.meta.timezone === timezone && parsed.meta.paymentGraceDays === paymentGraceDays &&
+        last && dashboardToday(last.createdAt, timezone) === today &&
+        dashboardToday(new Date(parsed.meta.asOf), timezone) === today ? parsed : null;
+    const started = branch.aiLastCalledAt?.getTime() ?? 0;
+    const cooldownEnd = started + COOLDOWN;
+    const runningUntil = lease ? (lease.token ? lease.leaseUntil?.getTime() ?? 0 : 0)
+        : branch.aiStatus === "RUNNING" ? started + LEGACY_TIMEOUT : 0;
+    const response = (data: BranchReport | null, pending: boolean, retryAt: number): BranchAIResponse => {
+        if (!data) throw new Error("AI report generation in progress");
+        return { ...data, hasPendingChanges: pending,
+            nextAllowedCallAt: new Date(Math.max(now.getTime(), retryAt)).toISOString() };
     };
+    if (runningUntil > now.getTime()) return response(cached, true, Math.max(runningUntil, cooldownEnd));
 
-    let shouldRun = true;
-
-    if (actuallyRunning) {
-        console.log(`[AI CONCURRENCY] Blocked for ${branchId} (Already IDLE -> RUNNING)`);
-        // If running, we MUST return cached report if available, else error/wait
-        if (lastReport) {
-            return {
-                ...lastReport.data as unknown as BranchAIResponse,
-                ...responseExtras // Update extras
-            };
+    // Follow-up changes and effective dates can move independently of the
+    // branch timestamp. Compare aggregate facts before reusing today's report.
+    const snapshot = await readReportSnapshot(branchId, now, { timezone, paymentGraceDays });
+    if (cached) {
+        const changed = branch.name !== cached.meta.branchName ||
+            branch.lastDataChange.getTime() > Date.parse(cached.meta.asOf) ||
+            !isDeepStrictEqual(snapshot, cached.snapshot);
+        if (cooldownEnd > now.getTime() || (!changed && branch.aiStatus !== "RUNNING")) {
+            return response(cached, changed, cooldownEnd);
         }
-        throw new Error("AI is currently generating. Please wait.");
     }
 
-    if (isRateLimited && lastReportIsFromToday && lastReportUsesCurrentPaymentRule && !runsForTooLong) {
-        // Normal rate limit block
-        console.log(`[AI RATE LIMIT] Blocked for ${branchId} (Wait ${((CACHE_TTL_MS - timeSinceLastCall) / 1000).toFixed(0)}s)`);
-        shouldRun = false;
-    } else if (!hasDataChanged && lastReport && lastReportIsFromToday && lastReportUsesCurrentPaymentRule && !runsForTooLong) {
-        console.log(`[AI STALENESS] Blocked for ${branchId} (No data change since last AI call)`);
-        shouldRun = false;
-    }
+    const token = await claimGeneration(branchId, "REPORT", 0, now, branch.aiLastCalledAt);
+    if (!token) return response(cached, true, now.getTime() + COOLDOWN);
 
-    const token = shouldRun
-        ? await claimGeneration(branchId, "REPORT", 0, now, branch.aiLastCalledAt)
-        : null;
-    if (shouldRun && !token) shouldRun = false;
-
-    if (!shouldRun && lastReport) {
-        return {
-            ...lastReport.data as unknown as BranchAIResponse,
-            ...responseExtras
-        };
-    }
-
-    if (!token) throw new Error("AI is currently generating. Please wait.");
-
-    console.log(`[AI RUNNING] Generating new AI result for ${branchId}`);
-
-    try {
-        // 1️⃣ [DETERMINISTIC] Read analytics snapshot
-        const snapshot = await readBranchSnapshotForAI(branchId)
-
-        // 2️⃣ [DETERMINISTIC] Detect risks (Legacy/Parallel)
-        const risks = detectBranchRisks(snapshot)
-
-        // 3️⃣ [DETERMINISTIC] Suggest actions (Legacy/Parallel)
-        const actions = suggestActionsForBranch(risks)
-
-        // 4️⃣ [AI - GEMINI] Generate STRUCTURED health report
-        await AccessPolicy.recheckCapability(access, "aiGenerate");
-        const structuredReport = await generateBranchHealthReport(snapshot)
-
-        const result: BranchAIResponse = {
-            version: "1.0",
-
-            meta: {
-                branchId,
-                branchName: snapshot.branchName,
-                generatedAt: new Date().toISOString(),
-                paymentOverdueRuleVersion,
-            },
-
-            ...responseExtras,
-            // After run, pending changes are cleared (conceptually, though specifically we check timestamps next time)
-            hasPendingChanges: false,
-
-            report: structuredReport,
-            snapshot: buildReportSnapshot(snapshot),
-
-            risks: {
-                total: risks.length,
-                items: risks,
-            },
-
-            actions: {
-                total: actions.length,
-                items: actions,
-            },
-        }
-
-        // Save report to DB
-        await publishGeneration(branchId, "REPORT", token, async tx => {
-            await AccessPolicy.recheckCapability(access, "aiGenerate", tx);
-            return tx.branchAIReport.create({
-                data: { branchId, data: result as unknown as Prisma.InputJsonValue }
-            });
+    async function recheckSettings(client: Prisma.TransactionClient) {
+        const current = await client.branch.findUnique({
+            where: { id: branchId },
+            select: { aiEnabled: true, lastDataChange: true, organization: { select: PAYMENT_OVERDUE_POLICY_SELECT } },
         });
-
-        return result;
-
+        if (!current?.aiEnabled) throw new Error("AI is disabled for this branch");
+        if (attendanceTimezone(current.organization.timezone) !== timezone || current.organization.paymentGraceDays !== paymentGraceDays ||
+            dashboardToday(new Date(), timezone) !== today) throw new Error("Report period changed");
+        return current.lastDataChange > now;
+    }
+    try {
+        await AccessPolicy.recheckCapability(access, "aiGenerate");
+        await recheckSettings(prisma);
+        const report = await generateReport(snapshot);
+        const data: BranchReport = {
+            version: "2.0",
+            meta: { branchId, branchName: branch.name, asOf: now.toISOString(), timezone, paymentGraceDays },
+            snapshot, report,
+        };
+        const pending = await publishGeneration(branchId, "REPORT", token, async tx => {
+            await AccessPolicy.recheckCapability(access, "aiGenerate", tx);
+            const changed = await recheckSettings(tx);
+            await tx.branchAIReport.create({ data: { branchId, data } });
+            return changed;
+        });
+        return response(data, pending, now.getTime() + COOLDOWN);
     } finally {
         await releaseGeneration(branchId, "REPORT", token);
     }

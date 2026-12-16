@@ -1,4 +1,5 @@
 import { verifiedPreviewOrigin } from "../application-design-pilot/preview-server.mjs";
+import { sampleBranchReport } from "./operations-branch-fixtures.mjs";
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
@@ -64,7 +65,7 @@ for (const width of (process.env.AUDIT_WIDTHS||'1440,834,390,320').split(',').ma
     ? route.fulfill({ json: organizationSnapshot })
     : route.fulfill({ status: 405 }));
   await page.route('**/api/branches/pilot/import-sessions',r=>r.fulfill({json:[]}));
-  await page.route('**/api/ai/branch/pilot',r=>r.fulfill({json:{report:{healthScore:'MODERATE_RISK',executiveSummary:'Collections need follow-up while available shifts can serve more students.',priorityFocus:'Contact students with overdue dues before planning new capacity.',keyFindings:['Two due periods need review','Open shift capacity remains available'],financialAnalysis:{observation:'Collections are below the current billed amount.',riskLevel:'MODERATE'},utilizationAnalysis:{observation:'Two of sixteen shift slots are used.',riskLevel:'MODERATE'},studentActivityAnalysis:{observation:'Three active students are enrolled.',riskLevel:'LOW'},suggestedActions:[{action:'FOLLOW_UP_OVERDUE_PAYMENTS',reason:'Review the two recorded due periods.'}],generatedAt:'2026-09-28T06:00:00.000Z'},meta:{branchId:'pilot',branchName:'Shanti Study Library',generatedAt:'2026-09-28T06:00:00.000Z'},snapshot:{branchName:'Shanti Study Library',asOf:'2026-09-28T06:00:00.000Z',seats:{total:16,occupied:2,available:14,utilizationPercent:13,shiftBreakdown:[{shiftName:'Morning',used:2,capacity:8,occupancyPercent:25}]},students:{total:3,active:3,inactive:0},payments:{dueCount:2,paidCount:2,overdueCount:2,overdueAmount:2400}},hasPendingChanges:false,risks:{total:1,items:[{type:'OVERDUE_COLLECTIONS',severity:'MEDIUM',explanation:'Two recorded due periods need owner review.'}]}}}));
+  await page.route('**/api/ai/branch/pilot',r=>r.fulfill({json:sampleBranchReport}));
   const url=origin+route+(route.includes('?')?'&':'?')+'mode=after&lang=en';
   try {
    console.log('Opening '+name+' '+width);

@@ -722,6 +722,13 @@ authentication boundaries, not open application routes.
   snapshots, require both `analytics` and `view_payments`; no partial redaction
   substitutes for authorization. Branch detail GET and settings responses expose
   staff identities/counts only with `manage_branch` and `STAFF_MANAGEMENT`.
+- Branch report v2 sends only counts of active and inactive students, overdue
+  fees, occupied and total shift slots, and up to twenty anonymous per-shift
+  slot counts to Gemini. Branch and shift names, student identifiers, money,
+  dates, unassigned student counts and follow-up data stay out of the prompt.
+  Validate commentary as bounded plain text. Never use it to supply figures,
+  change priorities, construct URLs or send communications. Reject old or
+  mismatched report JSON on every cache path, including generation races.
 - Trend routes and each trend helper reject invalid, reversed or over-31-point
   daily ranges before entering their snapshot-query loops. This bounds work;
   it does not replace tenant authorization.
