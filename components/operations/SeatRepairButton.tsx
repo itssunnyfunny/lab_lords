@@ -21,7 +21,7 @@ export function SeatRepairButton({ branchId, seatId, label, reason, revision, on
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
     const submitting = useRef(false);
-    useBasicDraft(open && !!draft);
+    useBasicDraft(open && !!draft, pending);
     const action = reason ? "Reopen seat" : "Mark under repair";
     async function save() {
         if (disabled || submitting.current) return;
@@ -31,7 +31,12 @@ export function SeatRepairButton({ branchId, seatId, label, reason, revision, on
         try {
             const result = await changeSeatRepair(branchId, { seatId, revision, operation: reason ? "reopen" : "block", reason: reason ? undefined : draft.trim() });
             if (result.ok) { setOpen(false); setDraft(""); }
-            else setError(result.message);
+            else {
+                setError(result.message);
+                // Refreshing the map unmounts this editor. Keep the rejected
+                // reason and error visible until staff close it or retry.
+                if (open) return;
+            }
             if (onChanged) await onChanged();
             else router.refresh();
         } catch {
@@ -42,7 +47,12 @@ export function SeatRepairButton({ branchId, seatId, label, reason, revision, on
         }
     }
     function close() {
-        if (!submitting.current) { setOpen(false); setDraft(""); setError(""); }
+        if (submitting.current) return;
+        setOpen(false); setDraft(""); setError("");
+        if (error) {
+            if (onChanged) void Promise.resolve().then(onChanged).catch(() => router.refresh());
+            else router.refresh();
+        }
     }
     return <div className="ui-repair-control grid min-w-0 gap-2">
         <AppButton type="button" icon={Wrench} density="compact" variant="secondary" className={iconOnly ? "!size-11" : "!min-h-11"} isLoading={pending && !open} disabled={disabled}

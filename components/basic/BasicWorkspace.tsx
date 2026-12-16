@@ -84,8 +84,10 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const [availability,setAvailability]=useState<{available:number;total:number;shift:string}|null>(null);
     const [notice,setNotice] = useState(""), [editorDirty,setDirty] = useState(false);
     const setup = useBasicSetupDrafts();
-    const [sharedDrafts, setSharedDrafts] = useState(0);
-    const dirty = editorDirty || setup.dirty || sharedDrafts > 0;
+    const [shared, setShared] = useState({ dirty: 0, pending: 0 });
+    const [editorVersion, setEditorVersion] = useState(0);
+    const approvedLeave = useRef<{ scope: string; pathname: string; operationKey: string | null; resume: () => void } | null>(null);
+    const dirty = editorDirty || setup.dirty || shared.dirty > 0;
     const [confirmation, setConfirmation] = useState<{ scope: string; pathname: string; operationKey: string | null; description: string; action: () => void } | null>(null);
     const [navigationNotice, setNavigationNotice] = useState(false);
     const dirtyRef = useRef(false);
@@ -93,6 +95,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const clean = useCallback(() => { dirtyRef.current = false; setDirty(false); }, []);
     const confirmed = useCallback(() => { clean(); setRevision(v=>v+1); }, [clean]);
     const operation = useBasicOperation(scope, confirmed);
+    const pending = operation.pending || shared.pending > 0;
     const can = (capability: BranchCapabilityKey) => !blocked && hasBranchCapability(access,capability);
     const disabled = operation.pending || !!operation.saved || blocked;
     const selected = data?.allocationStudents.find(s=>s.id===selectedStudent);
@@ -118,20 +121,36 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         });
     }
     function allowNavigation(resume: () => void) {
-        if (operation.pending) { setNavigationNotice(true); return false; }
-        if (dirtyRef.current || setup.dirtyRef.current || sharedDrafts > 0) {
+        if (pending) { setNavigationNotice(true); return false; }
+        if (dirtyRef.current || setup.dirtyRef.current || shared.dirty > 0) {
             requestConfirmation(modal?.kind === "student" ? "Leave with unsaved changes? Your student draft is saved for this branch." : "Your edits belong to this branch. Leave without saving?", () => {
                 setup.clear();
                 setModal(null);
-                resume();
+                if (area === "seats") {
+                    setSeat(null);
+                    setSource("");
+                    setSelectedStudent("");
+                }
+                if (!shared.dirty) return resume();
+                // The nested dialogs own their values. Unmount them so each
+                // unregisters its draft before the guard sees the replay.
+                approvedLeave.current = { scope, pathname, operationKey: operation.saved?.key ?? null, resume };
+                setEditorVersion(version => version + 1);
             });
             return false;
         }
         clean();
         return true;
     }
-    useBasicNavigationGuard(allowNavigation, dirty || operation.pending);
-    useEffect(()=>{onInteractionState?.({dirty:dirty || !!operation.saved,pending:operation.pending});},[dirty,operation.saved,operation.pending,onInteractionState]);
+    useBasicNavigationGuard(allowNavigation, dirty || pending);
+    useEffect(() => {
+        const leave = approvedLeave.current;
+        if (!leave || shared.dirty) return;
+        approvedLeave.current = null;
+        if (leave.scope === scope && leave.pathname === pathname && leave.operationKey === (operation.saved?.key ?? null)
+            && !dirty && !pending && !blocked) leave.resume();
+    }, [scope, pathname, operation.saved?.key, pending, blocked, dirty, shared.dirty]);
+    useEffect(()=>{onInteractionState?.({dirty:dirty || !!operation.saved,pending});},[dirty,operation.saved,pending,onInteractionState]);
     function go(path: string) {
         const navigate = () => { setModal(null); setQuery(""); setLimit(50); router.push(path); };
         if (allowNavigation(navigate)) navigate();
@@ -142,7 +161,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         clean(); setModal(null);
     }
     function confirmRequestedAction() {
-        if (!confirmation || confirmation.scope !== scope || confirmation.pathname !== pathname || operation.pending || blocked) return;
+        if (!confirmation || confirmation.scope !== scope || confirmation.pathname !== pathname || pending || blocked) return;
         setConfirmation(null);
         // A refreshed/replaced recovery request must never be cleared by an old prompt.
         if (confirmation.operationKey !== (operation.saved?.key ?? null)) return;
@@ -273,13 +292,13 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         {compactLayout && <NavigationDrawer open={navigationOpen} onClose={()=>setNavigationOpen(false)} title={t("Branch navigation")} closeLabel={t("Close navigation")} className="max-w-[19rem]">{sidebar}</NavigationDrawer>}
         <div className="bp-workspace">
             <header className="bp-topbar"><button type="button" className="ui-basic-menu" onClick={()=>setNavigationOpen(true)} aria-label={t("Open navigation")} aria-expanded={navigationOpen}><Menu size={20}/></button><WorkspaceSwitcher wrapBranchName/></header>
-            <BasicDrafts.Provider value={setSharedDrafts}>
-            <main id="bp-main" tabIndex={-1} aria-busy={loading || operation.pending}>
+            <BasicDrafts.Provider value={setShared}>
+            <main id="bp-main" tabIndex={-1} aria-busy={loading || pending}>
                 {rawArea === "settings" && <BranchWhatsAppAccessNotice decision={getBranchCapabilityDecision(access, "whatsappView")} />}
                 {(access.billingExperience?.accessMode === "READ_ONLY" || access.canWrite === false) && <p className="bp-warning" role="status">
                     {t.owned("Records are read-only.")} {access.isOwner && <Link className="underline" href={accountBillingHref(access.organizationId, access.branchId, pathname)}>{t.owned("Manage branch plan")}</Link>}
                 </p>}
-                {navigationNotice && operation.pending && <p role="status" className="bp-warning">{t.owned("Wait for the current operation to finish.")}</p>}
+                {navigationNotice && pending && <p role="status" className="bp-warning">{t.owned("Wait for the current operation to finish.")}</p>}
                 {notice && <p role="status" className="bp-notice"><Check size={17}/>{notice}</p>}
                 {operation.saved && !operation.pending && <section role="alert" className="bp-recovery"><strong>{t.owned("An operation needs confirmation")}</strong><p>{t.error(operation.error || "Check the saved operation before making another change.")}</p><button className="bp-button bp-button-secondary" disabled={blocked} onClick={()=>void recover()}>{t.owned("Check saved operation")}</button>
                     {!["payment","move","student"].includes(operation.saved.kind) && <button className="bp-text-button" onClick={()=>requestConfirmation("Have you reviewed the current records? Clearing recovery does not undo an operation.", () => { operation.clear(); setModal(null); })}>{t.owned("I reviewed the records")}</button>}
@@ -301,7 +320,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                                 <button type="button" className="bp-button bp-button-primary" disabled={disabled || !can("studentsManage")} onClick={() => setModal({ kind: "student" })}>
                                     <Plus size={18} aria-hidden="true" />{t("Add student")}
                                 </button>
-                                {hasBranchCapability(access, "studentsView") && <AdmissionDeskButton access={access} disabled={disabled} onChanged={() => setRevision(v => v + 1)} />}
+                                {hasBranchCapability(access, "studentsView") && <AdmissionDeskButton key={editorVersion} access={access} disabled={disabled} onChanged={() => setRevision(v => v + 1)} />}
                                 {can("importView") && <Link className="bp-button bp-button-secondary" href={root + "/onboarding/import"}>
                                     <UploadCloud size={18} aria-hidden="true" />{t.owned("Import students")}
                                 </Link>}
@@ -323,7 +342,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                     </>:<div className="bp-empty">{t.owned("Student not found")}</div>)}
                     {area==="seats"&&<><div className="bp-page-heading"><div><h1>{phoneLayout ? t("Seats and shifts") : t.owned("A place to settle in")}</h1>{!phoneLayout && <p>{t.owned("Pick a shift, choose a seat, and make it theirs.")}</p>}</div>
                         {can("studentsView") && <Link className="bp-button bp-button-secondary" href={root+"/desk/waiting-list"+(activeShift?"?shift="+encodeURIComponent(activeShift):"")}>{t.owned("Shift waiting list")}</Link>}</div>
-                        <div className="bp-allocation-layout"><BasicSeatMap activeShiftRef={shiftButton} onAvailability={setAvailability} repairDisabled={disabled} onRepairChanged={hasBranchCapability(access, "seatsManage") && !operation.pending && !operation.saved ? ()=>setRevision(v=>v+1) : undefined} branchId={access.branchId} shifts={data.shifts} shiftId={activeShift} multiShiftId={sourceAllocation?.multiShiftId??undefined} selected={seat?.seatId ?? ""} sourceIds={sourceIds} revision={revision} onShift={id=>{if(id!==activeShift&&!sourceAllocation?.multiShiftId){setShift(id);setSeat(null);clean();}}} onSeat={choice=>{setSeat(choice);if(choice)markDirty();else clean();}}/>
+                        <div className="bp-allocation-layout"><BasicSeatMap key={editorVersion} activeShiftRef={shiftButton} onAvailability={setAvailability} repairDisabled={disabled} onRepairChanged={hasBranchCapability(access, "seatsManage") && !operation.pending && !operation.saved ? ()=>setRevision(v=>v+1) : undefined} branchId={access.branchId} shifts={data.shifts} shiftId={activeShift} multiShiftId={sourceAllocation?.multiShiftId??undefined} selected={seat?.seatId ?? ""} sourceIds={sourceIds} revision={revision} onShift={id=>{if(id!==activeShift&&!sourceAllocation?.multiShiftId){setShift(id);setSeat(null);clean();}}} onSeat={choice=>{setSeat(choice);if(choice)markDirty();else clean();}}/>
                         {phoneLayout && seat && can("allocationsManage") && !disabled && (
                             <button type="button" className="bp-button bp-button-primary bp-assignment-jump" aria-controls="bp-assignment"
                                 onClick={() => {
@@ -394,7 +413,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         <ConfirmDialog isOpen={!!confirmation && confirmation.scope === scope && confirmation.pathname === pathname}
             title={operation.saved ? "An operation needs confirmation" : "Unsaved changes"}
             description={confirmation?.description ?? ""} confirmText="Continue" variant="warning"
-            loading={operation.pending || blocked} onClose={() => setConfirmation(null)} onConfirm={confirmRequestedAction}
+            loading={pending || blocked} onClose={() => setConfirmation(null)} onConfirm={confirmRequestedAction}
             overlayClassName="app-design-pilot-overlay bp-prototype bp-modal-overlay" className="bp-modal-card" />
         {dirty&&<span className="bp-sr-only" role="status">{t.owned("Unsaved changes")}</span>}
     </div>;

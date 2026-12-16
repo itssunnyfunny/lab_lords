@@ -286,6 +286,110 @@ test("Basic Back and Forward cancel safely and replay the selected history entry
     await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+async function openBasicEditor(page: Page, qr: boolean) {
+    const area = qr ? "students" : "seats";
+    await page.route("**/api/branches/pilot/admissions", route => route.fulfill({ json: {
+        link: { revision: 1, code: null, fields: { name: "required", phone: "required", preference: "optional" } },
+        defaultFee: 1200, defaultAdmissionFee: 150, nextCursor: null, rows: [],
+    } }));
+    await page.route("**/api/branches/pilot/shifts/*/seat-map*", route => route.fulfill({ json: {
+        seats: [{ seatId: "test", label: "01", occupied: false, occupiedBy: null, repairRevision: 1, hasActiveAllocation: false }],
+        availableCount: 1, totalSeats: 1,
+    } }));
+    const session = await openWorkspace(page, "setup", "BASIC");
+    await expect(page.getByRole("textbox", { name: "Library name", exact: true })).toBeVisible();
+    await (await basicLink(page, "/branch/pilot/" + area)).click();
+    const dialog = page.getByRole("dialog", { name: qr ? "QR applications" : "Mark under repair" });
+    const shift = dialog.getByRole("combobox", { name: "Preferred shift" });
+    const reason = dialog.getByRole("textbox", { name: "Repair reason" });
+    async function edit() {
+        if (qr) {
+            await page.getByRole("button", { name: "QR applications" }).click();
+            await dialog.getByText("QR form settings", { exact: true }).click();
+            await expect(shift).toHaveText("Student may skip");
+            await shift.click();
+            await page.getByRole("option", { name: "Staff fill at the desk" }).click();
+        } else {
+            await page.getByRole("button", { name: /Mark under repair/ }).click();
+            await expect(reason).toHaveValue("");
+            await reason.fill("Loose leg");
+        }
+        await expect(page.locator(".bp-sr-only").filter({ hasText: "Unsaved changes" })).toHaveCount(1);
+    }
+    async function expectDraft() {
+        if (qr) await expect(shift).toHaveText("Staff fill at the desk");
+        else await expect(reason).toHaveValue("Loose leg");
+    }
+    await edit();
+    return { session, dialog, edit, expectDraft, here: page.url(), back: () => page.evaluate(() => history.back()) };
+}
+
+for (const editor of ["QR settings", "seat repair"]) {
+    const qr = editor === "QR settings";
+    test(`Basic ${editor} releases Back once and protects the next edit`, async ({ page }) => {
+        const { session, dialog, edit, expectDraft, here, back } = await openBasicEditor(page, qr);
+        await back();
+        await cancel(page);
+        await expect(page).toHaveURL(here);
+        await expectDraft();
+        await back();
+        await approve(page);
+        await expect(page.getByRole("textbox", { name: "Library name", exact: true })).toBeVisible();
+        await expect(page.getByRole("alertdialog")).toHaveCount(0);
+        await page.evaluate(() => history.forward());
+        await expect(page).toHaveURL(here);
+        await expect(dialog).toHaveCount(0);
+        await edit();
+        await back();
+        await approve(page);
+        await expect(page.getByRole("textbox", { name: "Library name", exact: true })).toBeVisible();
+        expect(session.writes).toEqual([]);
+    });
+
+    test(`Basic ${editor} blocks Back during a pending save and retains the rejected edit`, async ({ page }) => {
+        let release!: () => void;
+        const pending = new Promise<void>(resolve => { release = resolve; });
+        const message = "This change could not be saved. Refresh and check your access and the current record.";
+        let writes = 0;
+        if (!qr) {
+            // Hold the pilot's server action substitute without loading Next or accessing a database.
+            await page.exposeFunction("rejectRepair", async () => {
+                writes++;
+                await pending;
+                return { ok: false, message };
+            });
+            await page.route("**/seat-repair-action.ts*", route => route.fulfill({
+                contentType: "text/javascript", body: "export const changeSeatRepair = window.rejectRepair;",
+            }));
+        }
+        const { dialog, expectDraft, here, back } = await openBasicEditor(page, qr);
+        if (qr) await page.route("**/api/branches/pilot/admissions", async route => {
+            if (route.request().method() !== "POST") return route.fallback();
+            writes++;
+            await pending;
+            await route.fulfill({ status: 400, json: { error: message } });
+        });
+        try {
+            await dialog.getByRole("button", { name: qr ? "Save form settings" : "Mark under repair", exact: true }).click();
+            await expect.poll(() => writes).toBe(1);
+            await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "true");
+            await back();
+            await expect(page.getByText("Wait for the current operation to finish.")).toBeVisible();
+            await expect(page).toHaveURL(here);
+            await expect(page.getByRole("alertdialog")).toHaveCount(0);
+            await expectDraft();
+        } finally { release(); }
+        await expect(dialog.getByRole("alert")).toHaveText(message);
+        await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+        await expectDraft();
+        await back();
+        await cancel(page);
+        await expect(page).toHaveURL(here);
+        await expectDraft();
+        expect(writes).toBe(1);
+    });
+}
+
 test("Basic pending operations block navigation and recovery clearing keeps the draft", async ({ page }) => {
     let release: (() => void) | undefined;
     let writes = 0;

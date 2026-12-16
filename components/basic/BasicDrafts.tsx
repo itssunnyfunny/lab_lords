@@ -4,13 +4,18 @@ import { createContext, useContext, useEffect, type Dispatch, type SetStateActio
 
 // Shared dialogs also appear in Basic, which owns its navigation guard and
 // does not render AppShell. Count active editors, never their private values.
-export const BasicDrafts = createContext<Dispatch<SetStateAction<number>> | null>(null);
+type EditorCounts = { dirty: number; pending: number };
+export const BasicDrafts = createContext<Dispatch<SetStateAction<EditorCounts>> | null>(null);
 
-export function useBasicDraft(dirty: boolean) {
+export function useBasicDraft(dirty: boolean, pending = false) {
     const count = useContext(BasicDrafts);
     useEffect(() => {
-        if (!dirty || !count) return;
-        count(n => n + 1);
-        return () => count(n => n - 1);
-    }, [count, dirty]);
+        if ((!dirty && !pending) || !count) return;
+        const register = (delta: number) => count(current => ({
+            dirty: current.dirty + (dirty ? delta : 0),
+            pending: current.pending + (pending ? delta : 0),
+        }));
+        register(1);
+        return () => register(-1);
+    }, [count, dirty, pending]);
 }

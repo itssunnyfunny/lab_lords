@@ -56,6 +56,7 @@ export function AdmissionDesk({ access, onClose, onChanged, disabled }: Props & 
     const t = useTranslation();
     const [result, setResult] = useState<{ desk: IntakeDesk; cursor?: string } | null>(null);
     const [busy, setBusy] = useState(false), [error, setError] = useState(""), [message, setMessage] = useState("");
+    useBasicDraft(false, busy);
     const [selectedId, select] = useState(""), [revision, reload] = useState(0);
     const [pages, setPages] = useState<string[]>([]);
     const feedback = useRef<HTMLParagraphElement>(null);
