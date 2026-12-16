@@ -26,8 +26,9 @@ import { basicRequest, useBasicOperation } from "./useBasicOperation";
 import { BasicStudentForm, type StudentInput } from "./BasicStudentForm";
 import { BasicHistory, BasicPaymentForm, BasicReceipt, useBasicFormat } from "./BasicFees";
 import { BasicSeatMap, type BasicSeatChoice } from "./BasicSeats";
-import { BasicSetup } from "./BasicSetup";
+import { BasicSetup, useBasicSetupDrafts } from "./BasicSetup";
 import { BasicStudentStatus } from "./BasicStudentStatus";
+import { BasicDrafts } from "./BasicDrafts";
 import { BasicDialog } from "./BasicDialog";
 import { StudentEnrollmentHistory } from "@/components/students/StudentEnrollmentHistory";
 import { parseStudentRejoiningDate, validateStudentRejoiningDate } from "@/utils/studentRejoiningDate";
@@ -81,7 +82,10 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const [shift,setShift] = useState(""), [selectedStudent,setSelectedStudent] = useState(""), [source,setSource] = useState("");
     const [seat,setSeat] = useState<BasicSeatChoice | null>(null);
     const [availability,setAvailability]=useState<{available:number;total:number;shift:string}|null>(null);
-    const [notice,setNotice] = useState(""), [dirty,setDirty] = useState(false);
+    const [notice,setNotice] = useState(""), [editorDirty,setDirty] = useState(false);
+    const setup = useBasicSetupDrafts();
+    const [sharedDrafts, setSharedDrafts] = useState(0);
+    const dirty = editorDirty || setup.dirty || sharedDrafts > 0;
     const [confirmation, setConfirmation] = useState<{ scope: string; pathname: string; operationKey: string | null; description: string; action: () => void } | null>(null);
     const [navigationNotice, setNavigationNotice] = useState(false);
     const dirtyRef = useRef(false);
@@ -115,8 +119,12 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     }
     function allowNavigation(resume: () => void) {
         if (operation.pending) { setNavigationNotice(true); return false; }
-        if (dirtyRef.current) {
-            requestConfirmation("Leave with unsaved changes? Your student draft is saved for this branch.", () => { setModal(null); resume(); });
+        if (dirtyRef.current || setup.dirtyRef.current || sharedDrafts > 0) {
+            requestConfirmation(modal?.kind === "student" ? "Leave with unsaved changes? Your student draft is saved for this branch." : "Your edits belong to this branch. Leave without saving?", () => {
+                setup.clear();
+                setModal(null);
+                resume();
+            });
             return false;
         }
         clean();
@@ -240,7 +248,11 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                 else if(command.url.includes("/shifts")) found=latest.shifts.some(s=>Object.entries(body).every(([key,value])=>(s as unknown as Record<string,unknown>)[key]===value));
             }
             setData(latest);
-            if(found) { if(command.kind==="edit")sessionStorage.removeItem("basic-student-draft:v1:"+scope+":"+String(body.id)); operation.clear();clean();setModal(null);setNotice(t.owned("Saved operation confirmed. Current records have been refreshed.")); }
+            if(found) {
+                if(command.kind==="edit")sessionStorage.removeItem("basic-student-draft:v1:"+scope+":"+String(body.id));
+                if(command.kind==="setup") setup.clear(command.url);
+                operation.clear();clean();setModal(null);setNotice(t.owned("Saved operation confirmed. Current records have been refreshed."));
+            }
             else operation.setError("The result is not confirmed. Review the current records before starting another operation.");
         } catch(cause) { operation.setError(cause instanceof Error?cause.message:"Unable to check the saved operation."); }
     }
@@ -261,6 +273,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         {compactLayout && <NavigationDrawer open={navigationOpen} onClose={()=>setNavigationOpen(false)} title={t("Branch navigation")} closeLabel={t("Close navigation")} className="max-w-[19rem]">{sidebar}</NavigationDrawer>}
         <div className="bp-workspace">
             <header className="bp-topbar"><button type="button" className="ui-basic-menu" onClick={()=>setNavigationOpen(true)} aria-label={t("Open navigation")} aria-expanded={navigationOpen}><Menu size={20}/></button><WorkspaceSwitcher wrapBranchName/></header>
+            <BasicDrafts.Provider value={setSharedDrafts}>
             <main id="bp-main" tabIndex={-1} aria-busy={loading || operation.pending}>
                 {rawArea === "settings" && <BranchWhatsAppAccessNotice decision={getBranchCapabilityDecision(access, "whatsappView")} />}
                 {(access.billingExperience?.accessMode === "READ_ONLY" || access.canWrite === false) && <p className="bp-warning" role="status">
@@ -288,7 +301,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                                 <button type="button" className="bp-button bp-button-primary" disabled={disabled || !can("studentsManage")} onClick={() => setModal({ kind: "student" })}>
                                     <Plus size={18} aria-hidden="true" />{t("Add student")}
                                 </button>
-                                {can("studentsView") && <AdmissionDeskButton access={access} disabled={disabled} onChanged={() => setRevision(v => v + 1)} />}
+                                {hasBranchCapability(access, "studentsView") && <AdmissionDeskButton access={access} disabled={disabled} onChanged={() => setRevision(v => v + 1)} />}
                                 {can("importView") && <Link className="bp-button bp-button-secondary" href={root + "/onboarding/import"}>
                                     <UploadCloud size={18} aria-hidden="true" />{t.owned("Import students")}
                                 </Link>}
@@ -310,7 +323,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                     </>:<div className="bp-empty">{t.owned("Student not found")}</div>)}
                     {area==="seats"&&<><div className="bp-page-heading"><div><h1>{phoneLayout ? t("Seats and shifts") : t.owned("A place to settle in")}</h1>{!phoneLayout && <p>{t.owned("Pick a shift, choose a seat, and make it theirs.")}</p>}</div>
                         {can("studentsView") && <Link className="bp-button bp-button-secondary" href={root+"/desk/waiting-list"+(activeShift?"?shift="+encodeURIComponent(activeShift):"")}>{t.owned("Shift waiting list")}</Link>}</div>
-                        <div className="bp-allocation-layout"><BasicSeatMap activeShiftRef={shiftButton} onAvailability={setAvailability} onRepairChanged={can("seatsManage") && !disabled ? ()=>setRevision(v=>v+1) : undefined} branchId={access.branchId} shifts={data.shifts} shiftId={activeShift} multiShiftId={sourceAllocation?.multiShiftId??undefined} selected={seat?.seatId ?? ""} sourceIds={sourceIds} revision={revision} onShift={id=>{if(!sourceAllocation?.multiShiftId){setShift(id);setSeat(null);}}} onSeat={choice=>{setSeat(choice);markDirty();}}/>
+                        <div className="bp-allocation-layout"><BasicSeatMap activeShiftRef={shiftButton} onAvailability={setAvailability} repairDisabled={disabled} onRepairChanged={hasBranchCapability(access, "seatsManage") && !operation.pending && !operation.saved ? ()=>setRevision(v=>v+1) : undefined} branchId={access.branchId} shifts={data.shifts} shiftId={activeShift} multiShiftId={sourceAllocation?.multiShiftId??undefined} selected={seat?.seatId ?? ""} sourceIds={sourceIds} revision={revision} onShift={id=>{if(id!==activeShift&&!sourceAllocation?.multiShiftId){setShift(id);setSeat(null);clean();}}} onSeat={choice=>{setSeat(choice);if(choice)markDirty();else clean();}}/>
                         {phoneLayout && seat && can("allocationsManage") && !disabled && (
                             <button type="button" className="bp-button bp-button-primary bp-assignment-jump" aria-controls="bp-assignment"
                                 onClick={() => {
@@ -360,14 +373,19 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                             {!feeStudents.length&&<p className="bp-empty">{t.owned("No student fees are waiting for payment.")}</p>}{feeStudents.length>limit&&<button className="bp-button" onClick={()=>setLimit(v=>v+50)}>{t("Load more")}</button>}
                         </div><FeeDetails fees={feeRows}/><BasicHistory branchId={access.branchId} revision={revision} onReceipt={receipt=>setModal({kind:"receipt",receipt})}/>
                     </>}
-                    {area==="setup"&&<BasicSetup key={revision} data={data} disabled={disabled||!can("settingsManage")} onDirty={markDirty} onSave={async(url,method,body)=>{if(!can("settingsManage")||disabled)return;const result=await operation.run(operation.command("setup",url,method,body));if(result)setNotice(t.owned("Library setup saved."));}}/>}
+                    {area==="setup"&&<BasicSetup data={data} disabled={disabled||!can("settingsManage")} field={setup.field} onSave={async(url,method,body)=>{
+                        if(!can("settingsManage")||disabled)return;
+                        const result=await operation.run(operation.command("setup",url,method,body));
+                        if(result) { setup.clear(url); setNotice(t.owned("Library setup saved.")); }
+                    }}/>}
                 </>}
             </main>
+            </BasicDrafts.Provider>
         </div></div>
         <nav className="bp-mobile-nav" aria-label={t("Daily navigation")}>{visibleAreas.map(({key,label,icon:Icon})=><Link key={key} href={root+(key?"/"+key:"")} aria-current={area===key?"page":undefined}><Icon size={20} aria-hidden="true"/><span>{t.owned(label)}</span></Link>)}</nav>
         {modal?.kind==="student"&&data&&<BasicStudentForm key={modal.id??"new"} student={modalStudent} defaultFee={data.branch.defaultFee??0} admissionFee={data.branch.defaultAdmissionFee??0} pending={operation.pending} locked={!!operation.saved||!can("studentsManage")} error={operation.error} onSave={(input,next)=>void saveStudent(input,next)} onRecover={operation.saved?()=>void recover():undefined} onClose={close} scope={scope} onDirty={markDirty}/>}
         {modal?.kind==="payment"&&<BasicPaymentForm key={modal.id} name={paymentStudent?.name??feeStudents.find(s=>s.id===modal.id)?.name??t("Student")} fees={studentFees(modal.id)} pending={operation.pending} locked={!!operation.saved||!can("paymentsRecord")} error={operation.error} onRecord={(amount,method,ids)=>void recordPayment(amount,method,ids)} onRecover={operation.saved?()=>void recover():undefined} onClose={close} onDirty={markDirty}/>}
-        {modal?.kind==="status"&&data&&<BasicStudentStatus key={modal.id} name={data.students.find(s=>s.id===modal.id)?.name??t("Student")} status={modal.status} pending={operation.pending} locked={!!operation.saved||!can("studentsManage")} error={operation.error} onConfirm={date=>void changeStatus(date)} onRecover={operation.saved?()=>void recover():undefined} onClose={close}/>}
+        {modal?.kind==="status"&&data&&<BasicStudentStatus key={modal.id} name={data.students.find(s=>s.id===modal.id)?.name??t("Student")} status={modal.status} pending={operation.pending} locked={!!operation.saved||!can("studentsManage")} error={operation.error} onDirtyChange={changed=>changed?markDirty():clean()} onConfirm={date=>void changeStatus(date)} onRecover={operation.saved?()=>void recover():undefined} onClose={close}/>}
         {modal?.kind === "enrollments" && <BasicDialog title="Enrollment history" onClose={close}>
             <StudentEnrollmentHistory key={modal.id} branchId={access.branchId} studentId={modal.id} />
         </BasicDialog>}

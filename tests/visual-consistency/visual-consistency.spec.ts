@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { canLeaveBranch, openWorkspace } from "./workspace-drafts";
 
 const browserErrors = new WeakMap<Page, string[]>();
 const nativeDialogs = new WeakMap<Page, string[]>();
@@ -375,38 +376,79 @@ test("Basic access refresh errors and presentation changes retain the draft unti
 });
 
 
-test.describe("calendar access refresh", () => {
-    async function openFull(page: Page, area: "students" | "payments" | "allocations", initialPlan: "STANDARD" | "PRO" = "STANDARD") {
-        await page.clock.install({ time: new Date("2026-09-22T06:30:00Z") });
-        let plan: "STANDARD" | "PRO" | "BASIC" = initialPlan;
-        const writes: string[] = [];
-        page.on("request", request => {
-            const { pathname } = new URL(request.url());
-            if (request.method() !== "GET" && (pathname.startsWith("/api/branches/pilot/") || pathname.startsWith("/api/seat-allocations/"))) {
-                writes.push(request.method() + " " + pathname);
-            }
-        });
-        const access = "**/api/branches/pilot/access";
-        await page.route(access, async route => {
-            // The pilot derives both the branch and billing snapshots from the referring plan.
-            const referer = new URL(route.request().headers().referer);
-            referer.searchParams.set("plan", plan);
-            const response = await route.fetch({ headers: { referer: referer.href }, maxRetries: 2 });
-            await route.fulfill({ response });
-        });
-        await page.goto(`/branch/pilot/${area}?mode=after&lang=en&plan=${initialPlan}&legacy=1`);
-        return {
-            writes,
-            async switchToBasic() {
-                plan = "BASIC";
-                const refreshed = page.waitForResponse(access);
-                // Advance the visible workspace's scheduled access poll without a reload.
-                await page.clock.fastForward(30_001);
-                expect(await (await refreshed).json()).toMatchObject({ effectivePlan: "BASIC" });
-            },
-        };
-    }
+test("Basic preserves a seat on the same shift and clears the draft when the shift changes", async ({ page }) => {
+    await page.route("**/api/branches/pilot/shifts/*/seat-map*", route => route.fulfill({ json: {
+        seats: [{ seatId: "test", label: "01", occupied: false, occupiedBy: null }], availableCount: 1, totalSeats: 1,
+    } }));
+    await readyBasic(page, "seats");
+    const seat = page.getByRole("button", { name: "Seat 01, Available", exact: true });
+    await seat.click();
+    await page.locator('.bp-shifts button[aria-pressed="true"]').click();
+    await expect(seat).toHaveAttribute("aria-pressed", "true");
+    const dirty = page.locator(".bp-sr-only").filter({ hasText: "Unsaved changes" });
+    await expect(dirty).toHaveCount(1);
+    await page.locator('.bp-shifts button[aria-pressed="false"]').first().click();
+    await expect(seat).toHaveAttribute("aria-pressed", "false");
+    await expect(dirty).toHaveCount(0);
+});
 
+test("Basic rejoining date survives a switch to Pro and clears with the calendar", async ({ page }) => {
+    const session = await openWorkspace(page, "students/student-ravi", "BASIC");
+    await page.getByRole("button", { name: "Reactivate student", exact: true }).click();
+    const open = page.getByRole("button", { name: "Open calendar for Rejoining date" });
+    await open.click();
+    const day = page.getByRole("button", { name: /21 September 2026/ });
+    await day.click();
+    const field = page.locator('input[aria-label="Rejoining date"]');
+    await expect(field).toHaveValue("2026-09-21");
+    const dirty = page.locator(".bp-sr-only").filter({ hasText: "Unsaved changes" });
+    await expect(dirty).toHaveCount(1);
+    await open.click();
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await expect(dirty).toHaveCount(0);
+    await open.click();
+    await day.click();
+    await session.switchToPro();
+    await expect(page.getByRole("dialog", { name: "Workspace access changed" })).toBeVisible();
+    await expect(field).toHaveValue("2026-09-21");
+});
+
+test("Basic repair reason is independent of a seat selection and stays through an upgrade", async ({ page }) => {
+    await page.route("**/api/branches/pilot/shifts/*/seat-map*", route => route.fulfill({ json: {
+        seats: [{ seatId: "test", label: "01", occupied: false, occupiedBy: null, repairRevision: 1, hasActiveAllocation: false }],
+        availableCount: 1, totalSeats: 1,
+    } }));
+    const session = await openWorkspace(page, "seats", "BASIC");
+    const open = page.getByRole("button", { name: /Mark under repair/ });
+    await open.click();
+    const reason = page.getByRole("textbox", { name: "Repair reason" });
+    await reason.fill("Loose leg");
+    const dirty = page.locator(".bp-sr-only").filter({ hasText: "Unsaved changes" });
+    await expect(dirty).toHaveCount(1);
+    await reason.clear();
+    await expect(dirty).toHaveCount(0);
+    await reason.fill("Loose leg");
+    await session.switchToPro();
+    await expect(page.getByRole("dialog", { name: "Workspace access changed" })).toBeVisible();
+    await expect(page.locator(".ui-seat-repair textarea")).toHaveValue("Loose leg");
+    expect(session.writes).toEqual([]);
+});
+
+test("renewal notes stay mounted behind a cancelled downgrade", async ({ page }) => {
+    const session = await openWorkspace(page, "renewals");
+    await page.getByRole("button", { name: "Update follow-up" }).first().click();
+    const note = page.locator("textarea").first();
+    await note.fill("Call after class");
+    await session.switchToBasic();
+    const warning = page.getByRole("dialog", { name: "Workspace access changed" });
+    await warning.getByRole("button", { name: "Continue to the updated workspace" }).click();
+    await cancel(page);
+    await expect(warning).toBeVisible();
+    await expect(note).toHaveValue("Call after class");
+    expect(session.writes).toEqual([]);
+});
+
+test.describe("calendar access refresh", () => {
     async function openRejoiningCalendar(page: Page) {
         await page.getByRole("button", { name: /^Inactive/ }).click();
         const results = page.locator(".ui-student-roster .ui-record-results");
@@ -421,7 +463,7 @@ test.describe("calendar access refresh", () => {
     }
 
     test("a calendar-only rejoining draft survives cancellation until the workspace change is confirmed", async ({ page }) => {
-        const session = await openFull(page, "students");
+        const session = await openWorkspace(page, "students");
         const calendar = await openRejoiningCalendar(page);
         // No typing or month navigation. The day button is the only edit.
         await calendar.getByRole("button", { name: /21 September 2026/ }).click();
@@ -449,7 +491,7 @@ test.describe("calendar access refresh", () => {
     });
 
     test("Today protects a Pro rejoining date when the plan changes to Basic", async ({ page }) => {
-        const session = await openFull(page, "students", "PRO");
+        const session = await openWorkspace(page, "students", "PRO");
         const calendar = await openRejoiningCalendar(page);
         await calendar.getByRole("button", { name: "Today", exact: true }).click();
         await session.switchToBasic();
@@ -459,7 +501,7 @@ test.describe("calendar access refresh", () => {
     });
 
     test("cancelling the calendar without a selection does not create a draft", async ({ page }) => {
-        const session = await openFull(page, "students");
+        const session = await openWorkspace(page, "students");
         const calendar = await openRejoiningCalendar(page);
         await calendar.getByLabel("Calendar month").selectOption("7");
         await page.keyboard.press("Escape");
@@ -472,7 +514,7 @@ test.describe("calendar access refresh", () => {
     });
 
     test("closing the reactivation editor discards the calendar draft before a later refresh", async ({ page }) => {
-        const session = await openFull(page, "students");
+        const session = await openWorkspace(page, "students");
         const calendar = await openRejoiningCalendar(page);
         await calendar.getByRole("button", { name: /21 September 2026/ }).click();
         const editor = page.getByRole("dialog", { name: "Reactivate Student" });
@@ -485,24 +527,29 @@ test.describe("calendar access refresh", () => {
         expect(session.writes).toEqual([]);
     });
 
-    async function openApplications(page: Page) {
-        const link = { revision: 1, code: null, fields: { name: "required", phone: "required", preference: "optional" } };
-        await page.route("**/api/branches/pilot/admissions", route => {
+    async function openApplications(page: Page, paginated = false, plan: "BASIC" | "STANDARD" = "STANDARD") {
+        const link = { revision: 1, code: null as string | null, fields: { name: "required", phone: "required", preference: "optional" } };
+        await page.route("**/api/branches/pilot/admissions*", route => {
             if (route.request().method() === "POST") {
                 const change = route.request().postDataJSON();
-                expect(change).toMatchObject({ action: "configure", revision: link.revision });
-                link.fields = change.fields;
+                expect(change.revision).toBe(link.revision);
+                if (change.action === "publish") link.code = "sample-link";
+                else {
+                    expect(change.action).toBe("configure");
+                    link.fields = change.fields;
+                }
                 link.revision++;
                 return route.fulfill({ json: { status: "SAVED" } });
             }
             return route.fulfill({ json: {
-                link, defaultFee: 1200, defaultAdmissionFee: 150, nextCursor: null,
+                link, defaultFee: 1200, defaultAdmissionFee: 150,
+                nextCursor: paginated && !new URL(route.request().url()).search ? "second" : null,
                 rows: [{ id: "preview", name: "Synthetic applicant", phone: null, studentId: null,
                     preference: "Evening", status: "PENDING", possibleMatches: [] }],
             } });
         });
-        const session = await openFull(page, "students");
-        if (page.viewportSize()!.width < 640) {
+        const session = await openWorkspace(page, "students", plan);
+        if (plan !== "BASIC" && page.viewportSize()!.width < 640) {
             await page.getByRole("button", { name: "Tools", exact: true }).click();
             await page.getByRole("menuitem", { name: "QR applications" }).click();
         } else {
@@ -534,6 +581,91 @@ test.describe("calendar access refresh", () => {
         // The underlying desk is inert until transition, but its selected value must survive Cancel.
         await expect(page.locator(".ui-admission-desk .ui-choice-value").filter({ hasText: selection })).toHaveCount(1);
         expect(session.writes).toEqual([]);
+    });
+
+    test("Basic QR preview stays clean and settings survive a switch to Pro", async ({ page }) => {
+        const { session, desk } = await openApplications(page, false, "BASIC");
+        await desk.getByText("QR form settings", { exact: true }).click();
+        await desk.getByRole("button", { name: "Preview student form" }).click();
+        await desk.getByRole("form", { name: "Preview student form" }).getByRole("textbox", { name: /Student name/ }).fill("Sample");
+        await desk.getByRole("button", { name: "Close form preview" }).click();
+        expect(await canLeaveBranch(page)).toBe(true);
+        await desk.getByRole("combobox", { name: "Preferred shift" }).click();
+        await page.getByRole("option", { name: "Staff fill at the desk" }).click();
+        await session.switchToPro();
+        await expect(page.getByRole("dialog", { name: "Workspace access changed" })).toBeVisible();
+        await expect(page.locator(".ui-admission-desk [role=combobox]").last()).toHaveText("Staff fill at the desk");
+        expect(session.writes).toEqual([]);
+    });
+
+    test("QR settings survive editing and leaving another application", async ({ page }) => {
+        const { session, desk } = await openApplications(page);
+        await desk.getByText("QR form settings", { exact: true }).click();
+        const preference = desk.getByRole("combobox", { name: "Preferred shift" });
+        await preference.click();
+        await page.getByRole("option", { name: "Staff fill at the desk" }).click();
+        await desk.getByRole("button", { name: /Synthetic applicant/ }).click();
+        await desk.locator('input[name="name"]').fill("Another student");
+        await desk.getByRole("button", { name: "All applications" }).click();
+        await expect(preference).toHaveText("Staff fill at the desk");
+        await session.switchToBasic();
+        await expect(page.getByRole("dialog", { name: "Workspace access changed" })).toBeVisible();
+        expect(session.writes).toEqual([]);
+    });
+
+    test("QR settings stay protected across pagination until access is revoked", async ({ page }) => {
+        const { session, desk } = await openApplications(page, true);
+        await desk.getByText("QR form settings", { exact: true }).click();
+        const preference = desk.getByRole("combobox", { name: "Preferred shift" });
+        await preference.click();
+        await page.getByRole("option", { name: "Staff fill at the desk" }).click();
+        await desk.getByRole("button", { name: "Next", exact: true }).click();
+        await expect(desk.getByRole("button", { name: "Previous", exact: true })).toBeVisible();
+        await expect(preference).toHaveText("Staff fill at the desk");
+        expect(await canLeaveBranch(page)).toBe(false);
+        await cancel(page);
+        await page.route("**/api/branches/pilot/access", route => route.fulfill({ status: 403, json: {} }));
+        await page.clock.fastForward(30_001);
+        await expect(page.getByRole("heading", { name: "No access" })).toBeVisible();
+        await expect(page.locator(".ui-admission-desk")).toHaveCount(0);
+        await expect(page.getByRole("dialog", { name: "Workspace access changed" })).toHaveCount(0);
+        expect(session.writes).toEqual([]);
+    });
+
+    test("restoring the original QR setting releases the draft", async ({ page }) => {
+        const { session, desk } = await openApplications(page);
+        await desk.getByText("QR form settings", { exact: true }).click();
+        const preference = desk.getByRole("combobox", { name: "Preferred shift" });
+        for (const name of ["Staff fill at the desk", "Student may skip"]) {
+            await preference.click();
+            await page.getByRole("option", { name, exact: true }).click();
+        }
+        await expect(desk.getByRole("button", { name: "Save form settings" })).toBeDisabled();
+        expect(await canLeaveBranch(page)).toBe(true);
+        await session.switchToBasic();
+        await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+    });
+
+    test("publishing a QR link preserves unsaved settings and uses the new revision on save", async ({ page }) => {
+        const { session, desk } = await openApplications(page);
+        await desk.getByText("QR form settings", { exact: true }).click();
+        const preference = desk.getByRole("combobox", { name: "Preferred shift" });
+        await preference.click();
+        await page.getByRole("option", { name: "Staff fill at the desk" }).click();
+        await desk.getByText("Branch intake link", { exact: true }).click();
+        await desk.getByRole("button", { name: "Enable intake link" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
+        await expect(desk.getByRole("button", { name: "Replace intake link" })).toBeVisible();
+        await expect(preference).toHaveText("Staff fill at the desk");
+        expect(await canLeaveBranch(page)).toBe(false);
+        await cancel(page);
+        const save = desk.getByRole("button", { name: "Save form settings" });
+        const originalId = await preference.getAttribute("id");
+        await save.click();
+        await expect(preference).not.toHaveAttribute("id", originalId!);
+        await expect(save).toBeDisabled();
+        expect(await canLeaveBranch(page)).toBe(true);
+        expect(session.writes).toEqual(Array(2).fill("POST /api/branches/pilot/admissions"));
     });
 
     test("saving a QR dropdown change clears its draft while the desk stays open", async ({ page }) => {
@@ -610,7 +742,7 @@ test.describe("calendar access refresh", () => {
         await page.route("**/api/branches/pilot/shifts/*/seat-map*", route => route.fulfill({
             json: { seats, totalSeats: seats.length, occupiedCount: 1, availableCount: seats.length - 1 },
         }));
-        const session = await openFull(page, "allocations", "PRO");
+        const session = await openWorkspace(page, "allocations", "PRO");
         if (page.viewportSize()!.width >= 768) await page.getByRole("button", { name: "Grid view" }).click();
         await page.locator(".ui-allocation-card:visible").first().getByRole("button", { name: "Change" }).click();
         const dialog = page.getByRole("dialog", { name: "Change seat or shift" });
@@ -640,7 +772,7 @@ test.describe("calendar access refresh", () => {
     });
 
     test("student fee history search and calendar leave no draft inside the drawer", async ({ page }) => {
-        const session = await openFull(page, "students");
+        const session = await openWorkspace(page, "students");
         await page.locator(".ui-student-roster .ui-record-results").getByRole("button", { name: "Actions", exact: true }).first().click();
         await page.getByRole("menuitem", { name: /View Fees/ }).click();
         const history = page.locator(".ui-student-fees .ui-collection-history");
@@ -654,7 +786,7 @@ test.describe("calendar access refresh", () => {
     });
 
     test("a month filter is not an unsaved edit", async ({ page }) => {
-        const session = await openFull(page, "payments");
+        const session = await openWorkspace(page, "payments");
         await page.getByRole("button", { name: "Open calendar for Collection month" }).click();
         await page.getByRole("dialog", { name: "Collection month" }).getByRole("button", { name: "August 2026" }).click();
         await expect(page.getByLabel("Collection month", { exact: true })).toHaveValue("2026-08");

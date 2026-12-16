@@ -8,8 +8,9 @@ import { basicRequest } from "./useBasicOperation";
 import { seatLabel, type SeatMap } from "./data";
 export type BasicSeatChoice = Pick<SeatMap["seats"][number], "seatId" | "label">;
 
-export function BasicSeatMap({ branchId, shifts, shiftId, selected, sourceIds, multiShiftId, revision, onShift, onSeat, onAvailability, onRepairChanged, activeShiftRef }: {
+export function BasicSeatMap({ branchId, shifts, shiftId, selected, sourceIds, multiShiftId, revision, onShift, onSeat, onAvailability, onRepairChanged, repairDisabled, activeShiftRef }: {
     onRepairChanged?: () => void;
+    repairDisabled?: boolean;
     activeShiftRef?: Ref<HTMLButtonElement>;
     onAvailability?: (summary:{available:number;total:number;shift:string}|null)=>void; branchId: string; shifts: Shift[]; shiftId: string; selected: string; sourceIds: string; multiShiftId?: string; revision: number; onShift: (id: string) => void; onSeat: (choice: BasicSeatChoice | null) => void;
 }) {
@@ -46,7 +47,7 @@ export function BasicSeatMap({ branchId, shifts, shiftId, selected, sourceIds, m
             return <div key={seat.seatId} className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-1">
                 {selection}
                 <SeatRepairButton seatId={seat.seatId} branchId={branchId} label={seat.label} reason={seat.repairReason} revision={seat.repairRevision}
-                    onChanged={onRepairChanged} iconOnly />
+                    onChanged={onRepairChanged} disabled={repairDisabled} iconOnly />
             </div>;
         })}</div>
             {!map.seats.length && <p className="bp-empty">{t.owned("No seats configured")}</p>}
