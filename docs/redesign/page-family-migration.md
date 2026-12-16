@@ -1,5 +1,27 @@
 # Application page-family migration
 
+## Basic review fixes · 16 December 2026
+
+Compared with `57ed170b`, leaving Seats clears the student, source and
+destination of a move. A new Overview selection keeps its requested shift.
+Fees separate the overdue portion from total remaining dues. The Basic
+workspace loads waived rows through the existing payments permission and
+merges them by ID, keeping the waiver when the reads overlap. Student and
+fee searches accept local phone prefixes. If student access is revoked,
+staff can explicitly close uncertain admission recovery and keep the draft
+without viewing student details or replaying the request.
+
+Scoped ESLint, 46 unit cases, the presentation guard, production build and
+18 authenticated Basic browser cases passed. The initial desktop test tried
+to navigate before restored access reached the roster. After waiting for the
+roster response, 76 checks passed at 390 and 1440px and four cases skipped
+inapplicable widths. The 12 focused checks at 320 and 834px passed. The
+local comparison covers seven paired examples at all four widths. Commands
+and local evidence are in `test-results/basic-review-310/checks.md`.
+
+No changes to public features, plans, prices or limits require new wording
+on Home, Features, Pricing or FAQ. Owner acceptance and release are pending.
+
 ## Basic daily work on phones and desktop · 16 December 2026
 
 Compared with `59358fd7`, the four Basic destinations still use the Basic
