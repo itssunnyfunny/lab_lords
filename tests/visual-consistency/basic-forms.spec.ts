@@ -81,3 +81,36 @@ test("Basic setup previews valid seat numbers and keeps a collapsed shift edit p
     expect(await canLeaveBranch(page)).toBe(true);
     expect(session.writes).toEqual([]);
 });
+
+test("Basic restored edits preserve a newer phone and linked fee while saving the edited name", async ({ page }) => {
+    const student = {
+        id: "student-aarav", name: "Aarav Mehta", status: "ACTIVE", phone: "+91 98765 43210",
+        monthlyFee: 1400, feeLinkedShiftId: "morning", joinedAt: "2026-08-01", seatAllocations: [],
+    };
+    const bodies: unknown[] = [];
+    await page.route("**/api/branches/pilot/students?*", route => route.fulfill({ json: { items: [student], nextCursor: null } }));
+    await page.route("**/api/branches/pilot/students", route => {
+        bodies.push(route.request().postDataJSON());
+        return route.fulfill({ json: student });
+    });
+    const session = await openWorkspace(page, "students/student-aarav", "BASIC");
+    const edit = page.getByRole("button", { name: "Edit details", exact: true });
+    const form = page.getByRole("dialog", { name: "Edit student" });
+    const name = form.getByLabel("Student name", { exact: true });
+    await edit.click();
+    await name.fill("Updated student");
+    await page.keyboard.press("Escape");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(form).toHaveCount(0);
+    student.phone = "+91 98888 76543";
+    student.monthlyFee = 1750;
+    await page.reload();
+    await edit.click();
+    await expect(name).toHaveValue("Updated student");
+    await expect(form.getByLabel("Mobile number", { exact: true })).toHaveValue(student.phone);
+    await expect(form.getByLabel("Monthly fee", { exact: true })).toHaveValue("1750");
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(form).toHaveCount(0);
+    expect(bodies).toEqual([{ id: student.id, name: "Updated student" }]);
+    expect(session.writes).toEqual(["PATCH /api/branches/pilot/students"]);
+});

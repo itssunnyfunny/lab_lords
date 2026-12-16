@@ -10,16 +10,17 @@ export type StudentInput = { name: string; phone?: string; monthlyFee?: number; 
 type Fields = { name: string; phone: string; fee: string; admission: string };
 const keys = ["name", "phone", "fee", "admission"] as const;
 
-function restoreDraft(key: string, defaults: Fields): Fields {
+function restoreDraft(key: string, defaults: Fields, editing: boolean): Partial<Fields> {
     try {
         const stored = JSON.parse(sessionStorage.getItem(key) ?? "null");
-        const restored = { ...defaults };
+        const restored: Partial<Fields> = {};
         for (const field of keys) {
+            if (editing && (field === "admission" || stored?.[field] === defaults[field])) continue;
             if (typeof stored?.[field] === "string") restored[field] = stored[field];
         }
         return restored;
     } catch {
-        return defaults;
+        return {};
     }
 }
 
@@ -30,9 +31,10 @@ export function BasicStudentForm({ student, defaultFee, admissionFee, canAssign,
     const t = useTranslation(), id = useId();
     const draftKey = "basic-student-draft:v1:" + scope + ":" + (student?.id ?? "new");
     const defaults = { name: student?.name ?? "", phone: student?.phone ?? "", fee: String(student?.monthlyFee ?? defaultFee), admission: String(admissionFee) };
-    const [initial] = useState(() => restoreDraft(draftKey, defaults));
-    const restored = keys.some(key => initial[key] !== defaults[key]);
-    const [fields, setFields] = useState(initial);
+    const [initial] = useState(() => restoreDraft(draftKey, defaults, !!student));
+    const restored = keys.some(key => initial[key] !== undefined && initial[key] !== defaults[key]);
+    const [edits, setEdits] = useState(initial);
+    const fields = { ...defaults, ...edits };
     const [submitted, setSubmitted] = useState(false);
     const chooseSeat = !student && canAssign;
     const phoneRequired = !student || student.phone !== null;
@@ -56,12 +58,18 @@ export function BasicStudentForm({ student, defaultFee, admissionFee, canAssign,
             "aria-describedby": [submitted && errors[name] && id + name + "-error", (name === "fee" || name === "admission") && id + name + "-help"].filter(Boolean).join(" ") || undefined,
             onChange(event: React.ChangeEvent<HTMLInputElement>) {
                 const next = { ...fields, [name]: event.currentTarget.value };
-                setFields(next);
+                // An edit overlays only changed fields. Restoring a name must not
+                // replace a newer phone or convert a refreshed linked fee to manual.
+                const draft: Partial<Fields> = { ...next };
+                if (student) {
+                    for (const key of keys) if (key === "admission" || next[key] === defaults[key]) delete draft[key];
+                }
+                setEdits(draft);
                 // A restored draft has already survived a confirmed close. Only new edits need another prompt.
                 const changed = keys.some(key => next[key] !== defaults[key]);
-                onDirtyChange(changed && keys.some(key => next[key] !== initial[key]));
+                onDirtyChange(changed && keys.some(key => next[key] !== (initial[key] ?? defaults[key])));
                 try {
-                    if (changed) sessionStorage.setItem(draftKey, JSON.stringify(next));
+                    if (changed) sessionStorage.setItem(draftKey, JSON.stringify(draft));
                     else sessionStorage.removeItem(draftKey);
                 } catch { /* The navigation guard still protects this form. */ }
             },
