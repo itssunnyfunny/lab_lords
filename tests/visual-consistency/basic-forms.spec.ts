@@ -114,3 +114,44 @@ test("Basic restored edits preserve a newer phone and linked fee while saving th
     expect(bodies).toEqual([{ id: student.id, name: "Updated student" }]);
     expect(session.writes).toEqual(["PATCH /api/branches/pilot/students"]);
 });
+
+test("Basic setup recovery checks the edited shift ID and recognizes a saved full day", async ({ page }) => {
+    const morning = { id: "morning", name: "Morning", startTime: "06:00", endTime: "10:00", status: "ACTIVE" };
+    const evening = { id: "evening", name: "Evening", startTime: "17:00", endTime: "20:00", status: "ACTIVE" };
+    const fullDay = { name: "All day", startTime: null, endTime: null, status: "ACTIVE" };
+    let saved = false;
+    await page.route("**/api/branches/pilot/shifts", route => route.fulfill({ json: saved
+        ? [{ ...fullDay, id: "morning" }]
+        : [morning, evening] }));
+    await page.route("**/api/branches/pilot/shifts/morning", route =>
+        route.fulfill({ status: 503, json: { error: "Uncertain shift response" } }));
+    const session = await openWorkspace(page, "setup", "BASIC");
+    const shift = page.getByRole("group", { name: "Morning", exact: true });
+    await shift.locator("summary").click();
+    const name = shift.getByLabel("Shift name", { exact: true });
+    const start = shift.getByLabel("Start time", { exact: true });
+    const end = shift.getByLabel("End time", { exact: true });
+    const submit = shift.getByRole("button", { name: "Save changes" });
+    const check = page.getByRole("button", { name: "Check saved operation" });
+    // The request may have failed as a duplicate. Another shift is not a match.
+    await name.fill(evening.name);
+    await start.fill(evening.startTime);
+    await end.fill(evening.endTime);
+    await submit.click();
+    await check.click();
+    await expect(page.locator(".bp-recovery")).toContainText("The result is not confirmed.");
+    await page.getByRole("button", { name: "I reviewed the records" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(name).toHaveValue(evening.name);
+    // A later save succeeds, but its response is lost. The API normalizes whitespace and blank times.
+    await name.fill("All   day");
+    await start.clear();
+    await end.clear();
+    await submit.click();
+    saved = true;
+    await check.click();
+    await expect(check).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "All day", exact: true }).locator("summary")).toContainText("Full day");
+    expect(await canLeaveBranch(page)).toBe(true);
+    expect(session.writes).toEqual(["PATCH /api/branches/pilot/shifts/morning", "PATCH /api/branches/pilot/shifts/morning"]);
+});

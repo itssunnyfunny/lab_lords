@@ -27,7 +27,7 @@ import { basicRequest, useBasicOperation } from "./useBasicOperation";
 import { BasicStudentForm, type StudentInput } from "./BasicStudentForm";
 import { BasicFees, FeeDetails, BasicHistory, BasicPaymentForm, BasicReceipt, useBasicFormat } from "./BasicFees";
 import { BasicSeatMap, type BasicSeatChoice } from "./BasicSeats";
-import { BasicSetup, useBasicSetupDrafts } from "./BasicSetup";
+import { BasicSetup, matchesBasicSetupUpdate, useBasicSetupDrafts } from "./BasicSetup";
 import { BasicStudentStatus } from "./BasicStudentStatus";
 import { BasicDrafts } from "./BasicDrafts";
 import { BasicDialog } from "./BasicDialog";
@@ -320,10 +320,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
             }
             if(command.kind==="edit") found=latest.students.some(s=>s.id===body.id && expectedName.ok && s.name===expectedName.value && (body.phone===undefined || phoneMatches(s.phone)) && (body.monthlyFee===undefined || s.monthlyFee===body.monthlyFee));
             if(command.kind==="assign") found=activeAllocations(latest.allocationStudents.find(s=>s.id===body.studentId)).some(a=>a.seatId===body.seatId && Array.isArray(body.shiftIds) && body.shiftIds.includes(a.shiftId));
-            if(command.kind==="setup") {
-                if(command.url==="/branches/"+access.branchId) found=Object.entries(body).every(([key,value])=>(latest.branch as unknown as Record<string,unknown>)[key]===value);
-                else if(command.url.includes("/shifts")) found=latest.shifts.some(s=>Object.entries(body).every(([key,value])=>(s as unknown as Record<string,unknown>)[key]===value));
-            }
+            if (command.kind === "setup") found = matchesBasicSetupUpdate(command, latest);
             setData(latest);
             if(found) {
                 if(command.kind==="edit")sessionStorage.removeItem("basic-student-draft:v1:"+scope+":"+String(body.id));

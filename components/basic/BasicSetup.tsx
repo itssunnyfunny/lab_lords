@@ -1,10 +1,30 @@
 "use client";
 import { useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { BookOpen, ChevronDown, Clock, Armchair } from "lucide-react";
-import { FORM_LIMITS } from "@/lib/formValidation";
+import { FORM_LIMITS, validateOptionalTime, validateRequiredText } from "@/lib/formValidation";
 import { validateSeatNumberingConfig } from "@/lib/seatNumbering";
 import type { BasicData } from "./data";
+import type { BasicOperation } from "./useBasicOperation";
 import { useTranslation } from "@/components/settings/LocalizedText";
+
+export function matchesBasicSetupUpdate({ url, method, body }: BasicOperation, data: BasicData) {
+    // A create request has no returned ID after a lost response. A pre-existing
+    // shift or seat is not proof that this request succeeded.
+    if (method !== "PATCH") return false;
+    const root = "/branches/" + data.branch.id;
+    if (url === root) {
+        const fields = Object.entries(body);
+        return fields.length > 0 && fields.every(([key, value]) =>
+            (key === "name" || key === "defaultFee" || key === "defaultAdmissionFee") && data.branch[key] === value);
+    }
+    const shift = data.shifts.find(item => url === root + "/shifts/" + item.id);
+    if (!shift || body.startTime === undefined || body.endTime === undefined) return false;
+    const name = validateRequiredText(body.name, "Shift name", 50);
+    const start = validateOptionalTime(body.startTime, "Start time");
+    const end = validateOptionalTime(body.endTime, "End time");
+    return name.ok && name.value === shift.name && start.ok && start.value === shift.startTime
+        && end.ok && end.value === shift.endTime;
+}
 
 // Each setup form saves to a different URL. Keep only its edited fields in the
 // branch workspace so refreshing another card can still update untouched values.
