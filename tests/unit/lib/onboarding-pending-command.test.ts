@@ -17,6 +17,7 @@ function run(options: Partial<Parameters<typeof runOnboardingCommand>[0]> = {}) 
     return runOnboardingCommand({ accountId: "account-A", draft, isCurrent: () => true, ...options });
 }
 function success(value = result) { return new Response(JSON.stringify(value), { status: 201 }); }
+function planRejected() { return new Response(JSON.stringify({ code: "ONBOARDING_PLAN_UNAVAILABLE" }), { status: 409 }); }
 async function flush() { for (let i = 0; i < 15; i++) await Promise.resolve(); }
 
 beforeEach(() => {
@@ -65,6 +66,7 @@ describe("durable onboarding commands", () => {
 
     it.each([
         [400, "ONBOARDING_INVALID_REQUEST"], [401, "UNAUTHORIZED"], [409, "ONBOARDING_KEY_CONFLICT"],
+        [500, "ONBOARDING_PLAN_UNAVAILABLE"], [409, "ORGANIZATION_ALREADY_EXISTS"],
         [404, "ONBOARDING_RESULT_NOT_FOUND"], [409, "ONBOARDING_ACCOUNT_CHANGED"], [503, "ONBOARDING_UNAVAILABLE"], [500, "ONBOARDING_FAILED"],
     ])("keeps the pending identity after %s %s", async (status, code) => {
         fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: "private implementation detail", code }), { status: Number(status) }));
@@ -72,6 +74,68 @@ describe("durable onboarding commands", () => {
         expect(readOnboardingCommand("account-A")).toMatchObject({ status: "pending", commandId: firstKey });
         await run({ draft: undefined });
         expect(fetchMock.mock.calls[1][1].headers["Idempotency-Key"]).toBe(firstKey);
+    });
+
+    it("changes only the rejected explicit plan after confirmation and retries the new key after uncertainty", async () => {
+        const payload = { ...draft.payload, trialPlan: "PRO" as const, city: "Test City",
+            shifts: [{ name: "Daily", startTime: "06:00", endTime: "22:00", price: 0 }] };
+        fetchMock.mockResolvedValueOnce(planRejected());
+        await expect(run({ draft: { ...draft, payload } })).rejects.toMatchObject({ code: "ONBOARDING_PLAN_UNAVAILABLE" });
+        const original = readOnboardingCommand("account-A");
+        if (original?.status !== "pending") throw new Error("Expected saved setup");
+        expect(original).toMatchObject({ planRejected: true, commandId: firstKey, body: JSON.stringify(payload) });
+        await expect(run()).rejects.toMatchObject({ code: "ONBOARDING_PLAN_UNAVAILABLE" });
+        await expect(run({ planChange: { original, plan: "PRO" } })).rejects.toThrow();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(uuid).toHaveBeenCalledTimes(1);
+
+        let persistedBeforeDispatch;
+        fetchMock.mockImplementationOnce(async () => {
+            persistedBeforeDispatch = readOnboardingCommand("account-A");
+            throw new Error("lost response");
+        });
+        const planChange = { original, plan: "BASIC" as const };
+        await expect(run({ draft: undefined, planChange })).rejects.toThrow("could not be confirmed");
+        expect(persistedBeforeDispatch).toEqual({
+            status: "pending", commandId: secondKey, startingPoint: "IMPORT", body: fetchMock.mock.calls[1][1].body,
+        });
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ ...payload, trialPlan: "BASIC", selectedPostTrialPlan: "BASIC" });
+        // A second tab still showing the rejected Pro command cannot replace
+        // or resubmit the now-uncertain Basic command.
+        await expect(run({ draft: undefined, planChange })).rejects.toThrow();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        const receipt = await run({ draft: undefined });
+        expect(receipt).toMatchObject({ commandId: secondKey, startingPoint: "IMPORT" });
+        expect(fetchMock.mock.calls[2][1].body).toBe(fetchMock.mock.calls[1][1].body);
+        expect(fetchMock.mock.calls[2][1].headers["Idempotency-Key"]).toBe(secondKey);
+        expect(uuid).toHaveBeenCalledTimes(2);
+    });
+
+    it("cannot replace a pending command without definitive evidence for that exact request", async () => {
+        fetchMock.mockRejectedValueOnce(new Error("timeout"));
+        await expect(run()).rejects.toThrow("could not be confirmed");
+        const original = readOnboardingCommand("account-A");
+        if (original?.status !== "pending") throw new Error("Expected saved setup");
+        await expect(run({ planChange: { original: { ...original, planRejected: true }, plan: "STANDARD" } })).rejects.toThrow();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(readOnboardingCommand("account-A")).toEqual(original);
+        fetchMock.mockResolvedValueOnce(planRejected());
+        await expect(run()).rejects.toMatchObject({ code: "ONBOARDING_PLAN_UNAVAILABLE" });
+        const updated = { ...original, planRejected: true as const };
+        await expect(run({ planChange: { original: { ...updated, body: "{}" }, plan: "BASIC" } })).rejects.toThrow();
+        expect(readOnboardingCommand("account-A")).toEqual(updated);
+        expect(uuid).toHaveBeenCalledTimes(1);
+    });
+
+    it("preserves the rejected setup when durable replacement fails", async () => {
+        fetchMock.mockResolvedValueOnce(planRejected());
+        await expect(run()).rejects.toMatchObject({ code: "ONBOARDING_PLAN_UNAVAILABLE" });
+        const original = readOnboardingCommand("account-A");
+        if (original?.status !== "pending") throw new Error("Expected saved setup");
+        storage.setItem.mockImplementationOnce(() => { throw new Error("quota"); });
+        await expect(run({ planChange: { original, plan: "BASIC" } })).rejects.toThrow("accessed safely");
+        expect(readOnboardingCommand("account-A")).toEqual(original);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it("treats malformed success and malformed JSON as uncertain", async () => {

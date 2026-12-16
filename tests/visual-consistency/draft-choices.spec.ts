@@ -137,6 +137,28 @@ async function openRenewals(page: Page) {
     return openWorkspace(page, "renewals");
 }
 
+for (const area of ["renewals", "overdue"] as const) {
+    test(`Pro owners can copy ${area} reminders without WhatsApp during the hold`, async ({ page }) => {
+        await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", {
+            configurable: true, value: { writeText: async () => undefined },
+        }));
+        const session = await openWorkspace(page, area, "PRO");
+        if (area === "renewals") {
+            await page.getByRole("button", { name: "Reminder options" }).first().click();
+            await page.getByRole("button", { name: "Copy reminder", exact: true }).click();
+            await expect(page.getByText("Copied for manual sharing. Delivery is not confirmed.")).toBeVisible();
+        } else {
+            await page.getByRole("checkbox", { name: /Select .* overdue payment/ }).first().check();
+            await page.getByRole("button", { name: "Draft selected (1)" }).click();
+            await page.getByRole("button", { name: "Copy message" }).click();
+            await expect(page.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+        }
+        await expect(page.getByText("Approved WhatsApp reminder", { exact: true })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: /Preview approved reminder|Confirm and queue/ })).toHaveCount(0);
+        expect(session.writes).toEqual([]);
+    });
+}
+
 test("the language of a copy-only renewal reminder does not create a draft", async ({ page }) => {
     const session = await openRenewals(page);
     await page.getByRole("button", { name: "Reminder options" }).click();

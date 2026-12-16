@@ -1,6 +1,10 @@
 export const billingMessages = {
     "Checking the previous subscription": ["पिछली सदस्यता की स्थिति की जाँच", "Pichhli subscription ka status check ho raha hai"],
     "Your current billing cycle ends on {date} before the change.": ["बदलाव से पहले आपका मौजूदा बिलिंग चक्र {date} को समाप्त होगा।", "Badlav se pehle aapka current billing cycle {date} ko khatam hoga."],
+    "Retry cancellation": ["दोबारा रद्द करने की कोशिश करें", "Cancellation dobara try karein"],
+    "Replacement cancellation": ["नया मैंडेट रद्द करना", "Naya mandate cancel karna"],
+    "The replacement mandate still needs to be cancelled. Your current subscription is unchanged.": ["नया मैंडेट अभी रद्द करना बाकी है। आपकी मौजूदा सदस्यता में कोई बदलाव नहीं हुआ है।", "Naya mandate abhi cancel karna baaki hai. Aapki current subscription mein koi badlav nahi hua hai."],
+    "Pro is coming soon. You can choose another plan once your previous billing request is resolved.": ["Pro जल्द आ रहा है। पिछली बिलिंग रिक्वेस्ट का नतीजा मिलने के बाद आप दूसरा प्लान चुन सकते हैं।", "Pro jald aa raha hai. Pichhli billing request ka result milne ke baad aap doosra plan chun sakte hain."],
     "Check cancellation status": ["रद्द करने की स्थिति जाँचें", "Cancellation ka status check karein"],
     "Razorpay still needs to confirm cancellation of the previous subscription.": ["पिछली सदस्यता रद्द होने की पुष्टि अभी Razorpay से मिलनी बाकी है।", "Pichhli subscription cancel hone ki pushti abhi Razorpay se milni baaki hai."],
     "The first charge on your current subscription is planned for {date} before the change.": ["बदलाव से पहले आपकी मौजूदा सदस्यता का पहला भुगतान {date} को तय है।", "Badlav se pehle aapki current subscription ka pehla charge {date} ko tay hai."],

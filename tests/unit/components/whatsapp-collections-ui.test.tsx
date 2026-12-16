@@ -28,6 +28,8 @@ import {
   WHATSAPP_OPERATIONAL_CONSENT_STATEMENT,
 } from "@/lib/whatsappConsentPolicy";
 
+vi.mock("@/lib/whatsappRelease", () => ({ WHATSAPP_RELEASE_HELD: false }));
+
 const sender: WhatsAppSenderSummary = {
   id: "sender_1",
   providerMode: "TEST",

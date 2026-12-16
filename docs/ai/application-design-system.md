@@ -1,5 +1,15 @@
 # Selected application presentation
 
+## Pro hold and recovery · 16 December 2026
+
+Use the server's cancellation action in Account Billing and the processing
+page. A status check and a cancellation retry have different consequences.
+Keep the unavailable plan labelled “Coming soon” and explain when the other
+plans become available. In saved setup, offer Basic and Standard only after
+the server confirms the rejection. Keep the original details visible.
+The shared `ApprovedPaymentReminderReview` keeps manual copy available during
+the hold and omits WhatsApp actions on both renewals and overdue fees.
+
 ## Desk workflows · 14 December 2026
 
 For short desk forms use `DeskAction` and `DeskField` from

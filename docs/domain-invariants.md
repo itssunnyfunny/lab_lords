@@ -15,6 +15,7 @@
 ## Pro and WhatsApp release hold
 
 - **Service-layer contract—not DB-enforced:** Only Basic and Standard are available for new trials, future branch choices, checkout and upgrades. Previously committed setup receipts can replay. A retained Pro mandate or trial keeps its original identity and dates. Reconciliation, recovery, cancellation and same-plan payment-method servicing remain available for existing obligations. An open or failed Pro checkout cannot be reused to acquire Pro.
+- **Service-layer contract—not DB-enforced:** A held, unsubmitted Pro change cannot block cancellation of the current mandate. Retire it under the agreement lock without losing its key or sequence. For a failed replacement, require proof that the exact unpaid candidate was cancelled and released. Preserve the failed authorization receipt. Conflicting provider, payment or ownership evidence requires reconciliation before advancing the queue.
 - **Service-layer contract—not DB-enforced:** The WhatsApp hold overrides outbound rollout flags and pauses worker execution. Signed status and opt-out processing retain their operator gates, signature checks, tenant checks and replay protection.
 
 ## Independent branch agreements — local implementation, 25 November 2026
@@ -328,7 +329,11 @@ unit/API/integration coverage.
   key cannot create another organization through onboarding or renew the trial.
   The browser must retain the frozen account-scoped command before dispatch
   and through uncertain responses; a missing or unsafe pending command cannot
-  be silently replaced. Receipt identity is retained without automatic expiry,
+  be silently replaced. When the server confirms the held plan was rejected
+  under the owner lock with no receipt or existing workspace, an explicit
+  available-plan choice may start a new command with a fresh key. Preserve
+  the rest of the setup and recheck the saved command under the browser lock.
+  Receipt identity is retained without automatic expiry,
   and archiving the result does not free its key. Physical result deletion is
   restricted until a separately approved key-retention design exists.
   (`services/onboarding.service.ts`, `app/api/onboarding/route.ts`,

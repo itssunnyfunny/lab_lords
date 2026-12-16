@@ -4,7 +4,7 @@ import type { NormalizedMultiShiftDraft, NormalizedShiftDraft } from "@/lib/form
 
 type OnboardingErrorCode = "ONBOARDING_INVALID_KEY" | "ONBOARDING_INVALID_REQUEST"
     | "ONBOARDING_KEY_CONFLICT" | "ONBOARDING_RESULT_NOT_FOUND" | "ONBOARDING_UNAVAILABLE"
-    | "ORGANIZATION_ALREADY_EXISTS";
+    | "ORGANIZATION_ALREADY_EXISTS" | "ONBOARDING_PLAN_UNAVAILABLE";
 
 export class OnboardingRequestError extends Error {
     constructor(readonly code: OnboardingErrorCode, message: string, readonly status: 400 | 404 | 409 | 503) {

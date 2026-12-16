@@ -2,7 +2,7 @@ import { assertBranchPlanChangeAllowed, billingTransaction, billingRecordScope, 
 import { executeBillingProviderAction, confirmReconciledBillingProviderAction, isDefinitelyRejectedBillingProviderError } from "@/services/billingProviderAction.service";
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { projectedBillableStatuses } from "@/lib/billingState";
+import { isPlanCheckoutUnavailable, projectedBillableStatuses } from "@/lib/billingState";
 import {
   getRazorpayClient,
   resolveRazorpayMode,
@@ -13,7 +13,7 @@ import {
   areRazorpayBillingWritesEnabled,
   assertRazorpayBillingWritesEnabled,
 } from "@/lib/billingFeature";
-import { getActiveBillingPlan, getBillingPlan } from "@/lib/billingPlans";
+import { getActiveBillingPlan, getBillingPlan, isCheckoutBillingPlanId, PRO_COMING_SOON } from "@/lib/billingPlans";
 import {
   BillingValidationError,
   BillingChangeInProgressError,
@@ -313,6 +313,117 @@ async function releaseLease(
   });
 }
 
+// Failed authorization remains a failed customer operation after cleanup. Only
+// the queue barrier can be retired, and only for the exact uncharged mandate
+// whose immediate cancellation was confirmed by the durable executor.
+function cancelledProReplacement(change: OrganizationBillingChange): Prisma.OrganizationBillingChangeWhereInput | null {
+  const providerMode = resolveRazorpayMode();
+  const candidateId = change.authorizedRazorpaySubscriptionId;
+  const scope = { organizationId: change.organizationId, ...billingRecordScope() };
+  if (!change.agreementBranchId || change.status !== "FAILED" || !change.fromPlan
+    || change.provisioningSourceSubscriptionId !== change.organizationSubscriptionId
+    || !candidateId || !change.authorizedRazorpayPlanId || change.authorizedPlan !== "PRO"
+    || change.authorizedProviderMode !== providerMode || change.authorizedQuantity !== 1
+    || !change.authorizedSourceRazorpaySubscriptionId || !change.authorizedSourceRazorpayPlanId) return null;
+  return {
+    failureCategory: "PROVIDER_AUTHORIZATION_FAILED", operationStatus: { in: ["FAILED", "DECLINED"] },
+    resolvedAt: { not: null }, processingStartedAt: null,
+    agreement: { pendingSubscriptionReplacement: null },
+    organizationSubscription: {
+      ...scope, currentAgreementBranchId: change.agreementBranchId, providerMode, plan: change.fromPlan,
+      razorpaySubscriptionId: change.authorizedSourceRazorpaySubscriptionId,
+      razorpayPlanId: change.authorizedSourceRazorpayPlanId, cancelAtCycleEnd: false,
+      cancellationRequestedAt: null, cancellationScheduledAt: null,
+    },
+    replacementSubscription: {
+      ...scope, providerMode, plan: "PRO", quantity: 1, replacesSubscriptionId: change.organizationSubscriptionId,
+      razorpaySubscriptionId: candidateId, razorpayPlanId: change.authorizedRazorpayPlanId,
+      currentAgreementBranchId: null, currentOrganizationId: null,
+      pendingAgreementBranchId: null, pendingReplacementOrganizationId: null,
+      status: "CANCELLED", cancelledAt: { not: null }, endedAt: { not: null },
+      authPaymentId: null, paidThrough: null, lastConfirmedPaymentId: null, lastConfirmedInvoiceId: null,
+      confirmedCommercialIntentChangeId: null, invoices: { none: {} },
+    },
+    providerActions: {
+      some: {
+        ...scope, providerMode, actionKey: `${change.id}:CANCEL_CANDIDATE`, purpose: "CANCEL_CANDIDATE",
+        status: "CONFIRMED", request: { equals: { method: "cancelSubscription", args: [candidateId, { cancel_at_cycle_end: false }] } },
+        AND: [
+          { response: { path: ["entity"], equals: "subscription" } },
+          { response: { path: ["id"], equals: candidateId } },
+          { response: { path: ["plan_id"], equals: change.authorizedRazorpayPlanId } },
+          { response: { path: ["quantity"], equals: 1 } },
+          { response: { path: ["status"], equals: "cancelled" } },
+        ],
+      },
+      none: { OR: [
+        { NOT: { ...scope, providerMode, status: "CONFIRMED", purpose: { in: ["CREATE", "CANCEL_CANDIDATE"] } } },
+        { response: { path: ["paid_count"], gt: 0 } },
+        { response: { path: ["has_scheduled_changes"], equals: true } },
+      ] },
+    },
+    auditEvents: { none: { failureCode: { startsWith: "SOURCE_CANCELLATION_" } } },
+  };
+}
+
+// Called under the agreement lock, before the open-replacement and FIFO checks.
+// Keep the original key and sequence, including for pre-hold retries.
+async function supersedeInactiveProChanges(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  now: Date,
+  changeId?: string
+) {
+  if (isCheckoutBillingPlanId("PRO") || !areRazorpayBillingWritesEnabled()) return;
+  const changes = await tx.organizationBillingChange.findMany({
+    where: {
+      ...billingRecordScope(), organizationId, id: changeId,
+      type: { in: ["PLAN_UPGRADE", "TRIAL_SUBSCRIPTION_UPDATE"] }, toPlan: "PRO",
+      status: { in: ["QUEUED", "FAILED"] },
+    },
+    orderBy: { sequence: "asc" },
+    include: { organizationSubscription: { select: { organizationId: true, agreementBranchId: true,
+      currentOrganizationId: true, currentAgreementBranchId: true, plan: true, providerMode: true } } },
+  });
+  if (!changes.length) return;
+  const coordinator = await billingCoordinator(tx).findUnique({ where: { id: organizationId } });
+  if (!coordinator || coordinator.billingMutationLeaseToken
+    || (coordinator.billingMutationLeaseUntil && coordinator.billingMutationLeaseUntil > now)) return changes[0].id;
+  for (const change of changes) {
+    const source = change.organizationSubscription;
+    if (!source || source.organizationId !== organizationId
+      || source.agreementBranchId !== change.agreementBranchId || !isCurrentSlot(source, organizationId)
+      || source.plan === "PRO" || source.providerMode !== resolveRazorpayMode()
+      || (change.authorizedProviderMode && change.authorizedProviderMode !== source.providerMode)) return change.id;
+    const closed = change.replacementSubscriptionId ? cancelledProReplacement(change) : null;
+    if (!closed && (change.replacementSubscriptionId
+      || (change.provisioningIntentVersion && change.authorizedRazorpaySubscriptionId))) return change.id;
+    const retired = await tx.organizationBillingChange.updateMany({
+      where: {
+        ...billingRecordScope(), organizationId, id: change.id, status: change.status, updatedAt: change.updatedAt,
+        failureCode: null, providerConfirmedAt: null, providerPaymentId: null, providerInvoiceId: null, accessGrantedAt: null,
+        ...(closed ?? {
+          failureCategory: change.status === "QUEUED" ? null : { in: [...SAFE_RETRY_FAILURE_CATEGORIES] },
+          operationStatus: { in: ["AWAITING_PROVIDER_CONFIRMATION", "FAILED"] },
+          replacementSubscriptionId: null, providerMutationAdmittedAt: null,
+          checkoutOpenedAt: null, verificationStartedAt: null,
+          providerActions: { none: { status: { not: "REJECTED" } } },
+          auditEvents: { none: { outcome: "PROVIDER_MUTATION_ADMITTED" } },
+        } satisfies Prisma.OrganizationBillingChangeWhereInput),
+      },
+      data: closed ? { status: "SUPERSEDED" } : { status: "SUPERSEDED", operationStatus: "ABANDONED", resolvedAt: now,
+        failureCategory: null, lastError: PRO_COMING_SOON },
+    });
+    if (retired.count !== 1) return change.id;
+    if (change.agreementBranchId) {
+      await tx.branchBillingAgreement.updateMany({
+        where: { organizationId, branchId: change.agreementBranchId, selectedPlan: "PRO" },
+        data: { selectedPlan: source.plan },
+      });
+    }
+  }
+}
+
 export class BillingMutationService {
   static async enqueue(input: EnqueueInput) {
     return billingTransaction(async tx => {
@@ -344,6 +455,10 @@ export class BillingMutationService {
 
       if (input.type !== "SUBSCRIPTION_AUTHORIZATION"
         && input.type !== "UNSUPPORTED_METHOD_CANCELLATION") {
+        const blocked = await supersedeInactiveProChanges(tx, input.organizationId, new Date());
+        // A failed upgrade with conflicting dispatch evidence is still a FIFO
+        // barrier. Do not acknowledge a local cancellation that cannot run.
+        if (blocked && input.type === "CANCELLATION") throw new BillingChangeInProgressError(blocked);
         await BillingReplacementService.assertNoOpenReplacement(tx, input.organizationId);
       }
 
@@ -436,6 +551,7 @@ export class BillingMutationService {
         },
         orderBy: { sequence: "asc" },
       });
+      if (!safetyCancellation) await supersedeInactiveProChanges(tx, organizationId, now);
       const next = safetyCancellation ?? await tx.organizationBillingChange.findFirst({
           where: { ...billingRecordScope(), organizationId, status: "QUEUED" },
           orderBy: { sequence: "asc" },
@@ -490,7 +606,7 @@ export class BillingMutationService {
       const source = next.organizationSubscriptionId
         ? await tx.organizationSubscription.findUnique({
             where: { ...billingRecordScope(), id: next.organizationSubscriptionId },
-            select: { organizationId: true, currentOrganizationId: true, currentAgreementBranchId: true },
+            select: { organizationId: true, currentOrganizationId: true, currentAgreementBranchId: true, plan: true },
           })
         : null;
       if (!source
@@ -508,6 +624,9 @@ export class BillingMutationService {
         return null;
       }
 
+      // Any held upgrade left here has evidence that prevents local retirement.
+      // Preserve it for reconciliation without claiming a fresh dispatch.
+      if (next.toPlan !== source.plan && isPlanCheckoutUnavailable(next)) return null;
       await billingCoordinator(tx).update({
         where: { id: organizationId },
         data: {
@@ -832,7 +951,7 @@ export class BillingMutationService {
 
     const retryLeaseToken = crypto.randomUUID();
     const retryStartedAt = new Date();
-    await billingTransaction(async tx => {
+    const retired = await billingTransaction(async tx => {
       await lockBillingCoordinator(tx, change.organizationId);
       const organization = await billingCoordinator(tx).findUnique({
         where: { id: change.organizationId },
@@ -848,6 +967,16 @@ export class BillingMutationService {
       if (!current || current.status !== "FAILED" || current.updatedAt.getTime() !== change.updatedAt.getTime()) {
         throw new Error("Failed billing change changed before retry reconciliation");
       }
+      if (!scheduledUndoReadOnly && !isScheduledUndoFailureCode(change.failureCode)
+        && SAFE_RETRY_FAILURE_CATEGORIES.has(change.failureCategory ?? "")
+        && change.toPlan !== subscription.plan && isPlanCheckoutUnavailable(change)) {
+        await supersedeInactiveProChanges(tx, change.organizationId, retryStartedAt, change.id);
+        const result = await tx.organizationBillingChange.findUniqueOrThrow({
+          where: { ...billingRecordScope(), organizationId: change.organizationId, id: change.id },
+        });
+        if (result.status !== "SUPERSEDED") throw new BillingManualReviewRequiredError(change.id);
+        return result;
+      }
       await billingCoordinator(tx).update({
         where: { id: change.organizationId },
         data: {
@@ -856,6 +985,7 @@ export class BillingMutationService {
         },
       });
     });
+    if (retired) return retired;
 
     let provider: RazorpaySubscription;
     try {

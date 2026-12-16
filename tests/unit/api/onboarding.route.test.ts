@@ -187,6 +187,20 @@ describe("POST /api/onboarding", () => {
     expect(mocks.createNetwork).toHaveBeenCalledWith(expect.objectContaining({ userId: "user_1" }));
   });
 
+  it("passes a saved Pro command to the receipt check and returns a definitive rejection only from the service", async () => {
+    const { POST } = await import("@/app/api/onboarding/route");
+    const body = { ...validBody, trialPlan: "PRO", selectedPostTrialPlan: "PRO",
+      shifts: [{ name: "Daily", startTime: "06:00", endTime: "22:00", price: 0 }], multiShifts: [] };
+    const code = "ONBOARDING_PLAN_UNAVAILABLE";
+    mocks.createNetwork.mockRejectedValueOnce(new OnboardingRequestError(code, "Pro is coming soon.", 409));
+    const response = await POST(request(body));
+    expect(mocks.createNetwork).toHaveBeenCalledWith(expect.objectContaining({
+      userId: "user_1", idempotencyKey: key, trialPlan: "PRO", selectedPostTrialPlan: "PRO",
+    }));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "Pro is coming soon.", code });
+  });
+
   it.each([
     ["ONBOARDING_KEY_CONFLICT", 409], ["ONBOARDING_RESULT_NOT_FOUND", 404], ["ONBOARDING_UNAVAILABLE", 503],
   ] as const)("preserves typed %s failures", async (code, status) => {

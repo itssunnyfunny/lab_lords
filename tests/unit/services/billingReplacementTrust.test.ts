@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   syncAuthorizedAccess: vi.fn(),
   failReplacementCheckout: vi.fn(),
   retryCandidateCancellation: vi.fn(),
+  reconcileCandidateCancellation: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -84,14 +85,14 @@ vi.mock("@/services/billingReconciliation.service", () => ({
   },
 }));
 
-vi.mock("@/services/billingReplacement.service", () => ({
+vi.mock("@/services/billingReplacement.service", async importOriginal => ({
+  ...await importOriginal<typeof import("@/services/billingReplacement.service")>(),
   BillingReplacementService: {
     syncAuthorizedAccess: mocks.syncAuthorizedAccess,
     failReplacementCheckout: mocks.failReplacementCheckout,
     retryCandidateCancellation: mocks.retryCandidateCancellation,
+    reconcileCandidateCancellation: mocks.reconcileCandidateCancellation,
   },
-  isCandidateCancellationReconciliationCode: () => false,
-  isCandidateCancellationRetrySafeCode: () => false,
 }));
 
 vi.mock("@/services/billingPaymentMethod.service", () => ({
@@ -453,6 +454,40 @@ describe("replacement billing trust and race contracts", () => {
     expect(mocks.enqueueMutation).not.toHaveBeenCalled();
   });
 
+  it("only reconciles a pending candidate cancellation without reopening Pro or retrying the write", async () => {
+    const change = replacementChange({
+      idempotencyKey: "pending-cancellation", status: "FAILED", operationStatus: "FAILED",
+      failureCode: "CANDIDATE_CANCELLATION_PENDING", failureCategory: "PROVIDER_AUTHORIZATION_FAILED",
+    });
+    mocks.billingChangeFindFirst.mockResolvedValue(change);
+    mocks.reconcileCandidateCancellation.mockResolvedValue({ ...change, failureCategory: "MANUAL_REVIEW_REQUIRED" });
+    await expect(BillingService.retryBillingOperation("owner_1", "org_1", change.id))
+      .rejects.toMatchObject({ code: "BILLING_MANUAL_REVIEW_REQUIRED" });
+    expect(mocks.reconcileCandidateCancellation).toHaveBeenCalledWith(change.id);
+    expect(mocks.retryCandidateCancellation).not.toHaveBeenCalled();
+    expect(mocks.fetchSubscription).not.toHaveBeenCalled();
+    expect(mocks.billingChangeUpdate).not.toHaveBeenCalled();
+    expect(mocks.reconcileProviderSubscription).not.toHaveBeenCalled();
+  });
+
+  it("retries only the failed Pro candidate cancellation after a provider read, without opening Checkout", async () => {
+    const change = replacementChange({
+      auditEvents: [], idempotencyKey: "held-replacement", status: "FAILED", operationStatus: "DECLINED",
+      failureCode: "CANDIDATE_CANCELLATION_RETRY_SAFE", failureCategory: "PROVIDER_REJECTED",
+    });
+    mocks.billingChangeFindFirst.mockResolvedValue(change);
+    mocks.retryCandidateCancellation.mockResolvedValue({ ...change, failureCode: null, failureCategory: "PROVIDER_AUTHORIZATION_FAILED" });
+    const before = await BillingService.getBillingOperation("owner_1", "org_1", change.id);
+    expect(before.operation).toMatchObject({ checkoutUnavailable: true, candidateCancellation: "RETRY" });
+    expect(before).not.toHaveProperty("checkout");
+    const result = await BillingService.retryBillingOperation("owner_1", "org_1", change.id);
+    expect(mocks.retryCandidateCancellation).toHaveBeenCalledWith(change.id);
+    expect(result).toMatchObject({ resolutionOutcome: "SAFE_RETRY_SUBMITTED", operation: { checkoutUnavailable: true } });
+    expect(result).not.toHaveProperty("checkout");
+    expect(mocks.enqueueMutation).not.toHaveBeenCalled();
+    expect(mocks.retryMutation).not.toHaveBeenCalled();
+  });
+
   it("does not treat an unapproved Pro checkout as a mandate for a payment method change", async () => {
     mocks.getOrganizationForOwnerAccess.mockResolvedValue({
       ...organization(), subscription: sourceSubscription({ status: "CREATED", plan: "PRO" }),
@@ -560,15 +595,6 @@ describe("replacement billing trust and race contracts", () => {
         undoCutoffAt: new Date("2000-01-01T00:00:00.000Z"),
       }),
       error: "authorization window has closed",
-    },
-    {
-      label: "is still cancelling its failed candidate",
-      change: replacementChange({
-        status: "FAILED",
-        operationStatus: "FAILED",
-        failureCode: "CANDIDATE_CANCELLATION_PENDING",
-      }),
-      error: "still being cancelled",
     },
   ])("does not reopen a replacement that $label", async ({ change, error }) => {
     mocks.billingChangeFindFirst.mockResolvedValue(change);

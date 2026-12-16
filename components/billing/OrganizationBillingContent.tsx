@@ -1,6 +1,6 @@
 "use client";
 import { accountBillingHref, accountBillingProcessingDestination, accountBillingProcessingHref } from "@/lib/accountNavigation";
-import { hasActiveBillingTrial, projectedBillableStatuses } from "@/lib/billingState";
+import { hasActiveBillingTrial, projectedBillableStatuses, PRO_CHECKOUT_PENDING } from "@/lib/billingState";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -585,6 +585,14 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
                 setBillingOperationBusy(false);
                 return;
             }
+            if (experience.paymentAction === "RETRY_BILLING_CHANGE" && experience.latestOperation?.candidateCancellation) {
+                const { id, candidateCancellation } = experience.latestOperation;
+                if (candidateCancellation === "CHECK") await billing.reconcileOperation(orgId, id);
+                else await billing.retryOperation(orgId, id);
+                await loadBilling();
+                setBillingOperationBusy(false);
+                return;
+            }
             if (experience.paymentAction === "UPDATE_CARD") {
                 setRecoveryConfirmationOpen(true);
                 setBillingOperationBusy(false);
@@ -695,8 +703,9 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
                 onSectionChange={setActiveSection}
             >
                 <SettingsPanel id="billing" title={t.owned("Current subscription")} icon={CreditCard}>
-                    {getBillingPlan(billingPlanParam ?? "")?.comingSoon && (
-                        <p role="status" className={cn(formWarningBannerClass, "mx-5 my-4 px-4 py-2 text-sm")}>{t.owned(PRO_COMING_SOON)}</p>
+                    {getBillingPlan(billingPlanParam ?? "")?.comingSoon && billingOverview
+                        && billingOverview.experience.customerMessage !== PRO_CHECKOUT_PENDING && !billingOverview.experience.latestOperation?.candidateCancellation && (
+                        <p role="status" className={cn(formWarningBannerClass, "mx-5 my-4 px-4 py-2 text-sm")}>{t.owned(billingOverview.experience.activeOperation || pendingReplacement ? PRO_CHECKOUT_PENDING : PRO_COMING_SOON)}</p>
                     )}
                     {billingNotice && (
                         <div role={billingNotice.tone === "error" ? "alert" : "status"} className={cn(
@@ -740,7 +749,7 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
                                     isLoading={recoveryLoading || billingOperationLoading}
                                     disabled={recoveryLoading || billingOperationLoading}
                                 >
-                                    {t.owned(formatBillingAction(billingOverview.experience.paymentAction))}
+                                    {t.owned(formatBillingAction(billingOverview.experience))}
                                 </AppButton>
                             ) : null}
                         </div>
@@ -1097,7 +1106,10 @@ function planRank(plan: OrganizationSubscriptionDto["plan"]) {
     return billingPlanRank(plan);
 }
 
-function formatBillingAction(action: BillingOverview["experience"]["paymentAction"]) {
+function formatBillingAction({ paymentAction: action, latestOperation }: BillingOverview["experience"]) {
+    if (action === "RETRY_BILLING_CHANGE" && latestOperation?.candidateCancellation) {
+        return latestOperation.candidateCancellation === "CHECK" ? "Check cancellation status" : "Retry cancellation";
+    }
     const labels: Record<BillingOverview["experience"]["paymentAction"], string> = {
         NONE: "Manage billing",
         CHOOSE_PLAN: "Choose plan",

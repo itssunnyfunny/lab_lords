@@ -157,7 +157,7 @@ function fakeRazorpay(options: {
     cancelSubscription: vi.fn(async (_id, input) => ({
       id: "sub_workspace",
       entity: "subscription" as const,
-      plan_id: "plan_pro",
+      plan_id: providerPlanId,
       status: input.cancel_at_cycle_end ? "active" : "cancelled",
       total_count: 120,
       quantity: 1,
@@ -1503,6 +1503,158 @@ describe("serialized workspace billing mutations", () => {
       .resolves.toMatchObject({ id: later.id, status: "AWAITING_PAYMENT" });
     expect(razorpay.createSubscription).toHaveBeenCalledTimes(1);
   });
+
+  async function seedHeldUpgrade(type: "PLAN_UPGRADE" | "TRIAL_SUBSCRIPTION_UPDATE" = "PLAN_UPGRADE") {
+    const { organization, first, subscription, owner } = await setup({ independent: true, plan: "BASIC" });
+    const provider = fakeRazorpay({ providerPlanId: subscription.razorpayPlanId, providerQuantity: 1 });
+    setRazorpayClientForTests(provider);
+    const run = <T>(work: () => Promise<T>) => withOwnerBillingScope(owner.id, organization.id, first.id, work);
+    const now = new Date();
+    const currentEnd = new Date(now.getTime() + 12 * 3600000);
+    await testPrisma.organizationSubscription.update({ where: { id: subscription.id }, data: { currentEnd } });
+    const scope = { organizationId: organization.id, agreementBranchId: first.id };
+    await testPrisma.branchBillingAgreement.update({ where: { branchId: first.id },
+      data: { selectedPlan: "PRO", billingMutationSequence: 2 } });
+    const upgrade = await testPrisma.organizationBillingChange.create({ data: {
+      ...scope, organizationSubscriptionId: subscription.id, sequence: 2, createdByUserId: owner.id,
+      idempotencyKey: "upgrade-before-hold", type, fromPlan: "BASIC", toPlan: "PRO", fromQuantity: 1, toQuantity: 1,
+    } });
+    const cancel = () => run(() => BillingService.requestCancellation(owner.id, organization.id, "cancel-after-hold", now));
+    return { provider, owner, subscription, scope, upgrade, now, run, cancel };
+  }
+
+  it.each(["QUEUED", "FAILED"])("retires a %s Pro upgrade before admitting and dispatching a due branch cancellation once", async status => {
+    const { provider, subscription, scope, upgrade, now, cancel } = await seedHeldUpgrade();
+    const attemptCount = status === "FAILED" ? 1 : 0;
+    if (attemptCount) await testPrisma.organizationBillingChange.update({ where: { id: upgrade.id },
+      data: { status: "FAILED", operationStatus: "FAILED", attemptCount, failedAt: now,
+        failureCategory: "PRE_PROVIDER_FAILURE", resolvedAt: now } });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(cancel()).resolves.toMatchObject({ scheduled: true, undoable: false,
+        change: { type: "CANCELLATION", status: "SCHEDULED", sequence: 3 },
+        subscription: { cancelAtCycleEnd: true, plan: "BASIC" } });
+    }
+    expect(await testPrisma.organizationBillingChange.findUniqueOrThrow({ where: { id: upgrade.id } }))
+      .toMatchObject({ status: "SUPERSEDED", operationStatus: "ABANDONED", resolvedAt: expect.any(Date),
+        attemptCount, idempotencyKey: upgrade.idempotencyKey, sequence: upgrade.sequence });
+    expect(await testPrisma.branchBillingAgreement.findUniqueOrThrow({ where: { branchId: scope.agreementBranchId } }))
+      .toMatchObject({ selectedPlan: "BASIC", billingMutationLeaseToken: null, billingMutationSequence: 3 });
+    expect(provider.cancelSubscription).toHaveBeenCalledExactlyOnceWith(subscription.razorpaySubscriptionId,
+      { cancel_at_cycle_end: true });
+    expect(provider.createSubscription).not.toHaveBeenCalled();
+    expect(provider.updateSubscription).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("unblocks an already queued cancellation at its cutoff (early worker pass: %s)", async earlyPass => {
+    const { provider, subscription, scope, upgrade, run, now } = await seedHeldUpgrade("TRIAL_SUBSCRIPTION_UPDATE");
+    const cancellation = await testPrisma.organizationBillingChange.create({ data: {
+      ...scope, organizationSubscriptionId: subscription.id, sequence: 3, idempotencyKey: "cancel-before-hold",
+      type: "CANCELLATION", operationStatus: "SCHEDULED", undoCutoffAt: now,
+    } });
+    if (earlyPass) {
+      await expect(run(() => BillingMutationService.processNext(scope.organizationId, new Date(now.getTime() - 1))))
+        .resolves.toBeNull();
+      expect(provider.cancelSubscription).not.toHaveBeenCalled();
+    }
+    await expect(run(() => BillingMutationService.processNext(scope.organizationId, now)))
+      .resolves.toMatchObject({ id: cancellation.id, status: "SCHEDULED" });
+    expect(await testPrisma.organizationBillingChange.findUniqueOrThrow({ where: { id: upgrade.id } }))
+      .toMatchObject({ status: "SUPERSEDED", attemptCount: 0 });
+    expect(provider.cancelSubscription).toHaveBeenCalledTimes(1);
+    expect(provider.createSubscription).not.toHaveBeenCalled();
+  });
+
+  it.each(["PRE_PROVIDER_FAILURE", "PROVIDER_REJECTED"])(
+    "retires a safe %s retry for a held upgrade without submitting it or reporting a retry", async failureCategory => {
+      const { provider, owner, scope, upgrade, now, run, cancel } = await seedHeldUpgrade();
+      await testPrisma.organizationBillingChange.update({ where: { id: upgrade.id },
+        data: { status: "FAILED", operationStatus: "FAILED", attemptCount: 1, failedAt: now, resolvedAt: now, failureCategory } });
+      if (failureCategory === "PROVIDER_REJECTED") await testPrisma.billingProviderAction.create({ data: {
+        ...scope, changeId: upgrade.id, actionKey: `${upgrade.id}:MUTATE`, purpose: "MUTATE",
+        status: "REJECTED", providerMode: "TEST", requestHash: "fixture", request: {}, dispatchToken: "rejected",
+      } });
+      const result = await run(() => BillingService.retryBillingOperation(owner.id, scope.organizationId, upgrade.id));
+      expect(result).toMatchObject({ operation: { id: upgrade.id, queueStatus: "SUPERSEDED", operationStatus: "ABANDONED" } });
+      expect(result).not.toHaveProperty("resolutionOutcome");
+      expect(provider.fetchSubscription).not.toHaveBeenCalled();
+      expect(provider.createSubscription).not.toHaveBeenCalled();
+      expect(provider.updateSubscription).not.toHaveBeenCalled();
+      await expect(cancel()).resolves.toMatchObject({ scheduled: true, subscription: { cancelAtCycleEnd: true } });
+      expect(provider.cancelSubscription).toHaveBeenCalledTimes(1);
+    });
+
+  it.each(["ADMITTED", "UNKNOWN", "CONFIRMED"])(
+    "preserves a held upgrade with an existing %s provider action and blocks overlapping cancellation", async status => {
+      const { provider, scope, upgrade, run, cancel, now } = await seedHeldUpgrade();
+      const original = status === "UNKNOWN" ? await testPrisma.organizationBillingChange.update({
+        where: { id: upgrade.id }, data: { status: "FAILED", operationStatus: "FAILED", failedAt: now,
+          failureCategory: "PRE_PROVIDER_FAILURE", resolvedAt: now },
+      }) : upgrade;
+      await testPrisma.billingProviderAction.create({ data: {
+        ...scope, changeId: upgrade.id, actionKey: `${upgrade.id}:CREATE`, purpose: "CREATE",
+        status, providerMode: "TEST", requestHash: "fixture", request: {}, dispatchToken: "earlier-action",
+      } });
+      await expect(run(() => BillingMutationService.processNext(scope.organizationId))).resolves.toBeNull();
+      await expect(cancel()).rejects.toBeInstanceOf(BillingChangeInProgressError);
+      expect(await testPrisma.organizationBillingChange.findUniqueOrThrow({ where: { id: upgrade.id } })).toEqual(original);
+      expect(provider.cancelSubscription).not.toHaveBeenCalled();
+      expect(provider.createSubscription).not.toHaveBeenCalled();
+    });
+
+  it.each(["FAILED", "DECLINED"] as const)(
+    "unblocks source cancellation after exact recovery of a %s pre-hold Pro candidate", async event => {
+      const { provider, scope, subscription, owner, upgrade, now, run, cancel } = await seedHeldUpgrade();
+      // A candidate created before the sales hold. Exercise the real cleanup,
+      // owner recovery and subsequent source cancellation against the fake.
+      const candidate = await testPrisma.organizationSubscription.create({ data: {
+        ...scope, pendingAgreementBranchId: scope.agreementBranchId, replacesSubscriptionId: subscription.id,
+        providerMode: "TEST", plan: "PRO", amount: 499, amountSubunits: 49900, totalCount: 120,
+        razorpayPlanId: "plan_pro", razorpaySubscriptionId: "sub_prior_pro",
+      } });
+      await testPrisma.organizationBillingChange.update({ where: { id: upgrade.id }, data: {
+        ...buildCommercialIntentSnapshot({
+          providerMode: "TEST", sourceRazorpaySubscriptionId: subscription.razorpaySubscriptionId,
+          sourceRazorpayPlanId: subscription.razorpayPlanId, razorpaySubscriptionId: candidate.razorpaySubscriptionId,
+          razorpayPlanId: candidate.razorpayPlanId, plan: "PRO", quantity: 1, unitAmountSubunits: 49900,
+          currency: "INR", period: "monthly", interval: 1,
+        }),
+        replacementSubscriptionId: candidate.id, provisioningIntentVersion: 2, provisioningSourceSubscriptionId: subscription.id,
+        status: "AWAITING_PAYMENT", operationStatus: "CHECKOUT_OPEN", providerMutationAdmittedAt: now, checkoutOpenedAt: now,
+      } });
+      const rejected = event === "DECLINED";
+      const fault = rejected ? new RazorpayApiError("Rejected", { kind: "REQUEST", status: 400 }) : new Error("Response lost");
+      vi.mocked(provider.cancelSubscription).mockRejectedValueOnce(fault);
+      await expect(run(() => BillingReplacementService.failReplacementCheckout(upgrade.id, event)))
+        .rejects.toBeInstanceOf(rejected ? RazorpayApiError : BillingManualReviewRequiredError);
+      await expect(cancel()).rejects.toBeInstanceOf(BillingChangeInProgressError);
+      const terminal = { entity: "subscription" as const, id: candidate.razorpaySubscriptionId,
+        plan_id: candidate.razorpayPlanId, quantity: 1, total_count: 120, status: "cancelled", paid_count: 0 };
+      vi.mocked(provider.fetchSubscription).mockResolvedValueOnce(rejected ? { ...terminal, status: "created" } : terminal);
+      const recover = () => run(() => BillingService.retryBillingOperation(owner.id, scope.organizationId, upgrade.id));
+      await expect(recover()).resolves.toMatchObject({ resolutionOutcome: "PROVIDER_STATE_ADOPTED" });
+      if (rejected) {
+        await expect(cancel()).rejects.toBeInstanceOf(BillingChangeInProgressError);
+        vi.mocked(provider.cancelSubscription).mockResolvedValueOnce(terminal);
+        await expect(recover()).resolves.toMatchObject({ resolutionOutcome: "SAFE_RETRY_SUBMITTED" });
+      }
+      const failure = { operationStatus: event, failureCategory: "PROVIDER_AUTHORIZATION_FAILED", resolvedAt: expect.any(Date) };
+      expect(await testPrisma.organizationBillingChange.findUniqueOrThrow({ where: { id: upgrade.id } }))
+        .toMatchObject({ ...failure, status: "FAILED" });
+      // A terminal local status alone cannot release the FIFO barrier.
+      const receipt = await testPrisma.billingProviderAction.findFirstOrThrow({ where: {
+        ...scope, changeId: upgrade.id, purpose: "CANCEL_CANDIDATE", status: "CONFIRMED",
+      } });
+      for (const response of [{ ...terminal, id: "sub_different" }, { ...terminal, paid_count: 1 }]) {
+        await testPrisma.billingProviderAction.update({ where: { id: receipt.id }, data: { response } });
+        await expect(cancel()).rejects.toBeInstanceOf(BillingChangeInProgressError);
+      }
+      await testPrisma.billingProviderAction.update({ where: { id: receipt.id }, data: { response: terminal } });
+      await expect(cancel()).resolves.toMatchObject({ scheduled: true, subscription: { cancelAtCycleEnd: true, plan: "BASIC" } });
+      expect(provider.cancelSubscription).toHaveBeenCalledTimes(rejected ? 3 : 2);
+      expect(provider.cancelSubscription).toHaveBeenLastCalledWith(subscription.razorpaySubscriptionId, { cancel_at_cycle_end: true });
+      expect(await testPrisma.organizationBillingChange.findUniqueOrThrow({ where: { id: upgrade.id } }))
+        .toMatchObject({ ...failure, status: "SUPERSEDED" });
+    });
 
   it("does not submit a locally scheduled cancellation before its undo cutoff", async () => {
     const { owner, organization, subscription } = await setup();

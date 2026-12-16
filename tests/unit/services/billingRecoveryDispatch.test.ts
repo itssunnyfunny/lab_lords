@@ -32,6 +32,7 @@ function matches(row: Row, where: Row = {}): boolean {
     if (expected instanceof Date) return value instanceof Date && value.getTime() === expected.getTime();
     if (expected && typeof expected === "object") {
       const filter = expected as Row;
+      if ("none" in filter) return !(value as Row[]).some(item => matches(item, filter.none as Row));
       if ("in" in filter) return (filter.in as unknown[]).includes(value);
       if ("not" in filter) return value !== filter.not;
       if ("gt" in filter) return Number(value) > Number(filter.gt);
@@ -96,6 +97,8 @@ function fixture() {
     const read = async ({ where = {}, include }: { where?: Row; include?: Row } = {}) => project(find(where), include);
     return {
       findUnique: vi.fn(read), findFirst: vi.fn(read),
+      findMany: vi.fn(async ({ where, include }: { where: Row; include?: Row }) =>
+        state[key].filter(row => matches(row, where)).map(row => project(row, include))),
       findUniqueOrThrow: vi.fn(async ({ where, include }: { where: Row; include?: Row }) => {
         const result = project(find(where), include);
         if (!result) throw new Error(`Missing test ${key}`);
@@ -110,7 +113,11 @@ function fixture() {
       updateMany: vi.fn(async ({ where, data }: { where: Row; data: Row }) => {
         if (key === "actions" && failReceiptWrite) throw new Error("Simulated receipt persistence failure");
         if (key === "actions") beforeReceiptWrite();
-        const rows = state[key].filter(row => matches(row, where));
+        const rows = state[key].filter(row => matches({
+          ...row,
+          providerActions: state.actions.filter(action => action.changeId === row.id),
+          auditEvents: state.audits.filter(audit => audit.changeId === row.id),
+        }, where));
         for (const row of rows) Object.assign(row, data);
         return { count: rows.length };
       }),
@@ -197,16 +204,24 @@ beforeEach(() => {
 afterEach(() => { setRazorpayClientForTests(null); vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 describe("recovered billing actions permit future changes", () => {
-  it("blocks a previously queued Pro upgrade before any provider dispatch", async () => {
+  it("retires a previously queued Pro upgrade without a provider dispatch or retryable failure", async () => {
     const f = fixture();
     vi.mocked(BillingMutationService.processNext).mockRestore();
-    Object.assign(f.state.changes[0], { status: "QUEUED", failureCategory: null, failureCode: null });
+    f.state.changes[0] = {
+      id: "change_1", organizationId: "org_1", organizationSubscriptionId: "local_sub",
+      type: "PLAN_UPGRADE", fromPlan: "BASIC", toPlan: "PRO", sequence: 1,
+      status: "QUEUED", operationStatus: "AWAITING_PROVIDER_CONFIRMATION", attemptCount: 0,
+      failureCategory: null, failureCode: null, replacementSubscriptionId: null, providerMutationAdmittedAt: null,
+      providerConfirmedAt: null, providerPaymentId: null, providerInvoiceId: null,
+      checkoutOpenedAt: null, verificationStartedAt: null, accessGrantedAt: null, updatedAt: originalUpdatedAt,
+    };
     f.state.actions.length = 0;
-    await expect(BillingMutationService.processNext("org_1", now)).rejects.toThrow("Pro is coming soon");
+    await expect(BillingMutationService.processNext("org_1", now)).resolves.toBeNull();
     expect(f.fetchSubscription).not.toHaveBeenCalled();
     expect(f.updateSubscription).not.toHaveBeenCalled();
     expect(f.state.actions).toHaveLength(0);
-    expect(f.state.changes[0]).toMatchObject({ status: "FAILED", failureCategory: "PRE_PROVIDER_FAILURE" });
+    expect(f.state.changes[0]).toMatchObject({ status: "SUPERSEDED", operationStatus: "ABANDONED",
+      attemptCount: 0, failureCategory: null, resolvedAt: now, lastError: expect.stringContaining("Pro is coming soon") });
     expect(f.state.organizations[0].billingMutationLeaseToken).toBeNull();
   });
 

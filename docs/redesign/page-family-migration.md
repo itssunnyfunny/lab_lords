@@ -10,6 +10,12 @@ The ignored gallery under `test-results/pro/gallery` compares five views at 320,
 
 The browser checks passed for billing (21), onboarding (10), public pages (28) and branch navigation (16). The navigation fixture verifies direct plan URLs. The billing fixture simulates the payment script for button clicks. The pending-save test now follows the existing workspace confirmation after saving before checking the Basic hold notice. It passed at all four widths. No workspace transition logic changed.
 
+### Follow-up review of pre-hold requests
+
+Compared with `8e1f9315`, Account Billing and the processing page now distinguish checking a cancellation from retrying one. A pending checkout explains why plan selection is locked. A rejected saved setup offers Basic and Standard with the original details. Renewals and overdue fees keep manual reminder copy while WhatsApp actions are hidden.
+
+The sample-owner browser checks passed for billing (18), saved setup (12) and reminders (8). Three billing cases passed on rerun after replacing an obsolete expectation for the unavailable Pro button. The local gallery under `test-results/pro/round2/gallery` compares the first hold and the follow-up at 320, 390, 834 and 1440px. The separate interactive guide also keeps the original version available. The unit selection passed 712 cases. All 142 billing mutation and onboarding integration cases passed against a fresh disposable PostgreSQL database with simulated providers. Physical devices, owner acceptance and production deployment remain unverified.
+
 ## Monthly fee choices during seat changes · 16 December 2026
 
 At `1733c708` the 390px browser checks reproduced two mismatches.

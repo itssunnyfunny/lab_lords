@@ -48,7 +48,7 @@ const areas = [
         "Shared editor boundaries", "waiting-list-retry desk-controls whatsapp-controls"],
     [/dashboard(?!-features)|\/branch\/[^/]+\/page\./i, "Dashboard", "dashboard-responsive mobile-workspace"],
     [/account|preferences/i, "Account", "account sidebar"],
-    [/whatsapp/i, "WhatsApp", "whatsapp-controls"],
+    [/whatsapp/i, "WhatsApp", "whatsapp-controls draft-choices"],
     [/receipt/i, "Receipts", "completion-receipts"],
     [/dialog|modal|confirm|drawer|button|shared-ui|globals|theme|tokens|foundation|fonts|i18n|mobile-forms|datatable|apppanel/i,
         "Shared surfaces", "choice-controls date-fields card-details sidebar mobile-shift-removal mobile-administration"],

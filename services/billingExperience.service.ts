@@ -2,13 +2,13 @@ import { trialForBillingWorkspace } from "./billingAgreementScope.service";
 import { historicalBillingState } from "@/services/legacyCommercialCompatibility";
 import { prisma } from "@/lib/prisma";
 import { getBillingPlan, isBillingPlanId, isCheckoutBillingPlanId, type BillingPlanId } from "@/lib/billingPlans";
-import { canResumePaymentRecovery, deriveWorkspaceBillingState, isPaymentRecoveryAuthorization, isPlanCheckoutUnavailable, needsSourceCancellationReview, PAYMENT_RECOVERY_REVIEW_MESSAGE, projectedBillableStatuses, requiresPaymentRecoveryReview } from "@/lib/billingState";
+import { CANDIDATE_CANCELLATION_MESSAGE, PRO_CHECKOUT_PENDING, canResumePaymentRecovery, deriveWorkspaceBillingState, isPaymentRecoveryAuthorization, isPlanCheckoutUnavailable, needsSourceCancellationReview, PAYMENT_RECOVERY_REVIEW_MESSAGE, projectedBillableStatuses, requiresPaymentRecoveryReview } from "@/lib/billingState";
 import type { BillingExperience, BillingExperienceOperation } from "@/types/billingExperience";
 import type { OrganizationBillingChange } from "@/app/generated/prisma/client";
 import { BillingResourceNotFoundError } from "@/lib/billingErrors";
 import { EntitlementService } from "./entitlement.service";
 import { resolveRazorpayMode } from "@/lib/razorpay";
-import { deriveAuthorizedReplacementOverride } from "@/services/billingReplacement.service";
+import { candidateCancellationAction, deriveAuthorizedReplacementOverride } from "@/services/billingReplacement.service";
 import { isSupportedRecurringPaymentMethod } from "@/services/billingReplacementPolicy";
 import { getBranchReplacementSchedule } from "./billingReplacementPolicy";
 import {
@@ -59,6 +59,7 @@ function serializeOperation(change: OrganizationBillingChange): BillingExperienc
     id: change.id,
     type: change.type,
     status: change.operationStatus,
+    candidateCancellation: isPlanCheckoutUnavailable(change) ? candidateCancellationAction(change) : undefined,
     returnPath: change.returnPath,
     confirmationDeadlineAt: change.confirmationDeadlineAt?.toISOString() ?? null,
     effectiveAt: change.effectiveAt?.toISOString() ?? null,
@@ -305,11 +306,13 @@ export class BillingExperienceService {
 
     const branchRecovery = latestOperation?.agreementBranchId && isPaymentRecoveryAuthorization(latestOperation);
     const heldSelection = latestOperation && isPlanCheckoutUnavailable(latestOperation);
+    const cancellation = heldSelection && candidateCancellationAction(latestOperation);
     const latestFailed = !branchRecovery && !heldSelection && isCustomerVisibleOperationFailure(latestOperation);
     const paymentAction = sourceReview ? "RECONCILE_SOURCE_CANCELLATION" as const
       : recoveryReview ? (isOwner ? "CHECK_PAYMENT_STATUS" as const : "NONE" as const)
       : isOwner && canResumePaymentRecovery(latestOperation, subscription, branch?.billingStatus, agreement?.billingMutationSequence)
       ? "RESUME_PAYMENT_RECOVERY" as const
+      : cancellation && isOwner ? "RETRY_BILLING_CHANGE" as const
       : activeOperation && branchRecovery
       ? "WAIT_FOR_CONFIRMATION" as const
       : activeOperation?.operationStatus === "CHECKOUT_OPEN"
@@ -367,9 +370,11 @@ export class BillingExperienceService {
       effectivePlan,
       selectedPostTrialPlan: postTrialPlan,
       providerStatus: subscription?.status ?? null,
-      customerState: paymentAction === "CHECK_PAYMENT_STATUS" ? "CONFIRMING" : presentation.state,
+      customerState: paymentAction === "CHECK_PAYMENT_STATUS" || (heldSelection && activeOperation?.operationStatus === "CHECKOUT_OPEN") ? "CONFIRMING" : presentation.state,
       customerMessage: independent && branch?.billingStatus !== "ACTIVE" ? profile!.accessReason
         : paymentAction === "CHECK_PAYMENT_STATUS" ? PAYMENT_RECOVERY_REVIEW_MESSAGE
+        : cancellation && paymentAction === "RETRY_BILLING_CHANGE" ? CANDIDATE_CANCELLATION_MESSAGE
+        : heldSelection && activeOperation?.operationStatus === "CHECKOUT_OPEN" ? PRO_CHECKOUT_PENDING
         : paymentAction === "RESUME_PAYMENT_RECOVERY" ? "You can continue the payment for this branch’s existing subscription." : presentation.message,
       trialEndsAt: trial?.trialEndsAt?.toISOString() ?? null,
       trialPlan: trial?.trialPlan ?? null,

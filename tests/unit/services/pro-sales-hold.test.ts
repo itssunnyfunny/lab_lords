@@ -9,7 +9,7 @@ const tx = vi.hoisted(() => ({
   onboardingRequest: { findUnique: vi.fn() },
   organizationBillingChange: { findUnique: vi.fn() },
   branch: { findFirst: vi.fn(), create: vi.fn() },
-  organization: { create: vi.fn() },
+  organization: { create: vi.fn(), findFirst: vi.fn() },
   ownerTrialGrant: { create: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({
@@ -31,24 +31,40 @@ describe("Pro sales hold", () => {
   it.each([
     { selectedPostTrialPlan: "PRO" },
     { selectedPostTrialPlan: "BASIC", trialPlan: "PRO" },
+    { selectedPostTrialPlan: "PRO", trialPlan: "PRO" },
   ] as const)("rejects new setup with a held trial or future plan before creating any records", async plans => {
     await expect(OnboardingService.createNetwork({ ...setup, ...plans,
       shifts: [{ name: "Daily", startTime: "06:00", endTime: "22:00", price: 0 }], multiShifts: [],
-    })).rejects.toMatchObject({ code: "ONBOARDING_INVALID_REQUEST", message: expect.stringContaining("coming soon") });
+    })).rejects.toMatchObject({ code: "ONBOARDING_PLAN_UNAVAILABLE", status: 409, message: expect.stringContaining("coming soon") });
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.onboardingRequest.findUnique.mock.invocationCallOrder[0]);
+    expect(tx.organization.findFirst).toHaveBeenCalledWith({ where: { ownerId: "owner" }, select: { id: true } });
     expect(tx.organization.create).not.toHaveBeenCalled();
     expect(tx.ownerTrialGrant.create).not.toHaveBeenCalled();
   });
 
-  it("returns only the original result for a Pro setup saved before the hold", async () => {
+  it("does not offer a new plan when another setup already created the owner's workspace", async () => {
+    tx.organization.findFirst.mockResolvedValue({ id: "existing" });
+    await expect(OnboardingService.createNetwork(setup)).rejects.toMatchObject({ code: "ORGANIZATION_ALREADY_EXISTS" });
+    expect(tx.organization.create).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("returns only the original result for a Pro setup saved before the hold (explicit trial %s)", async explicit => {
+    const details = explicit ? {
+      trialPlan: "PRO" as const,
+      shifts: [{ name: "Daily", startTime: "06:00", endTime: "22:00", price: 0 }], multiShifts: [],
+    } : {};
     const requestHash = hashOnboardingRequest({
       selectedPostTrialPlan: "PRO", orgName: "Study Room", branchName: "Main",
-      ownerPhone: "+91 98765 43210", seatLabels: ["1"],
+      ownerPhone: "+91 98765 43210", seatLabels: ["1"], ...details,
     });
     tx.onboardingRequest.findUnique.mockResolvedValue({ organizationId: "org", branchId: "branch", requestHash });
     tx.branch.findFirst.mockResolvedValue({ id: "branch", organizationId: "org" });
-    await expect(OnboardingService.createNetwork(setup)).resolves.toEqual({ org: { id: "org" }, branch: { id: "branch" } });
-    await expect(OnboardingService.createNetwork({ ...setup, selectedPostTrialPlan: "STANDARD" }))
+    await expect(OnboardingService.createNetwork({ ...setup, ...details })).resolves.toEqual({ org: { id: "org" }, branch: { id: "branch" } });
+    await expect(OnboardingService.createNetwork({ ...setup, ...details, selectedPostTrialPlan: "STANDARD" }))
       .rejects.toMatchObject({ code: "ONBOARDING_KEY_CONFLICT" });
+    tx.branch.findFirst.mockResolvedValue(null);
+    await expect(OnboardingService.createNetwork({ ...setup, ...details })).rejects.toMatchObject({ code: "ONBOARDING_RESULT_NOT_FOUND" });
+    expect(tx.organization.findFirst).not.toHaveBeenCalled();
     expect(tx.ownerTrialGrant.create).not.toHaveBeenCalled();
   });
 

@@ -16,6 +16,9 @@ It does not establish a production release or a launch date.
   Setup, solution pages, pricing metadata, Hindi and Hinglish match.
   These are new-customer choices. Existing account history and plan
   entitlements remain separate from public availability.
+- The follow-up changes affect saved setup, cancellation recovery and manual
+  reminder copy for signed-in owners. Home, Features, Pricing and FAQ already
+  describe the hold. No further public offer or delivery claim changed.
 
 ## Desk workflow presentation · 14 December 2026
 

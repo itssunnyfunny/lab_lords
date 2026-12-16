@@ -15,7 +15,7 @@ import { FORM_LIMITS, parseIntegerField, validateOptionalText, validateRequiredP
 import { generateSeatLabelsForSeatCount, type SeatNumberingConfig } from "@/lib/seatNumbering";
 import { isCheckoutBillingPlanId, publicBillingPlans, WHATSAPP_PLAN_AVAILABILITY, type CheckoutBillingPlanId } from "@/lib/billingPlans";
 import { combinationFeeSuggestion, removeSetupTimeSlot, suggestedSchedule, TIME_SLOT_OVERLAP_ERROR, validateSetupSchedule, type SetupCombination, type SetupSchedule, type SetupTimeSlot } from "@/lib/onboardingSchedule";
-import { onboardingDestination, onboardingStorageKey, readOnboardingCommand, runOnboardingCommand, type OnboardingCommand, type OnboardingDraft } from "@/lib/onboardingPendingCommand";
+import { onboardingDestination, onboardingStorageKey, readOnboardingCommand, runOnboardingCommand, type OnboardingCommand, type OnboardingDraft, type OnboardingPlanChange } from "@/lib/onboardingPendingCommand";
 import { cn } from "@/lib/utils";
 import { suggestedWorkspaceName } from "@/lib/onboardingNames";
 
@@ -57,7 +57,7 @@ function OnboardingAccountPage({ accountId, requestedBillingPlan, initialPhone =
 }) {
     const t = useTranslation();
     const router = useRouter();
-    const [step, setStep] = useState<Step>(1);
+    const [wizardStep, setStep] = useState<Step>(1);
     const workspaceSuggestion = suggestedWorkspaceName(signupName);
     const [formData, setFormData] = useState({ orgName: "", ownerPhone: initialPhone, branchName: "", city: "", seatCount: "", seatNumbering: createSimpleSeatNumbering() });
     const [schedule, setSchedule] = useState<SetupSchedule>(() => suggestedSchedule());
@@ -72,13 +72,20 @@ function OnboardingAccountPage({ accountId, requestedBillingPlan, initialPhone =
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [savedCommand, setSavedCommand] = useState<OnboardingCommand | null>(null);
+    const [replacementPlan, setReplacementPlan] = useState<CheckoutBillingPlanId | null>(null);
+    const rejected = savedCommand?.status === "pending" && savedCommand.planRejected ? savedCommand : null;
+    const step = rejected ? 3 : wizardStep;
     const [storageReady, setStorageReady] = useState(false);
     const [storageError, setStorageError] = useState<string | null>(null);
     const active = useRef(false), busy = useRef(false), rowSequence = useRef(0);
     const heading = useRef<HTMLHeadingElement>(null);
     const { markTouched, markSubmitted, resetFieldErrors, visibleError, touched } = useInlineFieldErrors<string>();
     const loadSavedCommand = useCallback(() => {
-        try { setSavedCommand(readOnboardingCommand(accountId)); setStorageReady(true); setStorageError(null); }
+        try {
+            const command = readOnboardingCommand(accountId);
+            setSavedCommand(command); setReplacementPlan(null); setStorageReady(true); setStorageError(null);
+            return command;
+        }
         catch (failure) { setStorageReady(false); setStorageError(failure instanceof Error ? failure.message : "Your saved setup could not be accessed safely."); }
     }, [accountId]);
     useEffect(() => {
@@ -88,9 +95,9 @@ function OnboardingAccountPage({ accountId, requestedBillingPlan, initialPhone =
         window.addEventListener("storage", changed);
         return () => { active.current = false; window.removeEventListener("storage", changed); };
     }, [accountId, loadSavedCommand]);
-    useEffect(() => { if (step > 1) heading.current?.focus(); }, [step]);
+    useEffect(() => { if (step > 1) heading.current?.focus(); }, [step, rejected?.commandId]);
 
-    const dirty = !savedCommand && (step > 1 || !!formData.orgName || formData.ownerPhone !== initialPhone || !!formData.branchName || !!formData.city || !!formData.seatCount || trialPlan !== requestedBillingPlan);
+    const dirty = rejected ? !!replacementPlan : !savedCommand && (step > 1 || !!formData.orgName || formData.ownerPhone !== initialPhone || !!formData.branchName || !!formData.city || !!formData.seatCount || trialPlan !== requestedBillingPlan);
     useBasicNavigationGuard(() => !loading && (!dirty || window.confirm(t.owned("Leave with unsaved changes?"))), dirty || loading, "setupIndex");
 
     const orgName = validateRequiredText(formData.orgName.trim() || workspaceSuggestion, "Workspace name", 120);
@@ -151,16 +158,18 @@ function OnboardingAccountPage({ accountId, requestedBillingPlan, initialPhone =
         resetFieldErrors(); setStep(previous => (previous + 1) as Step);
     };
     const goBack = (to: Step) => { setError(null); resetFieldErrors(); setStep(to); };
-    const completeSetup = async (draft?: OnboardingDraft) => {
+    const completeSetup = async (draft?: OnboardingDraft, planChange?: OnboardingPlanChange) => {
         if (busy.current || !active.current || !storageReady) return;
         busy.current = true; setLoading(true); setError(null);
         try {
-            const receipt = await runOnboardingCommand({ accountId, draft, isCurrent: () => active.current });
+            const receipt = await runOnboardingCommand({ accountId, draft, planChange, isCurrent: () => active.current });
             if (!active.current) return;
             setSavedCommand(receipt); router.push(onboardingDestination(receipt));
         } catch (failure) {
             if (!active.current) return;
-            loadSavedCommand(); setError(failure instanceof Error ? failure.message : "Setup could not be confirmed. Retry the saved setup.");
+            const command = loadSavedCommand();
+            if (!planChange && command?.status === "pending" && command.planRejected) return;
+            setError(failure instanceof Error ? failure.message : "Setup could not be confirmed. Retry the saved setup.");
         } finally { busy.current = false; if (active.current) setLoading(false); }
     };
     const submit = async () => {
@@ -175,6 +184,28 @@ function OnboardingAccountPage({ accountId, requestedBillingPlan, initialPhone =
         } });
     };
     const selectedPlan = plans.find(plan => plan.id === trialPlan);
+    const savedDetails = rejected ? JSON.parse(rejected.body) as { branchName?: unknown; trialPlan?: unknown } : null;
+    const postTrialOnly = savedDetails && savedDetails.trialPlan === undefined;
+    const chosenPlan = rejected ? replacementPlan : trialPlan;
+    const planCards = step === 3 && <div className={cn("ui-onboarding-plans grid gap-3", rejected ? "sm:grid-cols-2" : "xl:grid-cols-3")}>
+        {plans.map(plan => !isCheckoutBillingPlanId(plan.id) ? (rejected ? null :
+            <div key={plan.id} className={cn(formSurfaceClass, "flex flex-col items-start p-4")}>
+                <span className="text-lg font-semibold">{t.owned(plan.shortName)}</span>
+                <span className="mt-3 text-xl font-semibold">{t.owned("Coming soon")}</span>
+                <span className="mt-4 text-sm leading-6">{t.owned(WHATSAPP_PLAN_AVAILABILITY)}</span>
+            </div>
+        ) : <button key={plan.id} type="button" aria-pressed={chosenPlan === plan.id} onClick={() => {
+            if (rejected) setReplacementPlan(plan.id);
+            else setTrialPlan(plan.id);
+            setError(null);
+        }} className={cn(formSurfaceClass, "relative flex flex-col items-start p-4 text-left", chosenPlan === plan.id && "border-[color:var(--ui-form-accent)] ring-1 ring-[color:var(--ui-form-accent)]")}>
+            <span className="text-lg font-semibold">{t.owned(plan.shortName)}</span>
+            {!postTrialOnly && <span className="mt-3 text-xl font-semibold">{t.owned(rejected ? "30 days, if eligible" : "Free for 30 days")}</span>}
+            <span className={cn(formHelpTextClass, "mt-2 text-xs leading-5")}>{t.owned("Then {amount} per location / month", { amount: money(plan.amount ?? 0) })}</span>
+            <span className="mt-4 text-sm leading-6">{t.owned(plan.id === "BASIC" ? "Students, seats, fees and spreadsheet import." : "Basic features, plus attendance, follow-ups, staff, analytics and AI reports.")}</span>
+            <span className="mt-auto flex items-center gap-2 pt-4 text-sm font-semibold text-[color:var(--ui-form-accent)]">{chosenPlan === plan.id && <CheckCircle2 size={18} aria-hidden="true" />}{t.owned(chosenPlan === plan.id ? "Selected" : postTrialOnly ? "Choose this plan" : "Choose this trial")}</span>
+        </button>)}
+    </div>;
 
     return <div data-app-design-pilot="workspace" className="mx-auto w-full max-w-6xl py-6">
         <div className={cn(entryContentClass, "w-full max-w-6xl")}>
@@ -194,7 +225,18 @@ function OnboardingAccountPage({ accountId, requestedBillingPlan, initialPhone =
                 </aside>
                 <section className="min-w-0 p-4 sm:p-6" aria-busy={loading}>
                     {!storageReady ? <div role="status" className="space-y-4"><p>{storageError ? <LocalizedError error={storageError} /> : t.owned("Loading your saved setup...")}</p><AppButton onClick={loadSavedCommand}>{t("Retry saved setup check")}</AppButton></div>
-                    : savedCommand ? <div className="space-y-5">
+                    : rejected ? <fieldset disabled={loading} className="min-w-0 space-y-5">
+                        <h2 ref={heading} tabIndex={-1} className={entryTitleClass}>{t.owned("Choose a plan for your saved setup")}</h2>
+                        {typeof savedDetails?.branchName === "string" && <p className="break-words font-semibold">{savedDetails.branchName}</p>}
+                        <p className={entrySubtitleClass}>{t.owned("Pro is coming soon. Your workspace was not created. We kept your setup details so you can choose Basic or Standard.")}</p>
+                        {postTrialOnly && <p className={entrySubtitleClass}>{t.owned("Your saved setup includes a Standard trial if eligible. Choose your plan for after the trial.")}</p>}
+                        {planCards}
+                        <p className={cn(formHelpTextClass, "text-xs leading-5")}>{t.owned("One trial per owner. Changing your plan later does not restart or extend the trial. Paid access needs separate payment authorization.")}</p>
+                        {error && <p role="alert" className={cn(formErrorBannerClass, "p-4")}><LocalizedError error={error} /></p>}
+                        <AppButton disabled={loading || !replacementPlan} onClick={() => replacementPlan && completeSetup(undefined, { original: rejected, plan: replacementPlan })}>
+                            {t.owned(loading ? "Creating your workspace..." : "Create my workspace")}
+                        </AppButton>
+                    </fieldset> : savedCommand ? <div className="space-y-5">
                         <CheckCircle2 size={32} className="text-[color:var(--ui-form-accent)]" aria-hidden="true" />
                         <h2 className={entryTitleClass}>{t(savedCommand.status === "pending" ? "Recover your saved setup" : "Your workspace is ready")}</h2>
                         <p className={entrySubtitleClass}>{t.owned(savedCommand.status === "pending" ? "Your original details are saved. Retry that same setup to confirm its result; do not start again." : "Your setup is saved. Continue without creating another workspace or trial.")}</p>
@@ -272,17 +314,7 @@ function OnboardingAccountPage({ accountId, requestedBillingPlan, initialPhone =
                             </div>}
                             {step === 3 && <div className="space-y-4">
                                 <div className={cn(entryInlineInfoClass, "p-4 text-sm")}><strong>{t.owned("This is your Lab Lords plan, not your student fees.")}</strong><p className="mt-1">{t.owned("Choose the plan for your first branch. Other branches can choose different plans. Paid billing requires your authorization.")}</p></div>
-                                <div className="ui-onboarding-plans grid gap-3 xl:grid-cols-3">{plans.map(plan => !isCheckoutBillingPlanId(plan.id) ? (
-                                    <div key={plan.id} className={cn(formSurfaceClass, "flex flex-col items-start p-4")}>
-                                        <span className="text-lg font-semibold">{t.owned(plan.shortName)}</span>
-                                        <span className="mt-3 text-xl font-semibold">{t.owned("Coming soon")}</span>
-                                        <span className="mt-4 text-sm leading-6">{t.owned(WHATSAPP_PLAN_AVAILABILITY)}</span>
-                                    </div>
-                                ) : <button key={plan.id} type="button" aria-pressed={trialPlan === plan.id} onClick={() => { setTrialPlan(plan.id); setError(null); }} className={cn(formSurfaceClass, "relative flex flex-col items-start p-4 text-left", trialPlan === plan.id && "border-[color:var(--ui-form-accent)] ring-1 ring-[color:var(--ui-form-accent)]")}>
-                                    <span className="text-lg font-semibold">{t.owned(plan.shortName)}</span><span className="mt-3 text-xl font-semibold">{t.owned("Free for 30 days")}</span><span className={cn(formHelpTextClass, "mt-2 text-xs leading-5")}>{t.owned("Then {amount} per location / month", { amount: money(plan.amount ?? 0) })}</span>
-                                    <span className="mt-4 text-sm leading-6">{t.owned(plan.id === "BASIC" ? "Students, seats, fees and spreadsheet import." : "Basic features, plus attendance, follow-ups, staff, analytics and AI reports.")}</span>
-                                    <span className="mt-auto flex items-center gap-2 pt-4 text-sm font-semibold text-[color:var(--ui-form-accent)]">{trialPlan === plan.id && <CheckCircle2 size={18} aria-hidden="true" />}{t.owned(trialPlan === plan.id ? "Selected" : "Choose this trial")}</span>
-                                </button>)}</div>
+                                {planCards}
                                 <p className={cn(formHelpTextClass, "text-xs leading-5")}>{t.owned("One trial per owner. Changing your plan later does not restart or extend the trial. Paid access needs separate payment authorization.")}</p>
                             </div>}
                             {step === 4 && <div className="space-y-6">

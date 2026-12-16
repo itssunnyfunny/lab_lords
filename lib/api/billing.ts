@@ -158,6 +158,7 @@ export type BillingInvoicePage = { items: BillingInvoiceDto[]; nextCursor: strin
 
 export type BillingOperationDto = {
   checkoutUnavailable?: true;
+  candidateCancellation?: "CHECK" | "RETRY";
   clientIntent?: BranchBillingIntentReceipt;
   canResumePaymentRecovery?: boolean;
   requiresPaymentRecoveryReview?: true;

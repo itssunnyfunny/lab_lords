@@ -36,6 +36,7 @@ import { BillingExperienceService } from "@/services/billingExperience.service";
 import { ensureRazorpayPlanCatalogEntry } from "@/services/razorpayPlanCatalog.service";
 import {
   BillingReplacementService,
+  candidateCancellationAction,
   isCandidateCancellationReconciliationCode,
   isCandidateCancellationRetrySafeCode,
 } from "@/services/billingReplacement.service";
@@ -1764,6 +1765,7 @@ function branchIntentReceipt(change: BranchIntentChange, undone = false) {
 
 function serializeBillingOperation(change: BranchIntentChange & {
   id: string;
+  replacementSubscriptionId?: string | null;
   organizationId: string;
   type: string;
   toPlan: string | null;
@@ -1782,7 +1784,7 @@ function serializeBillingOperation(change: BranchIntentChange & {
   return {
     ...branchIntentReceipt(change),
     ...(!isProviderConfirmedOperationStatus(change.operationStatus) && isPlanCheckoutUnavailable(change)
-      ? { checkoutUnavailable: true as const } : {}),
+      ? { checkoutUnavailable: true as const, candidateCancellation: candidateCancellationAction(change) } : {}),
     ...(requiresPaymentRecoveryReview(change) ? { requiresPaymentRecoveryReview: true as const } : {}),
     id: change.id,
     organizationId: change.organizationId,
@@ -3876,6 +3878,7 @@ export class BillingService {
     const retried = await BillingMutationService.retry(change.id);
     const current = retried ?? await prisma.organizationBillingChange.findUnique({ where: { ...billingRecordScope(), id: change.id } });
     if (!current) throw new BillingResourceNotFoundError("Billing operation not found after retry");
+    if (current.status === "SUPERSEDED") return { operation: serializeBillingOperation(current) };
     return {
       operation: serializeBillingOperation(current),
       processingUrl: billingProcessingUrl(organizationId, change.id),

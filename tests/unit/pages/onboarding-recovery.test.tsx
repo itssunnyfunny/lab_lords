@@ -192,6 +192,25 @@ describe("onboarding page recovery", () => {
         expect(readOnboardingCommand("account-A")).toMatchObject({ status: "completed" });
     });
 
+    it("offers a fresh future plan for rejected legacy Pro setup without changing the implicit trial or starting point", async () => {
+        seed();
+        const newKey = "22222222-2222-4222-8222-222222222222";
+        vi.stubGlobal("crypto", { randomUUID: vi.fn(() => newKey) });
+        fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ code: "ONBOARDING_PLAN_UNAVAILABLE" }), { status: 409 }));
+        const page = mount();
+        await page.click("Retry saved setup");
+        expect(page.has("Choose a plan for your saved setup")).toBe(true);
+        expect(page.has("Your saved setup includes a Standard trial if eligible. Choose your plan for after the trial.")).toBe(true);
+        expect(page.button("Create my workspace").props.disabled).toBe(true);
+        expect(page.has("Retry saved setup")).toBe(false);
+        page.choose("Basic");
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await page.click("Create my workspace");
+        expect(fetchMock.mock.calls[1][1].headers["Idempotency-Key"]).toBe(newKey);
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ ...JSON.parse(body), selectedPostTrialPlan: "BASIC" });
+        expect(mocks.push).toHaveBeenCalledWith("/branch/branch-1/onboarding/import");
+    });
+
     it("keeps recovery visible after uncertainty and guards rapid double clicks", async () => {
         seed(); let fail!: (error: Error) => void;
         fetchMock.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));

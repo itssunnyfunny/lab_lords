@@ -18,6 +18,9 @@ export function isPlanCheckoutUnavailable(change: { type: string; idempotencyKey
     && !isPaymentRecoveryAuthorization(change);
 }
 
+export const PRO_CHECKOUT_PENDING = "Pro is coming soon. You can choose another plan once your previous billing request is resolved.";
+export const CANDIDATE_CANCELLATION_MESSAGE = "The replacement mandate still needs to be cancelled. Your current subscription is unchanged.";
+
 export const PAYMENT_RECOVERY_REVIEW_MESSAGE = "Razorpay has not confirmed this payment. You can check its status again.";
 
 export function requiresPaymentRecoveryReview(change: {

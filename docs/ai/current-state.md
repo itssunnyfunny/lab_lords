@@ -4,6 +4,10 @@
 
 Only Basic and Standard accept new trials, future selections, subscriptions and plan changes. Pro stays visible at ₹499 per branch per month with “Coming soon”. The same catalogue check covers checkout retries and queued changes. Existing grants, verified charges, payment recovery and cancellation keep their original identities. The [release procedure](../production-runbook.md#vercel-schedules) covers the four core jobs and the independent WhatsApp hold. This entry supersedes earlier availability and schedule descriptions. Deployment remains unverified.
 
+For pre-hold requests, the billing coordinator retires unsubmitted Pro upgrades under lock. A failed replacement can leave the queue only after matching the cancelled, unpaid candidate to its confirmed cancellation receipt and current source. Owners can check an uncertain cancellation or retry a verified rejection without reopening checkout. Pending checkout guidance now explains why plan selection is temporarily locked.
+
+Saved setup can switch to Basic or Standard after an explicit rejection under the owner lock. An uncertain response still retries the original command. The shared reminder review keeps manual copy available and hides WhatsApp preview and queue actions even for existing Pro accounts.
+
 ## Library desk presentation · local, 14 December 2026
 
 The separate mobile workspace is based on merge #305 (`5d468d5f`).

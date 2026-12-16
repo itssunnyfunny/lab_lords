@@ -205,6 +205,8 @@ operator workstation or CI runner that can access credentials.
   explicit commercial state and the existing once-per-owner trial contract.
   A disabled release flag must not select legacy writable access for new records.
 - During the Pro hold, reject new PRO trials, selections and checkout attempts, including retries and queued changes. Verify exact receipt replays and existing provider obligations against their original identities. The catalogue alone cannot confer access.
+- A rejected onboarding plan permits a new selection only after checking for a receipt and an existing workspace under the owner lock. Preserve the exact command on uncertain responses. A new selection requires a fresh idempotency key.
+- Keep cancellation of existing replacement mandates available during the hold. Check uncertain outcomes before any retry. A failed replacement may stop blocking the queue only with matching tenant, branch, mode, current source, unpaid candidate and confirmed immediate cancellation evidence.
 - An explicit onboarding trial tier must be one of BASIC, STANDARD or PRO, bound
   into the request hash and stored on the owner trial grant in the same
   transaction as the workspace and receipt. Historical grants/V1 commands retain

@@ -35,7 +35,13 @@ function gate(): ProcessingReconcileGate {
 
 describe("billing processing reconciliation", () => {
   it("explains why old Pro checkout links cannot be retried without hiding confirmed results", () => {
-    for (const state of ["CHECKOUT_OPEN", "ABANDONED", "DECLINED", "FAILED"] as const) {
+    expect(getBillingProcessingCopy({ ...operation("CHECKOUT_OPEN"), checkoutUnavailable: true }, false).body)
+      .toContain("once your previous billing request is resolved");
+    for (const candidateCancellation of ["CHECK", "RETRY"] as const) {
+      expect(getBillingProcessingCopy({ ...operation("FAILED"), checkoutUnavailable: true, candidateCancellation }, false).body)
+        .toContain("replacement mandate");
+    }
+    for (const state of ["ABANDONED", "DECLINED", "FAILED"] as const) {
       expect(getBillingProcessingCopy({ ...operation(state), checkoutUnavailable: true }, false).body).toBe("Pro is coming soon. Choose Basic or Standard.");
     }
     expect(getBillingProcessingCopy({ ...operation("APPLIED"), checkoutUnavailable: true }, false).title).toBe("Billing update confirmed");

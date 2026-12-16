@@ -142,11 +142,6 @@ export class OnboardingService {
                 }
                 return { org: { id: branch.organizationId }, branch: { id: branch.id } };
             }
-            // Honor a frozen, already-committed request even if sales later pause.
-            if (!isCheckoutBillingPlanId(params.selectedPostTrialPlan)
-                || (params.trialPlan !== undefined && !isCheckoutBillingPlanId(params.trialPlan))) {
-                throw invalidOnboardingRequest(PRO_COMING_SOON);
-            }
             // The owner row lock serializes different command keys too. Keep
             // legacy organizations readable; never merge or delete their data.
             const ownedOrganization = await tx.organization.findFirst({
@@ -155,6 +150,12 @@ export class OnboardingService {
             if (ownedOrganization) {
                 throw new OnboardingRequestError("ORGANIZATION_ALREADY_EXISTS",
                     "Your account already owns an organization. Open it to manage branches.", 409);
+            }
+            // Only this locked, receipt-free and workspace-free outcome lets
+            // the browser replace a frozen command with a new plan and key.
+            if (!isCheckoutBillingPlanId(params.selectedPostTrialPlan)
+                || (params.trialPlan !== undefined && !isCheckoutBillingPlanId(params.trialPlan))) {
+                throw new OnboardingRequestError("ONBOARDING_PLAN_UNAVAILABLE", PRO_COMING_SOON, 409);
             }
             await tx.user.update({
                 where: { id: userId },

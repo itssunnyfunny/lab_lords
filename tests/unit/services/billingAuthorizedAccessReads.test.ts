@@ -396,9 +396,30 @@ describe("independent branch evidence", () => {
     mocks.latestChange.mockResolvedValue({ ...old, operationStatus: "CHECKOUT_OPEN" });
     await expect(read()).resolves.toMatchObject({
       latestOperation: { toPlan: "PRO" }, paymentAction: "WAIT_FOR_CONFIRMATION",
+      customerState: "CONFIRMING", customerMessage: expect.stringContaining("once your previous billing request is resolved"),
     });
     mocks.latestChange.mockResolvedValue({ ...old, operationStatus: "FAILED" });
     await expect(read()).resolves.toMatchObject({ paymentAction: "CHOOSE_PLAN" });
+  });
+
+  it.each([
+    ["CANDIDATE_CANCELLATION_PROVIDER_REJECTED", "PROVIDER_REJECTED", "CHECK"],
+    ["CANDIDATE_CANCELLATION_OUTCOME_UNKNOWN", "MANUAL_REVIEW_REQUIRED", "CHECK"],
+    ["CANDIDATE_CANCELLATION_RETRY_SAFE", "PROVIDER_REJECTED", "RETRY"],
+    ["REPLACEMENT_UNDO_CANCELLATION_RETRY_SAFE_RESTORE", "PROVIDER_REJECTED", "RETRY"],
+  ])("keeps the existing cancellation action available for a held Pro change with %s", async (failureCode, failureCategory, action) => {
+    const read = ownerReads(independentBranch("selected", "STANDARD"));
+    const change = { ...organization().pendingSubscriptionReplacement.replacementBillingChange,
+      operationStatus: "FAILED", status: "FAILED", failureCode, failureCategory };
+    mocks.latestChange.mockResolvedValue(change);
+    await expect(read()).resolves.toMatchObject({
+      paymentAction: "RETRY_BILLING_CHANGE", latestOperation: { toPlan: "PRO", candidateCancellation: action },
+      customerMessage: expect.stringContaining("replacement mandate"),
+    });
+    mocks.latestChange.mockResolvedValue({ ...change, failureCode: null });
+    expect((await read()).paymentAction).not.toBe("RETRY_BILLING_CHANGE");
+    mocks.latestChange.mockResolvedValue({ ...change, replacementSubscriptionId: null });
+    expect((await read()).paymentAction).not.toBe("RETRY_BILLING_CHANGE");
   });
 
   it("offers recovery after the local deadline only for the unpaid current branch mandate", async () => {
