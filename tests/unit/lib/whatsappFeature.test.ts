@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   areWhatsAppMessageWritesEnabled,
   areWhatsAppOnboardingWritesEnabled,
@@ -17,6 +17,8 @@ import {
   resolveWhatsAppProviderMode,
   WhatsAppConfigurationError,
 } from "@/lib/whatsappFeature";
+
+vi.mock("@/lib/whatsappRelease", () => ({ WHATSAPP_RELEASE_HELD: false }));
 
 const BASE_ENV = {
   NODE_ENV: "production",

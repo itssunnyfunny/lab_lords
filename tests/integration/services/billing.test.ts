@@ -6,6 +6,7 @@ import { BillingReconciliationService } from "@/services/billingReconciliation.s
 import { EntitlementService } from "@/services/entitlement.service";
 import { BranchService } from "@/services/branch.service";
 import { BillingManualReviewRequiredError } from "@/lib/billingErrors";
+import { getBillingPlan } from "@/lib/billingPlans";
 import { OrganizationAccessNotFoundError } from "@/lib/organizationErrors";
 import {
   hmacSha256Hex,
@@ -17,6 +18,19 @@ import {
 } from "@/lib/razorpay";
 import { createBranch, createOrg, createSaasSubscription, createUser } from "@/tests/factories";
 import { disconnectDatabase, resetDatabase, testPrisma } from "@/tests/setup/db";
+
+// Reproduce an already-issued intent with the fake provider. Restore the
+// shipping catalogue before checking callbacks, settlement and recovery.
+async function issueBeforeProHold<T>(issue: () => Promise<T>) {
+  const pro = getBillingPlan("PRO")!;
+  const previous = { active: pro.active, comingSoon: pro.comingSoon };
+  try {
+    Object.assign(pro, { active: true, comingSoon: false });
+    return await issue();
+  } finally {
+    Object.assign(pro, previous);
+  }
+}
 
 function createFakeRazorpayClient() {
   const client: RazorpayPlanCatalogApiClient = {
@@ -346,10 +360,17 @@ describe("BillingService SaaS subscriptions", () => {
 
       const run = <T>(work: () => Promise<T>) => withOwnerBillingScope(owner.id, org.id, branch.id, work);
       const start = () => BillingService.createSubscriptionCheckout(owner.id, org.id, { plan });
-      const checkout = await run(start);
+      const checkout = plan === "PRO" ? await issueBeforeProHold(() => run(start)) : await run(start);
       expect(checkout.summary.quantity).toBe(1);
       expect(checkout.processingUrl).toContain(`branchId=${branch.id}`);
-      expect((await run(start)).changeId).toBe(checkout.changeId);
+      if (plan === "PRO") {
+        await expect(run(start)).rejects.toThrow("Pro is coming soon");
+        const existing = await run(() => BillingService.getBillingOperation(owner.id, org.id, checkout.changeId));
+        expect(existing.operation.checkoutUnavailable).toBe(true);
+        expect(existing).not.toHaveProperty("checkout");
+      } else {
+        expect((await run(start)).changeId).toBe(checkout.changeId);
+      }
       expect((await EntitlementService.getBranchProfile(branch.id)).canWrite).toBe(false);
       const created = await vi.mocked(provider.createSubscription).mock.results.at(-1)!.value;
       await confirmCharge(created, amount, `pay_${plan}`, `inv_${plan}`, 1, now, branch.id);
@@ -674,7 +695,7 @@ describe("BillingService SaaS subscriptions", () => {
     })).resolves.toEqual({ selectedPostTrialPlan: "BASIC" });
   });
 
-  it.each([["BASIC", 9900], ["STANDARD", 29900], ["PRO", 49900]] as const)("checks out %s at its exact unit price times two active branches", async (plan, amount) => {
+  it.each([["BASIC", 9900], ["STANDARD", 29900]] as const)("checks out %s at its exact unit price times two active branches", async (plan, amount) => {
     const provider = createFakeRazorpayClient();
     setRazorpayClientForTests(provider);
     const owner = await createUser();
@@ -750,7 +771,7 @@ describe("BillingService SaaS subscriptions", () => {
       });
   });
 
-  it("uses the local post-trial choice when no provider subscription exists", async () => {
+  it("ignores a held post-trial preference when no provider subscription exists", async () => {
     const user = await createUser();
     const org = await createOrg({
       ownerId: user.id,
@@ -762,10 +783,9 @@ describe("BillingService SaaS subscriptions", () => {
 
     expect(overview.experience).toMatchObject({
       effectivePlan: "NONE",
-      selectedPostTrialPlan: "PRO",
-      paymentAction: "AUTHORIZE_CARD",
-      projectedUnitAmount: 499,
-      customerMessage: "Authorize the selected plan to activate billing for this workspace.",
+      selectedPostTrialPlan: null,
+      paymentAction: "CHOOSE_PLAN",
+      projectedUnitAmount: 0,
     });
     expect(overview.entitlements.effectivePlan).toBe("BASIC");
   });
@@ -1079,7 +1099,7 @@ describe("BillingService SaaS subscriptions", () => {
         userId: user.id,
         name: "Racing Branch",
         contactPhone: "9876543210",
-        idempotencyKey: "racing-branch", futurePlan: "PRO",
+        idempotencyKey: "racing-branch", futurePlan: "STANDARD",
       })).resolves.toMatchObject({ billingStatus: "ACTIVE" });
     } finally {
       releaseProvider.resolve();
@@ -1229,22 +1249,22 @@ describe("BillingService SaaS subscriptions", () => {
     setRazorpayClientForTests(provider);
     const owner = await createUser();
     const organization = await createOrg({ ownerId: owner.id, billingModelVersion: "BRANCH_V3" });
-    const [basic, pro] = await Promise.all((["BASIC", "PRO"] as const).map(async plan => {
+    const [basic, standard] = await Promise.all((["BASIC", "STANDARD"] as const).map(async plan => {
       const branch = await createBranch({ organizationId: organization.id, billingStatus: "PENDING_ACTIVATION", selectedPlan: plan });
 
       return branch;
     }));
     const run = <T>(branchId: string, work: () => Promise<T>) => withOwnerBillingScope(owner.id, organization.id, branchId, work);
-    const checkout = (branchId: string, plan: "BASIC" | "PRO") => run(branchId, () => BillingService.createSubscriptionCheckout(owner.id, organization.id, { plan }));
+    const checkout = (branchId: string, plan: "BASIC" | "STANDARD") => run(branchId, () => BillingService.createSubscriptionCheckout(owner.id, organization.id, { plan }));
     await expect(checkout(basic.id, "BASIC")).rejects.toBeInstanceOf(BillingManualReviewRequiredError);
     const change = await testPrisma.organizationBillingChange.findFirstOrThrow({ where: { organizationId: organization.id, agreementBranchId: basic.id } });
     const recover = (branchId: string) => run(branchId, () => BillingService.retryBillingOperation(owner.id, organization.id, change.id));
-    await expect(recover(pro.id)).rejects.toThrow("not found");
-    expect((await checkout(pro.id, "PRO")).summary.quantity).toBe(1);
+    await expect(recover(standard.id)).rejects.toThrow("not found");
+    expect((await checkout(standard.id, "STANDARD")).summary.quantity).toBe(1);
     const candidate = accepted[0];
     expect(candidate.notes?.branch_agreement_id).toBe(basic.id);
     vi.mocked(provider.listSubscriptions!).mockResolvedValueOnce({ entity: "collection", count: 1,
-      items: [{ ...candidate, notes: { ...candidate.notes, branch_agreement_id: pro.id } }] });
+      items: [{ ...candidate, notes: { ...candidate.notes, branch_agreement_id: standard.id } }] });
     await expect(recover(basic.id)).rejects.toBeInstanceOf(BillingManualReviewRequiredError);
     vi.mocked(provider.listSubscriptions!).mockResolvedValueOnce({ entity: "collection", count: 1, items: accepted });
     await expect(recover(basic.id)).resolves.toMatchObject({ resolutionOutcome: "PROVIDER_STATE_ADOPTED", checkout: { subscriptionId: candidate.id } });
@@ -1766,15 +1786,15 @@ describe("BillingService SaaS subscriptions", () => {
 
     const first = await BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "BASIC" });
     const retried = await BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "BASIC" });
-    await expect(BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "PRO" })).rejects.toThrow("still live");
+    await expect(BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "STANDARD" })).rejects.toThrow("still live");
     vi.mocked(fakeRazorpay.fetchSubscription).mockResolvedValueOnce({ id: first.subscriptionId, entity: "subscription", plan_id: "plan_basic", status: "cancelled", total_count: 120, quantity: 1 });
-    const switched = await BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "PRO" });
+    const switched = await BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "STANDARD" });
 
     expect(retried.subscriptionId).toBe(first.subscriptionId);
     expect(switched).toMatchObject({
-      subscriptionId: "sub_pro",
-      amount: 49900,
-      plan: { id: "PRO", shortName: "Pro" },
+      subscriptionId: "sub_standard",
+      amount: 29900,
+      plan: { id: "STANDARD", shortName: "Standard" },
     });
     expect(fakeRazorpay.cancelSubscription).not.toHaveBeenCalled();
     expect(fakeRazorpay.createSubscription).toHaveBeenCalledTimes(2);
@@ -1782,8 +1802,8 @@ describe("BillingService SaaS subscriptions", () => {
       where: { currentOrganizationId: org.id },
     });
     expect(currentSubscription).toMatchObject({
-      plan: "PRO",
-      razorpaySubscriptionId: "sub_pro",
+      plan: "STANDARD",
+      razorpaySubscriptionId: "sub_standard",
       status: "CREATED",
     });
     const retiredSubscription = await testPrisma.organizationSubscription.findUniqueOrThrow({
@@ -1815,7 +1835,7 @@ describe("BillingService SaaS subscriptions", () => {
       operationStatus: "ABANDONED",
     });
     expect(authorizationOperations[1]).toMatchObject({
-      toPlan: "PRO",
+      toPlan: "STANDARD",
       status: "AWAITING_PAYMENT",
       operationStatus: "CHECKOUT_OPEN",
     });
@@ -1849,7 +1869,7 @@ describe("BillingService SaaS subscriptions", () => {
       new Error("provider cancellation unavailable")
     );
 
-    await expect(BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "PRO" }))
+    await expect(BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "STANDARD" }))
       .rejects.toThrow("still live");
 
     expect(fakeRazorpay.createSubscription).toHaveBeenCalledTimes(1);
@@ -1910,7 +1930,7 @@ describe("BillingService SaaS subscriptions", () => {
 
     await Promise.allSettled([
       BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "BASIC" }),
-      BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "PRO" }),
+      BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "STANDARD" }),
     ]);
 
     const subscription = await testPrisma.organizationSubscription.findUniqueOrThrow({
@@ -2038,7 +2058,7 @@ describe("BillingService SaaS subscriptions", () => {
     const user = await createUser();
     const org = await createOrg({ ownerId: user.id, billingModelVersion: "WORKSPACE_V2" });
     await createBranch({ organizationId: org.id });
-    const checkout = await BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "PRO" });
+    const checkout = await issueBeforeProHold(() => BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "PRO" }));
     const providerNow = Math.floor(Date.now() / 1000);
     const periodStart = providerNow - 60;
     const periodEnd = periodStart + 30 * 24 * 60 * 60;
@@ -2459,7 +2479,7 @@ describe("BillingService SaaS subscriptions", () => {
     setRazorpayClientForTests(fakeRazorpay);
     const user = await createUser();
     const org = await createOrg({ billingModelVersion: "LEGACY", ownerId: user.id });
-    const checkout = await BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "PRO" });
+    const checkout = await BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "STANDARD" });
     await BillingService.recordCheckoutEvent(user.id, org.id, checkout.changeId, {
       event: "AWAITING_PROVIDER_CONFIRMATION",
       failureCode: "BAD_REQUEST_ERROR",
@@ -2739,7 +2759,7 @@ describe("BillingService SaaS subscriptions", () => {
     const user = await createUser();
     const org = await createOrg({ ownerId: user.id, billingModelVersion: "WORKSPACE_V2" });
     await createBranch({ organizationId: org.id });
-    const checkout = await BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "PRO" });
+    const checkout = await issueBeforeProHold(() => BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "PRO" }));
     const providerNow = Math.floor(Date.now() / 1000);
     const periodStart = providerNow - 60;
     const periodEnd = periodStart + 30 * 24 * 60 * 60;
@@ -2766,7 +2786,8 @@ describe("BillingService SaaS subscriptions", () => {
 
     // Both same-plan retry and changed-plan Start must keep the original
     // operation held; neither may issue another Checkout payload or plan create.
-    for (const plan of ["PRO", "PRO", "BASIC"] as const) {
+    await expect(BillingService.createSubscriptionCheckout(user.id, org.id, { plan: "PRO" })).rejects.toThrow("coming soon");
+    for (const plan of ["STANDARD", "BASIC"] as const) {
       await expect(BillingService.createSubscriptionCheckout(user.id, org.id, { plan }))
         .rejects.toBeInstanceOf(BillingManualReviewRequiredError);
     }

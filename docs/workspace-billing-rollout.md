@@ -78,7 +78,7 @@ Configure these settings independently in Test and Live Mode:
 - Under Subscription payment methods, enable Card, UPI AutoPay, and eMandate. “Netbanking” is an eMandate authorisation route, not a separate one-time payment option.
 - Verify account approval for both recurring methods. If UPI or eMandate is missing from the account-specific Methods API response or Checkout, stop and resolve account enablement with Razorpay Support.
 - Exercise UPI Intent on supported mobile devices and UPI QR on desktop Standard Checkout. Do not infer support from a hardcoded app list.
-- Exercise Basic, Standard and Pro independently, each with quantity one. Razorpay Checkout, the selected bank/app, and the current account/MCC decide amount eligibility.
+- Exercise Basic and Standard independently, each with quantity one. Check that Pro is marked “Coming soon” and that new Pro requests cannot open Checkout. Razorpay Checkout, the selected bank/app, and the current account/MCC decide amount eligibility.
 - Use a unique webhook secret for each mode.
 
 Use a stable, publicly reachable Preview hostname for the Test webhook. Do not use an ephemeral deployment URL that changes on every push, and ensure Vercel Deployment Protection does not block Razorpay from reaching the webhook route.

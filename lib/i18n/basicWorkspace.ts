@@ -4,7 +4,7 @@ export const basicWorkspaceMessages = {
     "Existing coverage remains available through its end date. The new subscription needs its own confirmed payment.": ["मौजूदा सुविधा अंतिम तारीख तक उपलब्ध रहेगी। नई सदस्यता के लिए उसके भुगतान की पुष्टि ज़रूरी है।", "Existing coverage apni end date tak rahegi. Nayi subscription ke liye uski payment confirm hona zaroori hai."],
     "Existing paid coverage continues through {date}. Razorpay will confirm the first charge for this branch after its covered period.": ["मौजूदा सशुल्क सुविधा {date} तक जारी रहेगी। सुविधा अवधि के बाद Razorpay इस शाखा के पहले शुल्क की पुष्टि करेगा।", "Existing paid coverage {date} tak rahegi. Covered period ke baad Razorpay is branch ka pehla charge confirm karega."],
     "WhatsApp integration is unavailable for this branch.": ["इस शाखा के लिए WhatsApp इंटीग्रेशन उपलब्ध नहीं है।", "Is branch ke liye WhatsApp integration available nahi hai."],
-    "This branch needs Standard or Pro for AI reports.": ["इस शाखा को AI रिपोर्ट के लिए Standard या Pro चाहिए।", "AI reports ke liye is branch ko Standard ya Pro chahiye."],
+    "Standard includes AI reports for this branch.": ["इस शाखा के लिए Standard में AI रिपोर्ट शामिल हैं।", "Is branch ke liye Standard mein AI reports shaamil hain."],
     "Records are read-only.": ["रिकॉर्ड केवल पढ़े जा सकते हैं।", "Records sirf padhe ja sakte hain."],
     "Reopen this branch with its existing records. Without an active owner trial, paid access requires confirmation.": ["मौजूदा रिकॉर्ड के साथ शाखा फिर खोलें। अगर मालिक का ट्रायल सक्रिय नहीं है तो सशुल्क एक्सेस के लिए भुगतान की पुष्टि ज़रूरी है।", "Existing records ke saath branch dobara kholein. Agar owner trial active nahi hai to paid access ke liye payment confirm hona chahiye."],
     "Archive this pending branch and retain its records.": ["इस लंबित शाखा को संग्रहित करें। इसके रिकॉर्ड सुरक्षित रहेंगे।", "Is pending branch ko archive karein. Iske records surakshit rahenge."],
@@ -18,7 +18,7 @@ export const basicWorkspaceMessages = {
     "Features gained": ["मिलने वाली सुविधाएँ", "Milne wale features"],
     "Planned billing change": ["निर्धारित शुल्क बदलाव", "Scheduled billing change"],
     "Analytics covers eligible branches only.": ["विश्लेषण में केवल पात्र शाखाएँ शामिल हैं।", "Analytics mein sirf eligible branches shamil hain."],
-    "Advanced analytics requires a branch on Standard or Pro.": ["उन्नत विश्लेषण के लिए कम से कम एक शाखा Standard या Pro पर होनी चाहिए।", "Advanced analytics ke liye kam se kam ek branch Standard ya Pro par honi chahiye."],
+    "Standard includes advanced analytics for each subscribed branch.": ["Standard लेने वाली हर शाखा को उन्नत विश्लेषण मिलता है।", "Standard lene wali har branch ko advanced analytics milte hain."],
     "Excluded branches": ["बाहर रखी गई शाखाएँ", "Report se bahar branches"],
     "Included branches": ["शामिल शाखाएँ", "Shamil branches"],
     "Independent branch plan": ["शाखा का अलग प्लान", "Branch ka alag plan"],
@@ -109,9 +109,9 @@ export const basicWorkspaceMessages = {
         "सरल वर्कस्पेस · Basic ₹99",
         "Simple workspace · Basic ₹99"
     ],
-    "Full workspace · Standard ₹299 / Pro ₹499": [
-        "पूरा वर्कस्पेस · Standard ₹299 / Pro ₹499",
-        "Full workspace · Standard ₹299 / Pro ₹499"
+    "Full workspace · Standard ₹299": [
+        "पूरा वर्कस्पेस · Standard ₹299",
+        "Full workspace · Standard ₹299"
     ],
     "Students, seats, shifts, dues, payments, receipts and operational reports.": [
         "विद्यार्थी, सीटें, शिफ्ट, बकाया, भुगतान, रसीदें और रोज़ के काम की रिपोर्ट।",

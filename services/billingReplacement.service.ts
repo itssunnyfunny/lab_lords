@@ -366,6 +366,20 @@ export function isCandidateCancellationRetrySafeCode(code: string | null | undef
   return candidateCancellationRetryIntent(code) != null;
 }
 
+// A checkout hold must not strand an existing replacement. Only an exact
+// provider read can advance a rejected cancellation to a safe retry.
+export function candidateCancellationAction(change: {
+  status: string; operationStatus: string; failureCode: string | null;
+  failureCategory: string | null; replacementSubscriptionId?: string | null;
+}) {
+  if (!change.replacementSubscriptionId || change.status !== "FAILED"
+    || !["FAILED", "DECLINED", "ABANDONED"].includes(change.operationStatus)) return;
+  if (isCandidateCancellationReconciliationCode(change.failureCode)) return "CHECK" as const;
+  if (change.failureCategory === "PROVIDER_REJECTED" && isCandidateCancellationRetrySafeCode(change.failureCode)) {
+    return "RETRY" as const;
+  }
+}
+
 function assertExactCandidateSubscriptionResponse(
   value: unknown,
   candidate: Pick<OrganizationSubscription, "razorpaySubscriptionId" | "razorpayPlanId" | "quantity">

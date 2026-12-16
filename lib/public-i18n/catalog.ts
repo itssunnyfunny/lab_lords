@@ -4,7 +4,7 @@ import { onboardingPublicMessages } from "./onboarding";
 
 // Approved English is the key. These prepared translations are loaded only on the server.
 export const publicCatalog = {
-  "Choose Basic, Standard or Pro for each branch.": ["हर शाखा के लिए Basic, Standard या Pro चुनें।", "Har branch ke liye Basic, Standard ya Pro chunein."],
+  "Choose Basic or Standard for each branch.": ["हर शाखा के लिए Basic या Standard चुनें।", "Har branch ke liye Basic ya Standard chunein."],
   "You can choose a different plan for each branch. Each branch has its own records, subscription and invoices.": ["हर शाखा का प्लान अलग चुन सकते हैं। हर शाखा के रिकॉर्ड, सदस्यता और इनवॉइस अलग रहते हैं।", "Har branch ka plan alag chun sakte hain. Har branch ke records, subscription aur invoices alag rehte hain."],
   "The owner chooses and authorizes the paid plan for each branch in Account Billing. When the trial ends, a branch without confirmed access becomes read-only. Choosing a plan at signup does not charge you.": ["मालिक खाते के बिलिंग सेक्शन में हर शाखा का सशुल्क प्लान चुनता है और भुगतान की अनुमति देता है। ट्रायल खत्म होने पर जिस शाखा की पहुँच की पुष्टि नहीं हुई है, उसके रिकॉर्ड केवल पढ़े जा सकते हैं। साइनअप पर प्लान चुनने से पैसे नहीं कटते।", "Owner Account Billing mein har branch ka paid plan chunta hai aur payment authorize karta hai. Trial khatam hone par jis branch ka access confirm nahi hua, uske records sirf dekh sakte hain. Signup par plan chunne se paise nahi katte."],
   "The owner can cancel renewal for one branch in Account Billing. Check the effective date before confirming. Other branches keep their subscriptions. Cancelling renewal does not automatically refund the current period.": ["मालिक खाते के बिलिंग सेक्शन में एक शाखा का नवीनीकरण रद्द कर सकता है। पुष्टि करने से पहले लागू होने की तारीख देखें। दूसरी शाखाओं की सदस्यताएँ जारी रहती हैं। नवीनीकरण रद्द करने पर मौजूदा अवधि की राशि अपने आप वापस नहीं मिलती।", "Owner Account Billing se ek branch ka renewal cancel kar sakta hai. Confirm karne se pehle effective date dekhein. Baaki branches ki subscriptions chalti rehti hain. Renewal cancel karne par current period ka paisa automatically refund nahi hota."],
@@ -12,15 +12,15 @@ export const publicCatalog = {
   "Your monthly total is the sum of your branch plans. Each branch has its own charge and invoice, and renewal dates can differ.": ["मासिक कुल सभी शाखाओं के प्लान की राशियों का जोड़ है। हर शाखा का भुगतान और इनवॉइस अलग होता है और नवीनीकरण की तारीखें अलग हो सकती हैं।", "Monthly total sabhi branch plans ki rakam ka jod hai. Har branch ka charge aur invoice alag hota hai aur renewal dates alag ho sakti hain."],
   "One {plan} branch at ₹{amount} per month": ["एक {plan} शाखा के लिए ₹{amount} प्रति माह", "Ek {plan} branch ke liye ₹{amount} har mahine"],
   "Together these plans cost ₹{total} per month before tax. Each branch is billed separately.": ["इन प्लान की कुल कीमत कर से पहले ₹{total} प्रति माह है। हर शाखा की बिलिंग अलग होती है।", "Tax se pehle in plans ka total ₹{total} har mahine hai. Har branch ki billing alag hoti hai."],
-  "Compare seat usage and fee collections across active Standard and Pro branches.": ["सक्रिय Standard और Pro शाखाओं की सीटों के उपयोग और फीस वसूली की तुलना करें।", "Active Standard aur Pro branches ki seat usage aur fee collections compare karein."],
-  "Switch branches to see each location’s students, seats and fee records. One branch can use Basic for its front desk while another uses Pro for its team.": ["शाखा बदलकर उस स्थान के विद्यार्थियों, सीटों और फीस के रिकॉर्ड देखें। एक शाखा अपने फ्रंट डेस्क के लिए Basic और दूसरी अपनी टीम के लिए Pro इस्तेमाल कर सकती है।", "Branch switch karke us location ke students, seats aur fees ke records dekhein. Ek branch apne front desk ke liye Basic aur doosri apni team ke liye Pro use kar sakti hai."],
+  "Compare seat usage and fee collections across active Standard branches.": ["सक्रिय Standard शाखाओं की सीटों के उपयोग और फीस वसूली की तुलना करें।", "Active Standard branches ki seat usage aur fee collections compare karein."],
+  "Switch branches to see each location’s students, seats and fee records. One branch can use Basic for its front desk while another uses Standard for its team.": ["शाखा बदलकर उस स्थान के विद्यार्थियों, सीटों और फीस के रिकॉर्ड देखें। एक शाखा अपने फ्रंट डेस्क के लिए Basic और दूसरी अपनी टीम के लिए Standard इस्तेमाल कर सकती है।", "Branch switch karke us location ke students, seats aur fees ke records dekhein. Ek branch apne front desk ke liye Basic aur doosri apni team ke liye Standard use kar sakti hai."],
   "Manage this branch plan in Account Billing": ["खाते के बिलिंग सेक्शन में इस शाखा का प्लान प्रबंधित करें", "Account Billing mein is branch ka plan manage karein"],
   "Simple student, seat and fee management.": ["विद्यार्थियों, सीटों और फीस का आसान प्रबंधन।", "Students, seats aur fees ka aasaan management."],
   ...onboardingPublicMessages,
 "Basic keeps daily work simple: students, seat allocation and fees, including partial payments and receipts. Your organization’s plan applies to all its branches; each person still needs the relevant permissions.":["Basic में रोज़ का काम सरल है: विद्यार्थी, सीट आवंटन और फीस, आंशिक भुगतान और रसीदों सहित। संगठन का प्लान उसकी सभी शाखाओं पर लागू होता है; हर व्यक्ति के लिए उचित अनुमतियाँ फिर भी ज़रूरी हैं।","Basic mein roz ka kaam simple hai: students, seat allocation aur fees, partial payments aur receipts ke saath. Organization ka plan sabhi branches par lagta hai; har person ko sahi permissions bhi chahiye."],
-"Standard and Pro include fee follow-ups, notes and next-contact dates. Basic shows recorded dues, balances and payments. A follow-up date does not change the fee date or renew a seat.":["Standard और Pro में फीस फॉलो-अप, नोट और अगली संपर्क तारीख हैं। Basic में दर्ज बकाया, शेष राशि और भुगतान दिखते हैं। फॉलो-अप की तारीख फीस की तारीख या सीट नवीनीकरण नहीं बदलती।","Standard aur Pro mein fee follow-ups, notes aur next-contact dates hain. Basic mein recorded dues, balances aur payments dikhte hain. Follow-up date fee date ya seat renewal nahi badalti."],
-"Attendance requires Standard or Pro. Authorized staff can scan a student's QR code, check their name and confirm check-in or check-out, or record attendance manually. Scanning needs staff supervision and does not verify identity. Attendance does not change fees or seat assignments.":["उपस्थिति के लिए Standard या Pro चाहिए। अधिकृत स्टाफ विद्यार्थी का QR स्कैन करके नाम जाँच सकता है और चेक-इन या चेक-आउट की पुष्टि कर सकता है, या उपस्थिति हाथ से दर्ज कर सकता है। स्कैनिंग में स्टाफ की निगरानी चाहिए और इससे पहचान सत्यापित नहीं होती। उपस्थिति से फीस या सीट आवंटन नहीं बदलते।","Attendance ke liye Standard ya Pro chahiye. Authorized staff QR scan karke naam check kar sakte hain aur check-in ya check-out confirm kar sakte hain, ya manually attendance record kar sakte hain. Scanning staff supervision mein hoti hai aur identity verify nahi karti. Attendance se fees ya seats nahi badalti."],
-"Standard and Pro include upcoming-fee views and follow-ups. Save notes and next-contact dates without changing the original fee date.":["Standard और Pro में आने वाली फीस और फॉलो-अप देख सकते हैं। मूल फीस तारीख बदले बिना नोट और अगली संपर्क तारीख सेव करें।","Standard aur Pro mein upcoming fees aur follow-ups dekh sakte hain. Original fee date badle bina notes aur next-contact dates save karein."],
+"Standard includes fee follow-ups, notes and next-contact dates. Basic shows recorded dues, balances and payments. A follow-up date does not change the fee date or renew a seat.":["Standard में फीस फॉलो-अप, नोट और अगली संपर्क तारीख हैं। Basic में दर्ज बकाया, शेष राशि और भुगतान दिखते हैं। फॉलो-अप की तारीख फीस की तारीख या सीट नवीनीकरण नहीं बदलती।","Standard mein fee follow-ups, notes aur next-contact dates hain. Basic mein recorded dues, balances aur payments dikhte hain. Follow-up date fee date ya seat renewal nahi badalti."],
+"Standard includes attendance. Authorized staff can scan a student's QR code, check their name and confirm check-in or check-out, or record attendance manually. Scanning needs staff supervision and does not verify identity. Attendance does not change fees or seat assignments.":["Standard में उपस्थिति की सुविधा है। अधिकृत स्टाफ विद्यार्थी का QR स्कैन करके नाम जाँच सकता है और चेक-इन या चेक-आउट की पुष्टि कर सकता है, या उपस्थिति हाथ से दर्ज कर सकता है। स्कैनिंग में स्टाफ की निगरानी चाहिए और इससे पहचान सत्यापित नहीं होती। उपस्थिति से फीस या सीट आवंटन नहीं बदलते।","Standard mein attendance ki suvidha hai. Authorized staff QR scan karke naam check kar sakte hain aur check-in ya check-out confirm kar sakte hain, ya manually attendance record kar sakte hain. Scanning staff supervision mein hoti hai aur identity verify nahi karti. Attendance se fees ya seats nahi badalti."],
+"Standard includes upcoming-fee views and follow-ups. Save notes and next-contact dates without changing the original fee date.":["Standard में आने वाली फीस और फॉलो-अप देख सकते हैं। मूल फीस तारीख बदले बिना नोट और अगली संपर्क तारीख सेव करें।","Standard mein upcoming fees aur follow-ups dekh sakte hain. Original fee date badle bina notes aur next-contact dates save karein."],
   ...auditCloseoutPublicMessages,
   "Fees": ["फीस", "Fees"],
   "Why Lab Lords": [
@@ -459,9 +459,9 @@ export const publicCatalog = {
     "देखें सेटअप कैसे होता है",
     "Dekhein setup kaise hota hai"
   ],
-  "Compare Lab Lords Basic, Standard and Pro for students, seats, shifts and fees. Monthly pricing for each billable branch, with a 30-day trial for eligible new owners.": [
-    "स्टूडेंट, सीट, शिफ्ट और फीस के लिए Lab Lords Basic, Standard और Pro की तुलना करें। हर बिल योग्य ब्रांच की मासिक कीमत, और पात्र नए मालिकों के लिए 30 दिन का ट्रायल।",
-    "Students, seats, shifts aur fees ke liye Lab Lords Basic, Standard aur Pro ki tulna karein. Har billable branch ki monthly pricing, aur eligible naye owners ke liye 30 din ka trial."
+  "Compare Lab Lords Basic and Standard for students, seats, shifts and fees. Monthly pricing for each billable branch, with a 30-day trial for eligible new owners.": [
+    "स्टूडेंट, सीट, शिफ्ट और फीस के लिए Lab Lords Basic और Standard की तुलना करें। हर बिल योग्य ब्रांच की मासिक कीमत, और पात्र नए मालिकों के लिए 30 दिन का ट्रायल।",
+    "Students, seats, shifts aur fees ke liye Lab Lords Basic aur Standard ki tulna karein. Har billable branch ki monthly pricing, aur eligible naye owners ke liye 30 din ka trial."
   ],
   "Plans & Pricing": [
     "प्लान और कीमतें",
@@ -490,10 +490,6 @@ export const publicCatalog = {
   "Choose by the work you need to do.": [
     "अपने काम के हिसाब से चुनें।",
     "Apne kaam ke hisaab se chunein."
-  ],
-  "All three plans include full or partial payments, receipts, fee follow-ups, attendance and language preferences. Staff access requires Standard or Pro, with the permissions needed for each task. Report language preferences do not add access to reports outside your plan.": [
-    "तीनों प्लान में पूरा या आंशिक पेमेंट, रसीदें, फीस फॉलो-अप, उपस्थिति और भाषा विकल्प हैं। स्टाफ एक्सेस के लिए Standard या Pro और हर काम की सही अनुमति चाहिए। रिपोर्ट की भाषा चुनने से प्लान के बाहर की रिपोर्ट नहीं मिलती।",
-    "Teeno plans mein full ya partial payments, receipts, fee follow-ups, attendance aur language preferences hain. Staff access ke liye Standard ya Pro aur har task ki permission chahiye. Report language se plan ke bahar ki reports ka access nahi milta."
   ],
   "Public plan feature comparison": [
     "पब्लिक प्लान फीचर्स की तुलना",
@@ -527,9 +523,9 @@ export const publicCatalog = {
     "यह Lab Lords का आपका सब्सक्रिप्शन है। आपकी लाइब्रेरी स्टूडेंट्स से जो फीस लेती है, उसके रिकॉर्ड वर्कस्पेस में अलग रहते हैं।",
     "Yeh Lab Lords ka aapka subscription hai. Aapki library students se jo fees leti hai, uske records workspace mein alag rehte hain."
   ],
-  "Example: three billable branches": [
-    "उदाहरण: तीन बिल योग्य ब्रांच",
-    "Example: teen billable branches"
+  "Example monthly bill for {count} branches": [
+    "{count} शाखाओं के मासिक बिल का उदाहरण",
+    "{count} branches ke monthly bill ka example"
   ],
   "3 × ₹{amount} = ₹{total} per month, before tax.": [
     "3 × ₹{amount} = ₹{total} प्रति महीना, टैक्स से पहले।",
@@ -1215,9 +1211,9 @@ export const publicCatalog = {
     "और जानें",
     "Aur jaanein"
   ],
-  "Compare what’s included in Basic, Standard and Pro.": [
-    "तुलना करें कि Basic, Standard और Pro में क्या शामिल है।",
-    "Tulna karein ki Basic, Standard aur Pro mein kya shaamil hai."
+  "Compare what’s included in Basic and Standard.": [
+    "तुलना करें कि Basic और Standard में क्या शामिल है।",
+    "Tulna karein ki Basic aur Standard mein kya shaamil hai."
   ],
   "View all features": [
     "सभी फीचर्स देखें",
@@ -1230,10 +1226,6 @@ export const publicCatalog = {
   "Choose what your library needs.": [
     "लाइब्रेरी को जो चाहिए, वह चुनें।",
     "Library ko jo chahiye, woh chunein."
-  ],
-  "Three plans. Clear monthly pricing for each billable branch.": [
-    "तीन प्लान। हर बिल योग्य ब्रांच की साफ़ मासिक कीमत।",
-    "Teen plans. Har billable branch ki saaf monthly pricing."
   ],
   "For your team": [
     "आपकी टीम के लिए",
@@ -1759,9 +1751,9 @@ export const publicCatalog = {
     "क्या मेरा स्टाफ Lab Lords इस्तेमाल कर सकता है?",
     "Kya mera staff Lab Lords use kar sakta hai?"
   ],
-  "Standard and Pro let you invite staff and manage permissions. If you move to Basic, existing staff can still use the student, seat and fee tools their permissions allow.": [
-    "Standard और Pro में आप स्टाफ को बुला सकते हैं और उनकी अनुमतियाँ तय कर सकते हैं। Basic पर जाने के बाद मौजूदा स्टाफ अपनी अनुमति के अनुसार छात्र, सीट और फीस के काम कर सकता है।",
-    "Standard aur Pro mein aap staff ko invite kar sakte hain aur permissions badal sakte hain. Basic par jaane ke baad bhi existing staff apni permissions ke hisaab se students, seats aur fees ka kaam kar sakta hai."
+  "Standard lets you invite staff and manage permissions. If you move to Basic, existing staff can still use the student, seat and fee tools their permissions allow.": [
+    "Standard में आप स्टाफ को बुला सकते हैं और उनकी अनुमतियाँ तय कर सकते हैं। Basic पर जाने के बाद मौजूदा स्टाफ अपनी अनुमति के अनुसार छात्र, सीट और फीस के काम कर सकता है।",
+    "Standard mein aap staff ko invite kar sakte hain aur permissions badal sakte hain. Basic par jaane ke baad bhi existing staff apni permissions ke hisaab se students, seats aur fees ka kaam kar sakta hai."
   ],
   "Give your library a simpler way to work.": [
     "अपनी लाइब्रेरी को काम का आसान तरीका दें।",
@@ -2115,9 +2107,9 @@ export const publicCatalog = {
     "क्या मैं एक से ज़्यादा स्टडी हॉल संभाल सकता हूँ?",
     "Kya main ek se zyaada study halls sambhaal sakta hoon?"
   ],
-  "Yes. All three plans support multiple branches, with each billable branch charged separately.": [
-    "हाँ। तीनों प्लान में कई ब्रांचें संभाल सकते हैं, हर बिल योग्य ब्रांच का शुल्क अलग है।",
-    "Haan. Teeno plans mein kai branches sambhaal sakte hain, har billable branch ka charge alag hai."
+  "Yes. Basic and Standard support multiple branches, with each billable branch charged separately.": [
+    "हाँ। Basic और Standard में कई ब्रांचें संभाल सकते हैं, हर बिल योग्य ब्रांच का शुल्क अलग है।",
+    "Haan. Basic aur Standard mein kai branches sambhaal sakte hain, har billable branch ka charge alag hai."
   ],
   "Can I give staff limited access?": [
     "क्या स्टाफ को सीमित ऐक्सेस दे सकता हूँ?",
@@ -2259,9 +2251,9 @@ export const publicCatalog = {
     "क्या लाइब्रेरी की कई ब्रांचें संभाल सकता हूँ?",
     "Kya library ki kai branches sambhaal sakta hoon?"
   ],
-  "Yes. All three plans support multiple branches, and each billable branch is charged separately.": [
-    "हाँ। तीनों प्लान कई ब्रांचों की सुविधा देते हैं और हर बिल योग्य ब्रांच का शुल्क अलग लगता है।",
-    "Haan. Teeno plans kai branches ki suvidha dete hain aur har billable branch ka charge alag lagta hai."
+  "Yes. Basic and Standard support multiple branches, and each billable branch is charged separately.": [
+    "हाँ। Basic और Standard कई ब्रांचों की सुविधा देते हैं और हर बिल योग्य ब्रांच का शुल्क अलग लगता है।",
+    "Haan. Basic aur Standard kai branches ki suvidha dete hain aur har billable branch ka charge alag lagta hai."
   ],
   "Seat 12 is occupied in the morning. Before offering it in the evening, check the evening shift and intended dates. Availability belongs to a time slot and period; a single occupied label cannot describe every use of that seat.": [
     "सीट 12 सुबह भरी है। शाम में देने से पहले शाम की शिफ्ट और चाहिए हुई तारीखें जाँचें। खाली होने की स्थिति किसी समय और अवधि के लिए होती है; एक भरी हुई का लेबल उस सीट के हर इस्तेमाल की जानकारी नहीं दे सकता।",
@@ -2435,9 +2427,9 @@ export const publicCatalog = {
     "क्या सीट मैनेजमेंट Basic में है?",
     "Kya seat management Basic mein hai?"
   ],
-  "Yes. Seats, shifts and allocations are included in Basic, Standard and Pro.": [
-    "हाँ। सीट, शिफ्ट और आवंटन Basic, Standard और Pro में शामिल हैं।",
-    "Haan. Seats, shifts aur allocations Basic, Standard aur Pro mein shaamil hain."
+  "Yes. Seats, shifts and allocations are included in Basic and Standard.": [
+    "हाँ। सीट, शिफ्ट और आवंटन Basic और Standard में शामिल हैं।",
+    "Haan. Seats, shifts aur allocations Basic aur Standard mein shaamil hain."
   ],
   "Set up your library seats": [
     "अपनी लाइब्रेरी की सीटें सेट करें",
@@ -2607,9 +2599,9 @@ export const publicCatalog = {
     "क्या फीस मैनेजमेंट Basic में है?",
     "Kya fee management Basic mein hai?"
   ],
-  "Yes. Payments, dues and audit history are included in Basic, Standard and Pro.": [
-    "हाँ। पेमेंट, बकाया और बदलावों का इतिहास Basic, Standard और Pro में शामिल हैं।",
-    "Haan. Payments, dues aur audit history Basic, Standard aur Pro mein shaamil hain."
+  "Yes. Payments, dues and audit history are included in Basic and Standard.": [
+    "हाँ। पेमेंट, बकाया और बदलावों का इतिहास Basic और Standard में शामिल हैं।",
+    "Haan. Payments, dues aur audit history Basic aur Standard mein shaamil hain."
   ],
   "Keep your student fees easy to check": [
     "स्टूडेंट फीस जाँचना आसान रखें",
@@ -3019,12 +3011,8 @@ export const publicCatalog = {
     "WhatsApp इंटीग्रेशन और ऑटोमेशन",
     "WhatsApp integration aur automation"
   ],
-  "WhatsApp requires integration setup and rollout availability. Messaging charges and usage terms apply; unlimited messages are not included.": [
-    "WhatsApp के लिए इंटीग्रेशन सेटअप और रोलआउट उपलब्ध होना ज़रूरी है। मैसेजिंग शुल्क और उपयोग की शर्तें लागू हैं; असीमित मैसेज शामिल नहीं हैं।",
-    "WhatsApp ke liye integration setup aur rollout available hona zaroori hai. Messaging charges aur usage terms apply hote hain; unlimited messages shaamil nahi hain."
+  "Pro is coming soon. WhatsApp automation is on hold. Messaging charges and usage terms will apply. Unlimited messages are not included.": [
+    "Pro जल्द आ रहा है। WhatsApp ऑटोमेशन फ़िलहाल रुका हुआ है। मैसेजिंग शुल्क और उपयोग की शर्तें लागू होंगी। असीमित मैसेज शामिल नहीं हैं।",
+    "Pro jald aa raha hai. WhatsApp automation filhaal ruka hua hai. Messaging charges aur usage terms apply honge. Unlimited messages shaamil nahi hain."
   ],
-  "All three plans cover student records, seats and fees. Standard adds staff, advanced analytics and AI. Pro also includes WhatsApp integration and automation, subject to setup and rollout availability.": [
-    "तीनों प्लान में स्टूडेंट रिकॉर्ड, सीट और फीस शामिल हैं। Standard में स्टाफ, उन्नत एनालिटिक्स और AI मिलते हैं। Pro में WhatsApp इंटीग्रेशन और ऑटोमेशन भी है, जिसके लिए सेटअप और रोलआउट उपलब्ध होना ज़रूरी है।",
-    "Teeno plans mein student records, seats aur fees hain. Standard mein staff, advanced analytics aur AI milte hain. Pro mein WhatsApp integration aur automation bhi hai, jiske liye setup aur rollout available hona zaroori hai."
-  ]
 } satisfies PublicCatalog;

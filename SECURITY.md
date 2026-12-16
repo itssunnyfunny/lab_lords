@@ -204,6 +204,9 @@ operator workstation or CI runner that can access credentials.
 - New organizations must be created through canonical V2 onboarding, with
   explicit commercial state and the existing once-per-owner trial contract.
   A disabled release flag must not select legacy writable access for new records.
+- During the Pro hold, reject new PRO trials, selections and checkout attempts, including retries and queued changes. Verify exact receipt replays and existing provider obligations against their original identities. The catalogue alone cannot confer access.
+- A rejected onboarding plan permits a new selection only after checking for a receipt and an existing workspace under the owner lock. Preserve the exact command on uncertain responses. A new selection requires a fresh idempotency key.
+- Keep cancellation of existing replacement mandates available during the hold. Check uncertain outcomes before any retry. A failed replacement may stop blocking the queue only with matching tenant, branch, mode, current source, unpaid candidate and confirmed immediate cancellation evidence.
 - An explicit onboarding trial tier must be one of BASIC, STANDARD or PRO, bound
   into the request hash and stored on the owner trial grant in the same
   transaction as the workspace and receipt. Historical grants/V1 commands retain
@@ -982,6 +985,8 @@ V1 executor and its unfenced retry/compensation path have been removed. Drain
 old analysis/Workflow workers before installing migration 47 and compatible code.
 
 ### Catalogue v2 entitlement and migration boundary (2026-10-23)
+
+WhatsApp setup, sending and workers remain held regardless of rollout flags. Signed inbound delivery and opt-out evidence still require integration and webhook ingestion controls and the existing verification checks.
 
 BASIC/ STANDARD/ PRO are distinct identities. STANDARD and PRO grant staff, advanced analytics and AI; only PRO grants WhatsApp automation. Every existing user/API/background gate remains authoritative; queued WhatsApp dispatch rechecks current entitlement. Normal trials are STANDARD, not implicit PRO. Catalogue v2 provider keys are mode-scoped and must not reuse old PRO evidence merely because amounts match. The guarded empty-ledger migration and populated-ledger release hold are documented in [the cutover runbook](docs/billing/three-plan-cutover.md).
 

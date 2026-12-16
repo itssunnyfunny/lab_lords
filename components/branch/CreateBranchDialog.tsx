@@ -31,7 +31,7 @@ import {
 import { generateSeatLabelsForSeatCount, type SeatNumberingConfig } from "@/lib/seatNumbering";
 import { cn } from "@/lib/utils";
 import { accountBillingHref } from "@/lib/accountNavigation";
-import { BILLING_PLAN_IDS, billingPlanName, getActiveBillingPlan, type BillingPlanId } from "@/lib/billingPlans";
+import { isCheckoutBillingPlanId, publicBillingPlans, type BillingPlanId } from "@/lib/billingPlans";
 import type { BranchCreationResponse } from "@/lib/api/branches";
 
 function formatMins(mins: number) {
@@ -317,8 +317,10 @@ export function CreateBranchDialog({
                 >
                     <AppPanel density="compact" title={t.owned("Branch subscription")}>
                         <FormField label={t.owned("Future paid plan")}>
-                            <select className={controlClassName} value={futurePlan} disabled={loading} onChange={event => setFuturePlan(event.target.value as BillingPlanId)}>
-                                {BILLING_PLAN_IDS.map(id => <option key={id} value={id}>{billingPlanName(id)} · ₹{getActiveBillingPlan(id).amount}/{t.owned("month")}</option>)}
+                            <select className={controlClassName} value={futurePlan} disabled={loading} onChange={event => { if (isCheckoutBillingPlanId(event.target.value)) setFuturePlan(event.target.value); }}>
+                                {publicBillingPlans().map(plan => <option key={plan.id} value={plan.id} disabled={!isCheckoutBillingPlanId(plan.id)}>
+                                    {plan.shortName} · {plan.comingSoon ? t.owned("Coming soon") : `₹${plan.amount}/${t.owned("month")}`}
+                                </option>)}
                             </select>
                         </FormField>
                         <p className="mt-2 text-sm">{trialEndsAt ? t.owned("This branch shares the remaining owner trial through {date}.", { date: new Date(trialEndsAt).toLocaleDateString("en-IN") }) : t.owned("Activate this branch in Account billing. Paid access starts after payment is confirmed.")}</p>

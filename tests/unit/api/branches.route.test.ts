@@ -125,8 +125,8 @@ describe("POST /api/branches", () => {
     mocks.createBranchForOrg.mockResolvedValue({ id: "branch_1", billingStatus: "PENDING_ACTIVATION" });
     const { POST } = await import("@/app/api/branches/route");
     const input = { organizationId: "org_1", name: "Second Branch", contactPhone: "9876543210", seatCount: 10 };
-    expect((await POST(request({ ...input, futurePlan: "PRO" }))).status).toBe(202);
-    expect(mocks.createBranchForOrg).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "org_1", futurePlan: "PRO" }));
+    expect((await POST(request({ ...input, futurePlan: "BASIC" }))).status).toBe(202);
+    expect(mocks.createBranchForOrg).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "org_1", futurePlan: "BASIC" }));
     expect((await POST(request({ ...input, futurePlan: "UNKNOWN" }))).status).toBe(400);
     expect((await POST(request(input))).status).toBe(400);
     expect(mocks.createBranchForOrg).toHaveBeenCalledTimes(1);

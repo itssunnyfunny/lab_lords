@@ -9,12 +9,12 @@ import { MarketingShell } from "@/components/landing/MarketingShell";
 import { WorkspaceCTA } from "@/components/landing/MarketingActions";
 import { PublicFaqList } from "@/components/landing/PublicFaqList";
 import { getPublicFaqs, pricingFaqIds } from "@/lib/publicFaqs";
-import { publicBillingPlans } from "@/lib/billingPlans";
+import { isCheckoutBillingPlanId, publicBillingPlans } from "@/lib/billingPlans";
 import { publicBranchBillingCopy } from "@/lib/publicBranchBillingCopy";
 import copy from "@/lib/marketingCopy.json";
 import { absoluteUrl, siteConfig } from "@/lib/site";
 
-const description = "Compare Lab Lords Basic, Standard and Pro for students, seats, shifts and fees. Monthly pricing for each billable branch, with a 30-day trial for eligible new owners.";
+const description = "Compare Lab Lords Basic and Standard for students, seats, shifts and fees. Monthly pricing for each billable branch, with a 30-day trial for eligible new owners.";
 
 export const metadata: Metadata = {
   title: "Plans & Pricing",
@@ -27,6 +27,7 @@ export const metadata: Metadata = {
 export default async function PricingPage() {
   const { t, href: localHref } = await publicStrings();
   const plans = publicBillingPlans();
+  const availablePlans = plans.filter(plan => isCheckoutBillingPlanId(plan.id));
   const [trial, trialEnd, cancel] = getPublicFaqs(["trial", "trial-end", "cancel"]);
   return (
     <MarketingShell>
@@ -35,7 +36,7 @@ export default async function PricingPage() {
         <div className="marketing-container">
           <p className="marketing-eyebrow">{t("Pricing")}</p>
           <h1 className="marketing-title mt-4">{t("Simple plans for your library.")}</h1>
-          <p className="marketing-lead mt-5 max-w-2xl">{t("Try Basic, Standard or Pro for 30 days. Choose the plan that fits your everyday work.")}</p>
+          <p className="marketing-lead mt-5 max-w-2xl">{t("Try Basic or Standard for 30 days. Choose the plan that fits your everyday work.")}</p>
           <p className="marketing-plan-note mt-4">{t("For eligible new owners, the trial starts after setting up the first branch. No card needed.")}</p>
         </div>
       </section>
@@ -44,11 +45,16 @@ export default async function PricingPage() {
         <div className="marketing-container">
           <p className="marketing-eyebrow">{t("Compare the daily tools")}</p>
           <h2 className="marketing-title mt-3">{t("Choose by the work you need to do.")}</h2>
-          <p className="marketing-lead mt-4">{t("All three plans cover students, seats, fees and spreadsheet import. Standard adds attendance, tasks, follow-ups, staff, analytics and AI. Pro adds WhatsApp, subject to setup and rollout availability.")}</p>
+          <p className="marketing-lead mt-4">{t("Basic and Standard cover students, seats, fees and spreadsheet import. Standard adds attendance, tasks, follow-ups, staff, analytics and AI. Pro is coming soon.")}</p>
           <p className="marketing-lead mt-4">{t(publicBranchBillingCopy.basic)}</p>
           <table className="public-comparison">
             <caption className="sr-only">{t("Public plan feature comparison")}</caption>
-            <thead><tr><th scope="col">{t("Feature")}</th>{plans.map(plan => <th key={plan.id} scope="col">{plan.shortName}</th>)}</tr></thead>
+            <thead><tr><th scope="col">{t("Feature")}</th>{plans.map(plan => (
+              <th key={plan.id} scope="col">
+                {plan.shortName}
+                {plan.comingSoon && <span className="block text-xs font-medium">{t("Coming soon")}</span>}
+              </th>
+            ))}</tr></thead>
             <tbody>{plans[0]?.capabilities.map(capability => <tr key={capability.id}><th scope="row">{t(capability.label)}</th>{plans.map(plan => <td key={plan.id}>{t(plan.capabilities.find(item => item.id === capability.id)?.included ? "Included" : "Not included")}</td>)}</tr>)}</tbody>
           </table>
           <Link href={localHref("/features")} className="marketing-text-link mt-6">{t("Read what each feature does")}</Link>
@@ -64,9 +70,9 @@ export default async function PricingPage() {
             <p className="marketing-lead mt-4">{t("This is your subscription to Lab Lords. Fees that your library charges students are separate records in your workspace.")}</p>
           </div>
           <div className="marketing-card p-6 sm:p-8">
-            <h2 className="text-2xl font-semibold">{t("Example: three billable branches")}</h2>
-            <ul className="mt-4 space-y-3 text-sm leading-7">{plans.map(plan => <li key={plan.id}>{t(publicBranchBillingCopy.mixedLine, { plan: plan.shortName, amount: plan.amount ?? 0 })}</li>)}</ul>
-            <p className="marketing-lead mt-4">{t(publicBranchBillingCopy.mixedTotal, { total: new Intl.NumberFormat("en-IN").format(plans.reduce((sum, plan) => sum + (plan.amount ?? 0), 0)) })}</p>
+            <h2 className="text-2xl font-semibold">{t("Example monthly bill for {count} branches", { count: availablePlans.length })}</h2>
+            <ul className="mt-4 space-y-3 text-sm leading-7">{availablePlans.map(plan => <li key={plan.id}>{t(publicBranchBillingCopy.mixedLine, { plan: plan.shortName, amount: plan.amount ?? 0 })}</li>)}</ul>
+            <p className="marketing-lead mt-4">{t(publicBranchBillingCopy.mixedTotal, { total: new Intl.NumberFormat("en-IN").format(availablePlans.reduce((sum, plan) => sum + (plan.amount ?? 0), 0)) })}</p>
             <Link href={localHref("/contact")} className="marketing-text-link mt-4">{t("Ask about your branch setup")}</Link>
           </div>
         </div>

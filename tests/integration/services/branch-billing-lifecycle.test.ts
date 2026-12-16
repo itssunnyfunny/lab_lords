@@ -32,7 +32,7 @@ describe("branch billing lifecycle", () => {
     const branch = await BranchService.createBranchForOrg({
       organizationId: organization.id,
       userId: owner.id,
-      name: "Second", futurePlan: "PRO",
+      name: "Second", futurePlan: "STANDARD",
       contactPhone: "9876543210",
       idempotencyKey: "trial-second-branch",
     });

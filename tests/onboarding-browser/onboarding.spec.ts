@@ -4,6 +4,7 @@ import { refreshInterfaceLanguage } from "../browser/helpers/preferences-refresh
 import { translateOwnedText } from "@/lib/i18n";
 import type { InterfaceLanguage } from "@/lib/i18n/language";
 import { basicImportAccess } from "./basic-access";
+import { onboardingStorageKey } from "@/lib/onboardingPendingCommand";
 
 type Submission = { body: Record<string, unknown>; key: string | undefined; account: string | undefined };
 async function prepare(page: Page, language: InterfaceLanguage = "en") {
@@ -42,7 +43,7 @@ async function choosePlan(page: Page, plan: string) {
     await page.getByRole("button").filter({ has: page.getByText(plan, { exact: true }) }).click();
 }
 
-for (const plan of ["Basic", "Standard", "Pro"]) test(`single-session ${plan} setup has explicit fees and no unwanted combinations`, async ({ page }, testInfo) => {
+for (const plan of ["Basic", "Standard"]) test(`single-session ${plan} setup has explicit fees and no unwanted combinations`, async ({ page }, testInfo) => {
     const { submissions, errors } = await prepare(page);
     const capture = async (step: string) => {
         if (plan === "Basic") await page.locator('[data-app-design-pilot="workspace"]').last().screenshot({ path: testInfo.outputPath(`${step}.png`) });
@@ -55,6 +56,9 @@ for (const plan of ["Basic", "Standard", "Pro"]) test(`single-session ${plan} se
     await page.getByLabel("Student monthly fee (₹)", { exact: true }).fill("600");
     await capture("seats-timings");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(page.getByText("Coming soon", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button").filter({ has: page.getByText("Pro", { exact: true }) })).toHaveCount(0);
+    await expect(page.getByText("Choose this trial", { exact: true })).toHaveCount(2);
     await choosePlan(page, plan);
     await capture("trial");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -189,6 +193,7 @@ for (const language of ["hi", "hinglish"] as const) test(`${language} setup vali
     await page.getByRole("button", { name: tr("Continue"), exact: true }).click();
     await expect(page.getByText(tr("Enter a monthly fee, or enter 0 for no fee."), { exact: true })).toBeVisible();
     await singleSession(page, language);
+    await expect(page.getByText(tr("Coming soon"), { exact: true })).toBeVisible();
     await choosePlan(page, "Basic");
     await page.getByRole("button", { name: tr("Back"), exact: true }).click();
     await expect(page.getByLabel(tr("Student monthly fee (₹)"), { exact: true })).toHaveValue("600");
@@ -216,6 +221,57 @@ test("account switches do not reuse another owner's unsubmitted business details
     await page.getByRole("button", { name: "Switch fixture account", exact: true }).click();
     await expect(page.getByLabel("Library / centre name", { exact: true })).toHaveValue("");
     await expect(page.getByRole("heading", { name: "Tell us about your business", exact: true })).toBeVisible();
+});
+
+for (const language of ["en", "hi", "hinglish"] as const) test(`${language} saved Pro setup changes plan only after a definitive rejection and confirmation`, async ({ page }) => {
+    const { submissions, tr, errors } = await prepare(page, language);
+    const accountId = "onboarding-owner-A";
+    const commandId = "11111111-1111-4111-8111-111111111111";
+    const payload = {
+        orgName: "Study workspace", branchName: "South Reading Room", ownerPhone: "9876543210", city: "Sample City",
+        trialPlan: "PRO", selectedPostTrialPlan: "PRO", seatCount: 12,
+        seatNumbering: { mode: "RANGE", ranges: [{ prefix: "A", start: 1, end: 12, separator: "" }] },
+        shifts: [{ name: "Morning", startTime: "06:00", endTime: "12:00", price: 0 },
+            { name: "Evening", startTime: "16:00", endTime: "22:00", price: 600 }],
+        multiShifts: [{ name: "Both", price: 500, componentShiftNames: ["Morning", "Evening"] }],
+    };
+    const pending = { status: "pending", commandId, startingPoint: "IMPORT", body: JSON.stringify(payload) };
+    await page.evaluate(({ key, ledger }) => localStorage.setItem(key, JSON.stringify(ledger)), {
+        key: onboardingStorageKey(accountId), ledger: { version: 1, accountId, pending, completed: [] },
+    });
+    await page.route("**/api/onboarding", async route => {
+        const request = route.request();
+        submissions.push({ body: request.postDataJSON(), key: request.headers()["idempotency-key"], account: request.headers()["x-onboarding-account"] });
+        await route.fulfill({ status: 409, json: { code: "ONBOARDING_PLAN_UNAVAILABLE" } });
+    }, { times: 1 });
+    await page.reload();
+    const retry = page.getByRole("button", { name: tr("Retry saved setup"), exact: true });
+    await expect(retry).toBeVisible();
+    expect(submissions).toHaveLength(0);
+    await retry.click();
+    const heading = page.getByRole("heading", { name: tr("Choose a plan for your saved setup") });
+    await expect(heading).toBeFocused();
+    await expect(page.getByText("South Reading Room")).toBeVisible();
+    expect(submissions).toEqual([{ key: commandId, account: accountId, body: payload }]);
+    await page.reload();
+    await expect(heading).toBeVisible();
+    await expect(retry).toHaveCount(0);
+    await expect(page.getByRole("button").filter({ has: page.getByText("Pro", { exact: true }) })).toHaveCount(0);
+    const create = page.getByRole("button", { name: tr("Create my workspace"), exact: true });
+    await expect(create).toBeDisabled();
+    await choosePlan(page, "Basic");
+    await choosePlan(page, "Standard");
+    await expect(create).toBeEnabled();
+    expect(submissions).toHaveLength(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await create.click();
+    await expect(page.getByTestId("destination")).toHaveText("/branch/fixture-branch/onboarding/import");
+    expect(submissions).toHaveLength(2);
+    expect(submissions[1].key).toMatch(/^[a-f0-9-]{36}$/);
+    expect(submissions[1].key).not.toBe(commandId);
+    expect(submissions[1].account).toBe(accountId);
+    expect(submissions[1].body).toEqual({ ...payload, trialPlan: "STANDARD", selectedPostTrialPlan: "STANDARD" });
+    expect(errors).toEqual([]);
 });
 
 test("uncertain submission recovers the same key and survives reload without duplicate work", async ({ page }) => {

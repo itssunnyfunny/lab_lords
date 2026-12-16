@@ -63,7 +63,7 @@ Official references: [immutable Razorpay plans](https://razorpay.com/docs/paymen
 
 ## Hosting and schedule registration
 
-The original Hobby Cron Jobs deployment rejected the sub-daily jobs. The application now uses eight named Vercel Schedules with their original GET endpoints and cadences. The five-minute sender needs Pro or Enterprise. Follow the [branch billing schedule inventory and recovery procedure](independent-branch-rollout.md#scheduling-and-recovery).
+The original Hobby Cron Jobs deployment rejected the sub-daily jobs. The current release uses four named Vercel Schedules and leaves WhatsApp unscheduled. Follow the [branch billing schedule inventory and recovery procedure](independent-branch-rollout.md#scheduling-and-recovery).
 
 ### Inventory handoff and stop conditions
 
@@ -101,7 +101,7 @@ use. The migration's own locked guard remains authoritative.
 
 | Gate | Prepared evidence | Still required before release |
 | --- | --- | --- |
-| Hosting/scheduler | Eight named schedules in vercel.json | Verify the project plan supports the five-minute sender and inspect registration after promotion |
+| Hosting/scheduler | Four named schedules in vercel.json | Inspect registration after promotion and verify WhatsApp remains on hold |
 | Schema/data | Guarded migration; historical clean/blocked rehearsal; seven new inventory checks on a fresh local DB | Authorized snapshot/target inventory, migration lineage, restorable backup and hold/drain proof |
 | Provider obligations | Test checkout/replacement evidence already retained | Operator's private Live obligation register, including mandates outside the local ledger |
 | Populated ledger | Release-stop policy and finite-transition requirements | Separate migration/compatibility design if any legacy rows or provider obligations exist |

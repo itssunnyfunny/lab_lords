@@ -35,7 +35,7 @@ describe("POST /api/onboarding", () => {
     });
   }
 
-  it.each(["BASIC", "STANDARD", "PRO"])("passes an independently explicit %s trial tier", async trialPlan => {
+  it.each(["BASIC", "STANDARD"])("passes an independently explicit %s trial tier", async trialPlan => {
     mocks.createNetwork.mockResolvedValue({ org: { id: "org_1" }, branch: { id: "branch_1" } });
     const { POST } = await import("@/app/api/onboarding/route");
     expect((await POST(request({ ...validBody, trialPlan, shifts: [{ name: "Daily", startTime: "06:00", endTime: "22:00", price: 0 }], multiShifts: [] }))).status).toBe(201);
@@ -54,7 +54,7 @@ describe("POST /api/onboarding", () => {
     expect(mocks.createNetwork).not.toHaveBeenCalled();
   });
 
-  it.each(["BASIC", "STANDARD", "PRO"])("passes the explicit %s selection to onboarding", async selectedPostTrialPlan => {
+  it.each(["BASIC", "STANDARD"])("passes the explicit %s selection to onboarding", async selectedPostTrialPlan => {
     mocks.createNetwork.mockResolvedValue({ org: { id: "org_1" }, branch: { id: "branch_1" } });
     const { POST } = await import("@/app/api/onboarding/route");
     expect((await POST(request({ ...validBody, selectedPostTrialPlan }))).status).toBe(201);
@@ -79,7 +79,7 @@ describe("POST /api/onboarding", () => {
       branchName: "Main Hall",
       seatCount: 3,
       seatNumbering,
-      selectedPostTrialPlan: "PRO",
+      selectedPostTrialPlan: "STANDARD",
     }));
 
     expect(response.status).toBe(201);
@@ -90,7 +90,7 @@ describe("POST /api/onboarding", () => {
       ownerPhone: "+91 98765 43210",
       seatCount: 3,
       seatNumbering,
-      selectedPostTrialPlan: "PRO",
+      selectedPostTrialPlan: "STANDARD",
     }));
   });
 
@@ -135,7 +135,7 @@ describe("POST /api/onboarding", () => {
 
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({
-        error: "Choose Basic, Standard or Pro as the post-trial plan.",
+        error: "Choose Basic or Standard as the post-trial plan.",
         code: "ONBOARDING_INVALID_REQUEST",
       });
       expect(mocks.createNetwork).not.toHaveBeenCalled();
@@ -185,6 +185,20 @@ describe("POST /api/onboarding", () => {
     const { POST } = await import("@/app/api/onboarding/route");
     expect((await POST(request({ ...validBody, userId: "foreign", ownerId: "foreign" }))).status).toBe(201);
     expect(mocks.createNetwork).toHaveBeenCalledWith(expect.objectContaining({ userId: "user_1" }));
+  });
+
+  it("passes a saved Pro command to the receipt check and returns a definitive rejection only from the service", async () => {
+    const { POST } = await import("@/app/api/onboarding/route");
+    const body = { ...validBody, trialPlan: "PRO", selectedPostTrialPlan: "PRO",
+      shifts: [{ name: "Daily", startTime: "06:00", endTime: "22:00", price: 0 }], multiShifts: [] };
+    const code = "ONBOARDING_PLAN_UNAVAILABLE";
+    mocks.createNetwork.mockRejectedValueOnce(new OnboardingRequestError(code, "Pro is coming soon.", 409));
+    const response = await POST(request(body));
+    expect(mocks.createNetwork).toHaveBeenCalledWith(expect.objectContaining({
+      userId: "user_1", idempotencyKey: key, trialPlan: "PRO", selectedPostTrialPlan: "PRO",
+    }));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "Pro is coming soon.", code });
   });
 
   it.each([

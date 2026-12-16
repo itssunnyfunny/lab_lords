@@ -1,4 +1,5 @@
 import { LANGUAGE_TAGS } from "@/lib/i18n/language";
+import { isCheckoutBillingPlanId } from "@/lib/billingPlans";
 
 export const publicLocales = ["en", "hi", "hinglish"] as const;
 export type PublicLocale = typeof publicLocales[number];
@@ -39,7 +40,7 @@ export function languageHref(locale: PublicLocale, pathname: string, search = ""
   if (!route?.translated) return null;
   const query = new URLSearchParams(search);
   const plan = query.get("billingPlan");
-  const kept = plan === "BASIC" || plan === "STANDARD" || plan === "PRO" ? `?billingPlan=${plan}` : "";
+  const kept = isCheckoutBillingPlanId(plan) ? `?billingPlan=${plan}` : "";
   const fragment = /^#[A-Za-z][A-Za-z0-9_-]*$/.test(hash) ? hash : "";
   return `${publicHref(locale, route.path)}${kept}${fragment}`;
 }

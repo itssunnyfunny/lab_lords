@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { BillingValidationError } from "@/lib/billingErrors";
 import { OrganizationAccessNotFoundError } from "@/lib/organizationErrors";
-import { isCheckoutBillingPlanId, type CheckoutBillingPlanId } from "@/lib/billingPlans";
+import { isCheckoutBillingPlanId, PRO_COMING_SOON, type CheckoutBillingPlanId } from "@/lib/billingPlans";
 
 const TRIAL_DAYS = 30;
 
@@ -18,7 +18,7 @@ export class OwnerTrialService {
     now = new Date(),
     trialPlan: CheckoutBillingPlanId = "STANDARD"
   ) {
-    if (!isCheckoutBillingPlanId(trialPlan)) throw new BillingValidationError("Choose Basic, Standard or Pro for your trial.");
+    if (!isCheckoutBillingPlanId(trialPlan)) throw new BillingValidationError("Choose Basic or Standard for your trial.");
     const owner = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT "id" FROM "User" WHERE "id" = ${ownerId} FOR UPDATE
     `;
@@ -81,6 +81,7 @@ export class OwnerTrialService {
       if (!grant || grant.source !== "MIGRATION" || grant.status !== "AVAILABLE") {
         throw new BillingValidationError("No migrated trial is available");
       }
+      if (!isCheckoutBillingPlanId(grant.trialPlan)) throw new BillingValidationError(PRO_COMING_SOON);
 
       const claimed = await tx.ownerTrialGrant.update({
         where: { id: grant.id },

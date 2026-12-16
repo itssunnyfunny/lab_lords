@@ -3,12 +3,13 @@ import { LocalizedError } from "@/components/settings/LocalizedText";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
 import Link from "next/link";
+import { PRO_COMING_SOON } from "@/lib/billingPlans";
 import { accountBillingOperationReturn, accountBillingProcessingDestination } from "@/lib/accountNavigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Clock3, Loader2, RotateCcw } from "lucide-react";
 import { billingForBranch, type BillingOperationDto } from "@/lib/api/billing";
-import { needsSourceCancellationReview, PAYMENT_RECOVERY_REVIEW_MESSAGE } from "@/lib/billingState";
+import { CANDIDATE_CANCELLATION_MESSAGE, needsSourceCancellationReview, PAYMENT_RECOVERY_REVIEW_MESSAGE, PRO_CHECKOUT_PENDING } from "@/lib/billingState";
 import {
   getRazorpayCheckoutPayload,
   isRazorpayCheckoutReady,
@@ -111,6 +112,13 @@ export function getBillingProcessingCopy(operation: BillingOperationDto | null, 
   if (operation.canResumePaymentRecovery) return { title: "Payment recovery", body: "You can continue the payment for this branch’s existing subscription." };
   if (operation.canResumePaymentRecovery === false && isBillingOperationTerminal(operation.operationStatus)) {
     return { title: "Payment recovery ended", body: "Return to billing to see the available actions for this branch." };
+  }
+  if (operation.candidateCancellation) return { title: "Replacement cancellation", body: CANDIDATE_CANCELLATION_MESSAGE };
+  if (operation.checkoutUnavailable && operation.operationStatus === "CHECKOUT_OPEN") {
+    return { title: "Coming soon", body: PRO_CHECKOUT_PENDING };
+  }
+  if (operation.checkoutUnavailable && isBillingOperationTerminal(operation.operationStatus)) {
+    return { title: "Coming soon", body: PRO_COMING_SOON };
   }
   if (operation.operationStatus === "ABANDONED") return { title: "Payment was not completed", body: "Your current plan or trial has not been changed." };
   if (operation.operationStatus === "DECLINED") return { title: "Authorization was not confirmed", body: "You can retry with another supported recurring payment method. Check your bank statement before retrying if the provider response was unclear." };
@@ -231,7 +239,9 @@ export default function BillingProcessingContent({ orgId, changeId, branchId, re
   const content = getBillingProcessingCopy(operation, timedOut, recoveryUnavailable);
   const sourceReview = needsSourceCancellationReview(operation);
   const paymentReview = operation?.requiresPaymentRecoveryReview === true;
-  const reconciliationOnly = sourceReview || paymentReview;
+  const checkCancellation = sourceReview || operation?.candidateCancellation === "CHECK";
+  const retryCancellation = operation?.candidateCancellation === "RETRY";
+  const reconciliationOnly = checkCancellation || paymentReview;
   const resumeRecovery = operation?.canResumePaymentRecovery === true;
   const successful = !sourceReview && (operation?.operationStatus === "APPLIED" || operation?.operationStatus === "SCHEDULED");
   useEffect(() => {
@@ -259,6 +269,11 @@ export default function BillingProcessingContent({ orgId, changeId, branchId, re
       }
       const result = await billing.retryOperation(orgId, changeId);
       if (!mounted.current) return;
+      if (retryCancellation) {
+        if (result.operation) applyOperation(result.operation);
+        setPollGeneration(current => current + 1);
+        return;
+      }
       setRecoveryUnavailable("recoveryUnavailable" in result && result.recoveryUnavailable === true);
       if (openHostedPaymentRecovery(result)) return;
       const checkout = getRazorpayCheckoutPayload(result);
@@ -316,7 +331,7 @@ export default function BillingProcessingContent({ orgId, changeId, branchId, re
 
   return (
     <RecordListPage title={t("Billing confirmation")} description={t("Provider-confirmed subscription processing")}>
-      {operation && !reconciliationOnly && !successful && operation.canResumePaymentRecovery !== false && <RazorpayCheckoutScript
+      {operation && !operation.checkoutUnavailable && !reconciliationOnly && !successful && operation.canResumePaymentRecovery !== false && <RazorpayCheckoutScript
         onReady={() => setCheckoutReady(true)}
         onError={() => setError("Razorpay Checkout could not be loaded. Check your connection and try again.")}
       />}
@@ -328,11 +343,11 @@ export default function BillingProcessingContent({ orgId, changeId, branchId, re
           {successful ? <CheckCircle2 className="h-12 w-12 text-[color:var(--ui-tone-success-emphasis)]" /> : needsAttention ? <AlertCircle className="h-12 w-12 text-[color:var(--ui-tone-warning-emphasis)]" /> : timedOut || resumeRecovery ? <Clock3 className="h-12 w-12 text-[color:var(--ui-tone-warning-emphasis)]" /> : <Loader2 className="h-12 w-12 animate-spin text-[color:var(--ui-accent)]" />}
           <div className="space-y-2" role="status" aria-live="polite" aria-atomic="true">
             <h2 className="text-xl font-bold text-[color:var(--ui-text)]">{t.owned(content.title)}</h2>
-            <p className="max-w-lg text-sm text-[color:var(--ui-text-muted)]">{reconciliationOnly ? t.owned(content.body) : t.error(content.body)}</p>
+            <p className="max-w-lg text-sm text-[color:var(--ui-text-muted)]">{reconciliationOnly || operation?.checkoutUnavailable ? t.owned(content.body) : t.error(content.body)}</p>
           </div>
           {error && <p className="text-sm text-[color:var(--ui-tone-danger-text)]" role="alert"><LocalizedError error={error} /></p>}
           <div className="flex flex-wrap justify-center gap-3">
-            {(reconciliationOnly || resumeRecovery || (failed && operation.canResumePaymentRecovery === undefined)) && (
+            {(reconciliationOnly || retryCancellation || resumeRecovery || (failed && !operation.checkoutUnavailable && operation.canResumePaymentRecovery === undefined)) && (
               <AppButton
                 density="compact"
                 icon={RotateCcw}
@@ -340,7 +355,7 @@ export default function BillingProcessingContent({ orgId, changeId, branchId, re
                 disabled={waitingForCheckout}
                 onClick={retry}
               >
-                {paymentReview ? t("Check payment status") : resumeRecovery ? t("Resume payment recovery") : sourceReview ? t.owned("Check cancellation status") : waitingForCheckout ? t("Loading secure checkout...") : t("Retry safely")}
+                {paymentReview ? t("Check payment status") : resumeRecovery ? t("Resume payment recovery") : checkCancellation ? t.owned("Check cancellation status") : retryCancellation ? t.owned("Retry cancellation") : waitingForCheckout ? t("Loading secure checkout...") : t("Retry safely")}
               </AppButton>
             )}
             {(successful || needsAttention || timedOut) && (

@@ -44,6 +44,20 @@ beforeEach(() => {
 });
 
 describe.each(publicLocales)("%s public action language", locale => {
+  it.each([false, true])("keeps Pro unavailable even with a stale label (signed in %s)", async signedIn => {
+    mocks.locale = locale;
+    mocks.user.isSignedIn = signedIn;
+    const t = publicTranslator(messagesFor(publicCatalog, locale));
+    const button = PlanCTA({ planId: "PRO", label: "Choose Pro" });
+    expect(button.props.children).toContain(t("Coming soon"));
+    expect(button.props.disabled).toBe(true);
+    await button.props.onClick?.({} as MouseEvent<HTMLButtonElement>);
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.getAll).not.toHaveBeenCalled();
+    expect(mocks.trackEvent).not.toHaveBeenCalled();
+    expect(mocks.setPending).not.toHaveBeenCalled();
+  });
+
   it("changes labels without changing anonymous or owner destinations", async () => {
     mocks.locale = locale;
     const t = publicTranslator(messagesFor(publicCatalog, locale));
@@ -51,13 +65,13 @@ describe.each(publicLocales)("%s public action language", locale => {
     expect(button.props.children).toContain(t("Start free trial"));
     await activate(button);
     expect(mocks.push).toHaveBeenLastCalledWith("/sign-up");
-    for (const planId of ["BASIC", "PRO"] as const) {
-      const label = t("Choose {plan}", { plan: planId === "PRO" ? "Standard" : "Basic" });
-      await activate(PlanCTA({ planId, active: true, label }));
+    for (const planId of ["BASIC", "STANDARD"] as const) {
+      const label = t("Choose {plan}", { plan: planId === "STANDARD" ? "Standard" : "Basic" });
+      await activate(PlanCTA({ planId, label }));
       expect(mocks.push).toHaveBeenLastCalledWith(getBillingSignUpPath(planId));
       mocks.user.isSignedIn = true;
       mocks.getAll.mockResolvedValue([{ id: "org_example" }]);
-      await activate(PlanCTA({ planId, active: true, label }));
+      await activate(PlanCTA({ planId, label }));
       expect(mocks.push).toHaveBeenLastCalledWith(getOrganizationBillingPath("org_example", planId));
       mocks.user.isSignedIn = false;
     }
@@ -91,7 +105,7 @@ describe("public marketing account actions", () => {
 
   it("disables account and plan actions until authentication finishes loading", async () => {
     mocks.user.isLoaded = false;
-    const buttons = [WorkspaceCTA({}), SignInCTA(), PlanCTA({ planId: "BASIC", active: true, label: "Choose Basic" })];
+    const buttons = [WorkspaceCTA({}), SignInCTA(), PlanCTA({ planId: "BASIC", label: "Choose Basic" })];
     for (const button of buttons) {
       expect(button.props.disabled).toBe(true);
       await activate(button);
@@ -102,9 +116,9 @@ describe("public marketing account actions", () => {
   });
 });
 
-describe.each(["BASIC", "PRO"] as const)("%s selected-plan continuation", planId => {
+describe.each(["BASIC", "STANDARD"] as const)("%s selected-plan continuation", planId => {
   function planButton() {
-    return PlanCTA({ planId, active: true, label: planId === "BASIC" ? "Choose Basic" : "Choose Standard" });
+    return PlanCTA({ planId, label: planId === "BASIC" ? "Choose Basic" : "Choose Standard" });
   }
 
   it("preserves the selected plan through signed-out signup", async () => {
@@ -138,10 +152,7 @@ describe.each(["BASIC", "PRO"] as const)("%s selected-plan continuation", planId
     expect(mocks.push).toHaveBeenCalledWith(getBillingOnboardingPath(planId));
   });
 
-  it("keeps pending and unavailable plan actions disabled", async () => {
-    const unavailable = PlanCTA({ planId, active: false, label: "Choose plan" });
-    expect(unavailable.props.disabled).toBe(true);
-    await activate(unavailable);
+  it("keeps pending plan actions disabled", async () => {
     mocks.pending = true;
     const pending = planButton();
     expect(pending.props.disabled).toBe(true);

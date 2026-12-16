@@ -1,5 +1,5 @@
 import { accountBillingHref } from "@/lib/accountNavigation";
-import type { BillingEntitlement } from "@/lib/billingPlans";
+import { getBillingPlan, type BillingEntitlement } from "@/lib/billingPlans";
 import type { BranchAccess, CapabilityDecision, StaffAction } from "@/types";
 
 type CapabilityRequirement = {
@@ -136,6 +136,9 @@ export function getBranchCapabilityDecision(
 
     if (requirement.entitlement && !access.entitlements.includes(requirement.entitlement)) {
         const requiredPlan = requirement.entitlement === "WHATSAPP_AUTOMATION" ? "Pro" : "Standard";
+        if (requiredPlan === "Pro" && getBillingPlan("PRO")?.comingSoon) {
+            return { allowed: false, blocker: "entitlement", reason: "Pro is coming soon. WhatsApp automation is on hold.", recoveryHref: null };
+        }
         return {
             allowed: false,
             blocker: "entitlement",

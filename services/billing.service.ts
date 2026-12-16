@@ -3,10 +3,10 @@ import { isHistoricalCommercialModel, historicalCancellationPolicy } from "@/ser
 import { executeBillingProviderAction, confirmReconciledBillingProviderAction, getConfirmedBillingProviderResponse } from "@/services/billingProviderAction.service";
 import { prisma } from "@/lib/prisma";
 import { branchBillingIntentActions, isBrowserBillingIntentKey } from "@/lib/branchBillingIntents";
-import { canResumePaymentRecovery, isPaymentRecoveryAuthorization, isRecoverableMandateStatus, projectedBillableStatuses, requiresPaymentRecoveryReview, TERMINAL_STATUSES } from "@/lib/billingState";
+import { canResumePaymentRecovery, isPaymentRecoveryAuthorization, isPlanCheckoutUnavailable, isRecoverableMandateStatus, projectedBillableStatuses, requiresPaymentRecoveryReview, TERMINAL_STATUSES } from "@/lib/billingState";
 import { isHistoricalBillingFixture } from "@/lib/billingHistoricalFixtures";
 import crypto from "node:crypto";
-import { BILLING_PLANS, billingPlanRank, getActiveBillingPlan, getBillingPlan, publicBillingPlans, type BillingPlan } from "@/lib/billingPlans";
+import { BILLING_PLANS, billingPlanRank, getActiveBillingPlan, getBillingPlan, isCheckoutBillingPlanId, publicBillingPlans, type BillingPlan } from "@/lib/billingPlans";
 import {
   getRazorpayClient,
   getRazorpayKeyId,
@@ -36,6 +36,7 @@ import { BillingExperienceService } from "@/services/billingExperience.service";
 import { ensureRazorpayPlanCatalogEntry } from "@/services/razorpayPlanCatalog.service";
 import {
   BillingReplacementService,
+  candidateCancellationAction,
   isCandidateCancellationReconciliationCode,
   isCandidateCancellationRetrySafeCode,
 } from "@/services/billingReplacement.service";
@@ -299,6 +300,21 @@ async function reconcileLocallyCancelledCheckout(
       event,
     });
   });
+}
+
+// Changing the payment method on an existing mandate is not a new sale.
+function canOfferReplacementCheckout(
+  change: { type: string; organizationSubscriptionId: string | null },
+  target: OrganizationSubscription,
+  current: OrganizationSubscription | null
+) {
+  return isCheckoutBillingPlanId(target.plan) || (
+    change.type === "PAYMENT_METHOD_REPLACEMENT"
+    && current?.id === change.organizationSubscriptionId
+    && current.plan === target.plan && current.quantity === target.quantity
+    && current.status !== "CREATED" && !TERMINAL_STATUSES.has(current.status)
+    && isSupportedProviderPaymentMethod(current.providerPaymentMethod)
+  );
 }
 
 function cardOnlyCheckoutConfig() {
@@ -1749,8 +1765,10 @@ function branchIntentReceipt(change: BranchIntentChange, undone = false) {
 
 function serializeBillingOperation(change: BranchIntentChange & {
   id: string;
+  replacementSubscriptionId?: string | null;
   organizationId: string;
   type: string;
+  toPlan: string | null;
   status: string;
   operationStatus: string;
   returnPath: string | null;
@@ -1765,6 +1783,8 @@ function serializeBillingOperation(change: BranchIntentChange & {
 }) {
   return {
     ...branchIntentReceipt(change),
+    ...(!isProviderConfirmedOperationStatus(change.operationStatus) && isPlanCheckoutUnavailable(change)
+      ? { checkoutUnavailable: true as const, candidateCancellation: candidateCancellationAction(change) } : {}),
     ...(requiresPaymentRecoveryReview(change) ? { requiresPaymentRecoveryReview: true as const } : {}),
     id: change.id,
     organizationId: change.organizationId,
@@ -2040,6 +2060,7 @@ export class BillingService {
 
     const organizationTrial = trialForBillingWorkspace(organization);
     const ownerTrialClaimable = ownerTrialGrant?.status === "AVAILABLE"
+      && isCheckoutBillingPlanId(ownerTrialGrant.trialPlan)
       && !subscription
       && history.length === 0
       && (!independent || await prisma.organizationSubscription.count({ where: { organizationId } }) === 0);
@@ -3153,7 +3174,8 @@ export class BillingService {
         "An active recurring mandate is required before changing payment method"
       );
     }
-    const plan = getActiveBillingPlan(subscription.plan);
+    const plan = getBillingPlan(subscription.plan);
+    if (!plan?.amount) throw new BillingValidationError("Unknown subscription plan");
     const change = await BillingMutationService.enqueue({
       organizationId,
       subscriptionId: subscription.id,
@@ -3415,7 +3437,7 @@ export class BillingService {
       && change.organizationSubscription.id === organization.subscription?.id
       && change.authorizedProviderExpireAt && change.authorizedProviderExpireAt > new Date()
       ? change.organizationSubscription : null;
-    const initialPlan = initial ? getBillingPlan(initial.plan) : null;
+    const initialPlan = initial && isCheckoutBillingPlanId(initial.plan) ? getBillingPlan(initial.plan) : null;
     return {
       operation: {
         ...serializeBillingOperation(change),
@@ -3435,6 +3457,7 @@ export class BillingService {
       ...(checkoutEnabled && change.operationStatus === "CHECKOUT_OPEN"
         && change.replacementSubscription
         && replacementPlan
+        && canOfferReplacementCheckout(change, change.replacementSubscription, organization.subscription)
         ? {
             checkout: this.toCheckoutPayload(
               organization,
@@ -3611,6 +3634,9 @@ export class BillingService {
       if (change.status === "SCHEDULED" || change.providerConfirmedAt) {
         return this.getBillingOperation(userId, organizationId, change.id);
       }
+      if (!canOfferReplacementCheckout(change, change.replacementSubscription, organization.subscription)) {
+        return this.reconcileMutation(userId, organizationId, change.id);
+      }
       const gateway = await getRazorpayClient().fetchSubscription(
         change.replacementSubscription.razorpaySubscriptionId
       );
@@ -3654,6 +3680,9 @@ export class BillingService {
         return { operation: serializeBillingOperation(change), reconciled: true };
       }
       const branchRecovery = Boolean(change.agreementBranchId && isPaymentRecoveryAuthorization(change));
+      if (!isCheckoutBillingPlanId(subscription.plan) && !isPaymentRecoveryAuthorization(change)) {
+        return this.reconcileMutation(userId, organizationId, change.id);
+      }
       if (branchRecovery && !canResumePaymentRecovery(change, organization.subscription, organization.billingBranchStatus, organization.billingMutationSequence)) {
         return this.reconcileMutation(userId, organizationId, change.id);
       }
@@ -3849,6 +3878,7 @@ export class BillingService {
     const retried = await BillingMutationService.retry(change.id);
     const current = retried ?? await prisma.organizationBillingChange.findUnique({ where: { ...billingRecordScope(), id: change.id } });
     if (!current) throw new BillingResourceNotFoundError("Billing operation not found after retry");
+    if (current.status === "SUPERSEDED") return { operation: serializeBillingOperation(current) };
     return {
       operation: serializeBillingOperation(current),
       processingUrl: billingProcessingUrl(organizationId, change.id),
@@ -3906,12 +3936,12 @@ export class BillingService {
           reconciliation: null,
           pending: false,
           operation: serializeBillingOperation(reconciled.change),
-          checkout: this.toCheckoutPayload(
+          ...(isCheckoutBillingPlanId(catalogPlan.id) ? { checkout: this.toCheckoutPayload(
             organization,
             reconciled.subscription,
             { ...catalogPlan, amount: reconciled.subscription.amount },
             reconciled.change
-          ),
+          ) } : {}),
           resolutionOutcome: "PROVIDER_STATE_ADOPTED" as const,
         };
       } finally {
@@ -4591,6 +4621,8 @@ export class BillingService {
       id: string;
       organizationId: string;
       type: string;
+      toPlan: string | null;
+      organizationSubscriptionId: string | null;
       status: string;
       operationStatus: string;
       returnPath: string | null;
@@ -4605,6 +4637,10 @@ export class BillingService {
     },
     options: { recovery?: boolean; hostedRecoveryUrl?: string | null; purpose?: "INITIAL" | "REPLACEMENT" } = {}
   ) {
+    if (!options.recovery && !(options.purpose === "REPLACEMENT"
+      && canOfferReplacementCheckout(change, subscription, org.subscription))) {
+      getActiveBillingPlan(subscription.plan);
+    }
     const now = new Date();
     const activeTrialEndsAt = org.ownerTrialGrant?.status === "ACTIVE"
       && org.ownerTrialGrant.organizationId === org.id

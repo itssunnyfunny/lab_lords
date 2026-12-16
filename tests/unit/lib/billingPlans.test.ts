@@ -15,6 +15,15 @@ describe("three-plan billing catalogue", () => {
     expect(isCheckoutBillingPlanId(id)).toBe(false);
     expect(() => getActiveBillingPlan(id)).toThrow("Unknown subscription plan");
   });
+  it("keeps Pro visible and identifiable for history but unavailable for checkout", () => {
+    expect(publicBillingPlans().find(plan => plan.id === "PRO")).toMatchObject({
+      active: false, comingSoon: true, amount: 499,
+    });
+    expect(BILLING_PLAN_IDS.filter(isCheckoutBillingPlanId)).toEqual(["BASIC", "STANDARD"]);
+    expect(() => getActiveBillingPlan("PRO")).toThrow("Pro is coming soon");
+    expect(getActiveBillingPlan("BASIC").amount).toBe(99);
+    expect(getActiveBillingPlan("STANDARD").amount).toBe(299);
+  });
   it("separates core, operational premium and WhatsApp capabilities", () => {
     const [basic, standard, pro] = publicBillingPlans();
     expect(basic.entitlements).toEqual([]);
@@ -23,8 +32,8 @@ describe("three-plan billing catalogue", () => {
     expect(basic.capabilities.filter(c => c.included).map(c => c.id)).toEqual(["STUDENT_RECORDS", "STUDENT_RECORDS_IMPORT", "SEATS_SHIFTS_ALLOCATIONS", "PAYMENTS_DUES_AUDIT", "RECEIPTS_HISTORY", "DISPLAY_LANGUAGES", "MULTIPLE_BRANCHES"]);
     expect(standard.capabilities.filter(c => c.included)).toHaveLength(12);
     expect(pro.capabilities.filter(c => c.included)).toHaveLength(13);
-    expect(pro.availabilityNote).toContain("integration setup and rollout availability");
-    expect(pro.availabilityNote).toContain("unlimited messages are not included");
+    expect(pro.availabilityNote).toContain("Pro is coming soon. WhatsApp automation is on hold.");
+    expect(pro.availabilityNote).toContain("Unlimited messages are not included");
   });
   it.each(BILLING_PLAN_IDS)("selected or authorized %s does not fabricate paid access", plan => {
     for (const status of ["CREATED", "AUTHENTICATED", "ACTIVE"]) {

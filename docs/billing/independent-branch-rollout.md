@@ -24,6 +24,8 @@ Expect zero missing agreements. The closure initializer links definite provider-
 
 The Basic, Standard and Pro monthly catalogue amounts are ₹99, ₹299 and ₹499 per branch. Account Billing distinguishes the selected future plan, current mandate, effective plan, next confirmed charge and pending changes. The owner's one-time trial keeps its original tier and end date across branch creation, changes and reopening.
 
+Pro is marked **Coming soon**. The [release hold](../production-runbook.md#pro-sales-and-whatsapp-hold--16-december-2026) blocks new Pro selections and purchases and pauses WhatsApp. Preserve existing Pro terms and reconcile previously admitted provider actions against their original evidence.
+
 Initial checkout requires an owner and a branch. Signed callbacks and webhooks trigger scoped provider reconciliation. Paid activation and a later renewal require an exact captured payment, matching invoice period and amount, provider mode, subscription and frozen commercial intent. Read-only branches retain operational records and recovery access. When provider confirmation is uncertain, resume the original operation in the branch's Billing view.
 
 Paid plan changes use a newly authorized quantity-one mandate. A verified eligible upgrade can raise access during the remaining covered period. Downgrades take effect at the quoted boundary. Each quote allows at least one hour for authorization before the Undo cutoff. The cutoff leaves 48 hours to retire and reconcile the old mandate before the replacement collects. When the next renewal is too close, the server quotes a later cycle. The candidate's first paid period requires its own settlement. See [replacement policy](../../services/billingReplacementPolicy.ts) and [entitlements](../../services/entitlement.service.ts).
@@ -34,26 +36,22 @@ If Razorpay has accepted the replacement but retirement of the original mandate 
 
 ## Scheduling and recovery
 
-[vercel.json](../../vercel.json) declares eight named Vercel Schedules. The path targets use GET, UTC and the environment-specific CRON_SECRET bearer. Registration takes effect when this version is promoted to Production. Keep a single registration per route. The billing sweep expires owner trials, reconciles overdue checkouts, retries eligible operations, processes replacement and cancellation deadlines, and archives due branches. Each branch uses its own lease and operation sequence. Provider uncertainty leaves the original evidence available to the next pass. The delivery worker checks current branch access again at final send admission.
+[vercel.json](../../vercel.json) declares four named Vercel Schedules. The path targets use GET, UTC and the environment-specific CRON_SECRET bearer. Registration takes effect when this version is promoted to Production. Keep a single registration per route. The billing sweep expires owner trials, reconciles overdue checkouts, retries eligible operations, processes replacement and cancellation deadlines, and archives due branches. Each branch uses its own lease and operation sequence. Provider uncertainty leaves the original evidence available to the next pass.
 
 | Job | UTC cadence |
 | --- | --- |
 | Student fee generation | Daily 00:00 |
 | Billing reconciliation | Hourly at :00 |
 | Import retention | Daily 00:30 |
-| WhatsApp planning | Every 15 minutes |
-| WhatsApp send | Every 5 minutes |
-| WhatsApp reports | Every 15 minutes |
-| WhatsApp health | Every 30 minutes |
-| WhatsApp maintenance | Daily 02:00 |
+| Admission expiry | Daily 00:45 |
 
-The five-minute sender requires Vercel Pro or Enterprise. Current Hobby Schedules have a minimum 15-minute window. After an authorized deployment, inspect the eight named schedules, their target environment and execution history. Preview schedules start inactive for each branch. Vercel retains subsequent enablement decisions across deployments. A path target receives no automatic HTTP retry. The next scheduled invocation rechecks durable due work. An operator can invoke the same named schedule after a failure, using the existing replay and lease controls. Review failed branch operations in Account Billing before admitting further provider work. [Vercel migration guide](https://vercel.com/docs/schedules/migrate-from-cron-jobs), [schedule limits](https://vercel.com/docs/schedules/limits), [environment defaults and retries](https://vercel.com/docs/schedules/concepts).
+After an authorized deployment, inspect the four named schedules, their target environment and execution history. Confirm the [WhatsApp jobs remain unscheduled](../production-runbook.md#vercel-schedules). Preview schedules start inactive for each branch. Vercel retains subsequent enablement decisions for continuing schedules across deployments. A path target receives no automatic HTTP retry. The next scheduled invocation rechecks durable due work. An operator can invoke the same named schedule after a failure, using the existing replay and lease controls. Review failed branch operations in Account Billing before admitting further provider work. [Vercel migration guide](https://vercel.com/docs/schedules/migrate-from-cron-jobs), [schedule limits](https://vercel.com/docs/schedules/limits), [environment defaults and retries](https://vercel.com/docs/schedules/concepts).
 
 ## Test authorization and incident handling
 
 Use the [provider setup guide](../workspace-billing-rollout.md) for mode, catalogue and webhook configuration. For interactive verification use a disposable migrated database and Razorpay Test credentials. Select the branch in Account → Billing, open its selected plan, confirm the quote and complete Razorpay Test authorization. Return to that branch's processing view, reconcile, and inspect the exact Test invoice and captured payment. Record the effective access, charge/paid-through dates and the sibling states separately. An authenticated mandate with no captured invoice demonstrates authorization only. The [guarded local Test harness](../../tests/billing-verification/branch-preauthorization.ts) provides prepare, serve and inspect modes for isolated fixtures.
 
-To reproduce the three-branch Test checkout locally:
+The three-branch Test harness below requires all three plans. Defer this exercise while Pro sales are held. Test Basic and Standard through the normal branch checkout flow.
 
 1. Start a dedicated `postgres:16-alpine` container bound to a loopback port and create an empty database named `lab_lords_branch_plans_preauth_test` from `template0`. Record the full Docker container ID in `BILLING_REAL_TEST_CONTAINER_ID` and its published port in `BILLING_REAL_TEST_PORT`. Use that database's password through `PGPASSWORD`.
 2. Set `DATABASE_URL`, `DIRECT_URL` and `TEST_DATABASE_URL` to the identical password-free URI `postgresql://postgres@127.0.0.1:<port>/lab_lords_branch_plans_preauth_test`. Set `TEST_DATABASE_RESET_CONFIRM` to the exact database name, clear `ACCELERATE_URL`, set `VERCEL_ENV=development` and `RAZORPAY_MODE=TEST`. Set `BILLING_TEST_CREDENTIAL_DIR` to the directory containing the Test credentials described in the provider setup guide.

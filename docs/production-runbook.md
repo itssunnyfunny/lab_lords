@@ -1,5 +1,30 @@
 # Production runbook
 
+## Pro sales and WhatsApp hold — 16 December 2026
+
+Ship the plan selectors, server checks, [WhatsApp hold](../lib/whatsappRelease.ts)
+and [schedule configuration](../vercel.json) together. This change requires
+no migration or new environment setting. Basic and Standard remain available.
+Verify Pro says “Coming soon” and new Pro trials, selections and checkouts
+are blocked, including direct requests and old links. Existing grants,
+authorised mandates, verified settlements, signed callbacks and cancellations
+retain their original terms. Review outstanding provider-side authorisations
+and already issued payment links separately. A release cannot revoke them.
+
+The [four core schedules](#vercel-schedules) run independently of WhatsApp.
+Defer the WhatsApp activation and provider readiness steps below to a separate
+release. Leave flags and canaries off for unused integrations. Where signed
+callbacks already exist, preserve their configured ingestion for delivery
+status and opt-outs. Verify prior workers have drained, retain unresolved
+provider and budget evidence, and arrange continued retention review if
+historical job records exist. The scheduled WhatsApp maintenance pass is
+also suspended.
+
+Prefer a forward repair. Rolling back to an earlier release can reopen Pro
+sales and restore the former schedules. Before such a rollback, hold checkout
+and WhatsApp writes, check schedule compatibility and recheck effective
+controls after promotion. Preserve verified provider history.
+
 ## Single import workspace — 30 November 2026
 
 Ship the matching upload screen, session workspace and services together.
@@ -62,7 +87,7 @@ Apply `20261201140000_branch_expenses` and generate the matching Prisma client b
 
 ## Independent branch agreements — 25 November 2026
 
-Follow [branch billing operations](billing/independent-branch-rollout.md) for the forward migration, repeatable tenant-scoped initialization, eight authenticated jobs, provider setup and recovery.
+Follow [branch billing operations](billing/independent-branch-rollout.md) for the forward migration, repeatable tenant-scoped initialization, authenticated jobs, provider setup and recovery.
 
 ## Account navigation compatibility - local, 6 November 2026
 
@@ -134,7 +159,7 @@ original reviewed outcomes; today's balances remain owned by Fees. See the
 On 2 November the legacy Cron Jobs configuration exceeded the Hobby plan's
 daily limit. The deployment was rejected before compilation. The branch billing
 release configures named Vercel Schedules. See the [current scheduling
-procedure](#vercel-schedules) for the five-minute sender and account requirements.
+procedure](#vercel-schedules) for the active jobs and the WhatsApp hold.
 
 `20261102120000_explicit_owner_trial_plan` adds non-null
 `OwnerTrialGrant.trialPlan` using the existing SaasPlan enum, default STANDARD.
@@ -364,9 +389,8 @@ items that are not encoded in this repository:
 
 - the Vercel team, project, Production branch, Production domains, deployment
   path, deployment approvers, and rollback authority;
-- the Vercel plan and function limits. The billing and five-/fifteen-/thirty-
-  minute WhatsApp schedules require a plan that accepts those cron expressions;
-  verify the eight-project-cron total, Production-only GET behavior, duplicate/
+- the Vercel plan and function limits. Verify the four named schedules,
+  their target environment, authenticated GET behavior, duplicate/
   overlap handling, callback protection, function duration/region/Fluid Compute,
   and monitoring. Import Assistance V2 additionally requires the approved
   Workflow 4.6/Fluid Compute configuration and limits;
@@ -387,7 +411,7 @@ items that are not encoded in this repository:
 - the allowed overlap period for old and new Razorpay webhook secrets;
 - the stable Preview and Production webhook hostnames and any Deployment
   Protection exception needed for Razorpay or Meta delivery;
-- the Meta developer-app owner, Business verification and App Review/Advanced
+- for WhatsApp activation only, the Meta developer-app owner, Business verification and App Review/Advanced
   Access state for both WhatsApp permissions, token/app-secret rotation owners,
   dedicated Test WABA/phone, customer asset/billing ownership evidence, approved
   Utility templates, effective and unexpired estimated rate card, stable HTTPS
@@ -2073,24 +2097,29 @@ whole-file transaction, and cleanup is not rollback.
 
 ## Vercel Schedules
 
-[`vercel.json`](../vercel.json) defines eight named HTTP path schedules using `GET` and UTC.
+[`vercel.json`](../vercel.json) defines four named HTTP path schedules using `GET` and UTC.
 
 | Path | Schedule | UTC interpretation | Repository behavior |
 | --- | --- | --- | --- |
 | `/api/cron/payments/daily` | `0 0 * * *` | Daily at 00:00 UTC | Generates due payments for active students using duplicate-safe database writes |
 | `/api/cron/billing/hourly` | `0 * * * *` | At minute 0 of every UTC hour | Processes billing deadlines, retries, cancellations/replacements, expired leases, and reconciliation |
 | `/api/cron/imports/daily` | `30 0 * * *` | Daily at 00:30 UTC | Drains at most 20 batches of 100 expired staging sessions, terminalizing stale active ledger work before scrubbing retained run-item payloads/errors |
-| `/api/cron/whatsapp/plan` | `*/15 * * * *` | Every 15 minutes | When enabled, claims at most 25 eligible branch leases and creates bounded deterministic automatic outbox/budget reservations only; when planner/integration is held, returns before collection-table or provider work |
-| `/api/cron/whatsapp/send` | `*/5 * * * *` | Every 5 minutes | When message writes are enabled, leases a bounded fair outbox batch, performs full send-time revalidation, and is the only automatic Meta message caller; when held, returns before table/provider work |
-| `/api/cron/whatsapp/reports` | `*/15 * * * *` | Every 15 minutes | When independently enabled, creates bounded snapshot-first branch/organization report reservations with tenant/source/canary checks; never calls Meta |
-| `/api/cron/whatsapp/health` | `*/30 * * * *` | Every 30 minutes | When independently enabled/canaried, reconciles a bounded sender batch using provider reads only and records safety/incident/job evidence |
-| `/api/cron/whatsapp/maintenance` | `0 2 * * *` | Daily at 02:00 UTC | Performs bounded local challenge/subscription/lease/notice/stuck-work/job/snapshot maintenance; never calls Meta or deletes submitted/consent/audit history |
+| `/api/cron/admissions/daily` | `45 0 * * *` | Daily at 00:45 UTC | Expires overdue admission applications |
 
 Production promotion registers these schedules. Confirm one enabled schedule
-per route in the project's Schedules view. The five-minute sender requires Pro
-or Enterprise. Hobby can run a schedule at most every 15 minutes.
-[Vercel migration guide](https://vercel.com/docs/schedules/migrate-from-cron-jobs),
-[frequency and jitter limits](https://vercel.com/docs/schedules/limits).
+per route in the project's Schedules view. Their shortest interval is one hour,
+within the [Hobby frequency limit](https://vercel.com/docs/schedules/limits).
+Allow for dispatch jitter when checking execution times.
+
+WhatsApp planning, dispatch, reports, health and maintenance have no static
+registrations. Check for leftover external or dynamic registrations separately.
+The five authenticated endpoints under `/api/cron/whatsapp/` remain available
+and return `held: true` even with previous rollout flags enabled. The hold in
+[`lib/whatsappRelease.ts`](../lib/whatsappRelease.ts) also blocks setup and
+manual queuing. Signed webhooks still require both integration and ingestion
+flags and normal verification. Before resuming, review pending jobs, leases,
+unknown submissions and retention, confirm the hosting plan supports the
+chosen cadence, and restore schedules under the separate WhatsApp rollout.
 
 On a failed path invocation, check execution history and durable worker state.
 The next scheduled pass can recover due work, or an operator can invoke the
@@ -2098,7 +2127,7 @@ same schedule after checking its lease and outstanding actions. Vercel does
 not automatically retry HTTP path targets.
 [Schedule retry behavior](https://vercel.com/docs/schedules/concepts).
 
-All eight routes fail closed unless the request carries the exact `CRON_SECRET`
+All cron routes fail closed unless the request carries the exact `CRON_SECRET`
 as a Bearer authorization header. Never place the secret in a URL, screenshot,
 ticket, shell history, or report. Use an approved client that can set a private
 header when manually testing a protected route.
@@ -2134,7 +2163,7 @@ Operational expectations:
 - A `401` indicates missing or mismatched `CRON_SECRET`. A `404` indicates a
   route/deployment mismatch. A `5xx` requires log and state inspection before a
   retry.
-- Rerunning either daily job is designed to be idempotent. Import retention
+- Rerunning a daily job is designed to be idempotent. Import retention
   automatically drains its bounded 20-by-100 window; if `limitReached` is true,
   inspect runtime/database health and the reported `remainingBacklog` before an
   approved manual rerun. A `5xx` means the invocation failed closed and must be
@@ -2143,7 +2172,7 @@ Operational expectations:
   billing cases must not be forced through automatically. A
   `retriedReplacementCancellations` count represents provider reads that reconcile
   candidate cleanup; it must never represent another cancellation submission.
-- A planner rerun reclaims only an expired branch lease and uses stable business-
+- After WhatsApp reactivation, a planner rerun reclaims only an expired branch lease and uses stable business-
   event dedupe; a branch failure must not block later branches. Inspect
   `lastPlannerErrorCode`, queue/budget counts, and configuration revision before
   a manual rerun. A dispatcher rerun may reclaim a stale claim or a stale
@@ -2152,9 +2181,9 @@ Operational expectations:
   admitted row to retry.
 - To pause one job, disable its named schedule in the Vercel Schedules view
   and verify the environment and resulting state. Changing `CRON_SECRET` alone is not a clean pause.
-- After an Instant Rollback, inspect the Schedules view for the target environment. Do not
-  assume application rollback, environment rollback, and active schedule state
-  changed together.
+- After an Instant Rollback, inspect the Schedules view for the target environment.
+  [Vercel restores that deployment's static schedules](https://vercel.com/docs/schedules/concepts).
+  A newly recreated Production schedule can start active.
 
 ## Razorpay webhook and billing rollout
 
@@ -2173,7 +2202,7 @@ authorization for a plan or payment-method change. Account capability settings
 choose the methods offered in Checkout. Reconcile an unknown source method and
 use the original operation when recovering historical native scheduled changes.
 
-For release evidence, test initial paid Basic, Standard and Pro access separately
+For release evidence, test initial paid Basic and Standard access separately
 from replacement authorization, source retirement and later cutover. Confirm a
 card plan change returns a replacement Checkout, creates one frozen candidate
 and sends no plan/quantity PATCH to the source. Check current paid access and
@@ -2991,7 +3020,7 @@ pass. A fresh target is not approved merely because empty bootstrap succeeds.
    controls, stop interactive onboarding, operational/billing/AI/import writes
    and old maintenance admissions. Hold RAZORPAY_BILLING_WRITES_ENABLED in
    the deployment and verify import admissions are blocked at ingress.
-   Stop all eight scheduled writer populations declared in vercel.json, including
+   Stop all scheduled writer populations declared in vercel.json, including
    import retention and daily dues during the schema window. Apply existing
    WhatsApp delivery/planner controls and separately prove already-admitted
    deliveries have settled. An environment edit affects only newly started
@@ -3173,7 +3202,7 @@ Follow [the catalogue cutover runbook](billing/three-plan-cutover.md) before app
 
 ### Three-plan release preparation and cron hosting gate
 
-Use the eight named, authenticated GET schedules in [branch billing operations](billing/independent-branch-rollout.md). The five-minute sender requires a Vercel plan with sub-15-minute Schedules. Check the team plan and deployed schedule status during release.
+Check the [four active schedules](#vercel-schedules) and verify that no WhatsApp job is registered for this release.
 
 The read-only inventory now includes a bounded, consistent JSON readiness
 summary. Run with SQL stop-on-error, keep full output private, and treat timeout

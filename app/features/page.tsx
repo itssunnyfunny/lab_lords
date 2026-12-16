@@ -8,7 +8,7 @@ import { MarketingShell } from "@/components/landing/MarketingShell";
 import { WorkspaceCTA } from "@/components/landing/MarketingActions";
 import { PublicFaqList } from "@/components/landing/PublicFaqList";
 import { featureFaqIds } from "@/lib/publicFaqs";
-import { publicBillingPlans, type BillingCapabilityId } from "@/lib/billingPlans";
+import { isCheckoutBillingPlanId, publicBillingPlans, type BillingCapabilityId } from "@/lib/billingPlans";
 import { publicBranchBillingCopy } from "@/lib/publicBranchBillingCopy";
 import copy from "@/lib/marketingCopy.json";
 import { absoluteUrl, siteConfig } from "@/lib/site";
@@ -61,7 +61,7 @@ const groups: FeatureGroup[] = [
       { title: "Pending fees", description: "See unpaid fees and use the remaining balance to decide which student needs a follow-up." },
       { title: "Payment history", description: "Review recorded payments and their details when you need to check an amount." },
       { title: "Receipts", description: "Download or print a receipt for a recorded payment, and find it again in the student's collection history. Historical imported payments do not get a new receipt." },
-      { title: "Upcoming fees and follow-ups", description: "Standard and Pro include upcoming-fee views and follow-ups. Save notes and next-contact dates without changing the original fee date." },
+      { title: "Upcoming fees and follow-ups", description: "Standard includes upcoming-fee views and follow-ups. Save notes and next-contact dates without changing the original fee date." },
     ],
   },
   {
@@ -140,7 +140,7 @@ const examples: Record<string, { text: string; href: string; link: string }> = {
 
 export default async function FeaturesPage() {
   const { t, href: localHref } = await publicStrings();
-  const plans = publicBillingPlans();
+  const plans = publicBillingPlans().filter(plan => isCheckoutBillingPlanId(plan.id));
 
   return (
     <MarketingShell>

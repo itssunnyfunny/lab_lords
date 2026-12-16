@@ -13,6 +13,8 @@ import { createBranch, createOrg, createSaasSubscription, createUser } from "@/t
 import { disconnectDatabase, resetDatabase, testPrisma } from "@/tests/setup/db";
 import { restoreTime } from "@/tests/setup/time";
 
+vi.mock("@/lib/whatsappRelease", () => ({ WHATSAPP_RELEASE_HELD: false }));
+
 const NOW = new Date("2026-11-14T04:30:00Z");
 const SECRET = "synthetic-whatsapp-audit-signing-secret";
 const ENV = {

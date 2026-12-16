@@ -1,6 +1,6 @@
 "use client";
 import { accountBillingHref, accountBillingProcessingDestination, accountBillingProcessingHref } from "@/lib/accountNavigation";
-import { hasActiveBillingTrial, projectedBillableStatuses } from "@/lib/billingState";
+import { hasActiveBillingTrial, projectedBillableStatuses, PRO_CHECKOUT_PENDING } from "@/lib/billingState";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -20,7 +20,7 @@ import { getRazorpayCheckoutPayload, isRazorpayCheckoutPayload, isRazorpayChecko
 import { formErrorBannerClass, formSuccessBannerClass, formWarningBannerClass } from "@/components/ui/formSurface";
 import { billingForBranch, type BillingOverview, type BillingPlanDto, type OrganizationSubscriptionDto } from "@/lib/api/billing";
 import { branchAccessLabel, branchPlanLabel } from "@/lib/branchBillingLabels";
-import { billingPlanName, billingPlanRank, isCheckoutBillingPlanId, type CheckoutBillingPlanId } from "@/lib/billingPlans";
+import { billingPlanName, billingPlanRank, getBillingPlan, isBillingPlanId, isCheckoutBillingPlanId, PRO_COMING_SOON, type CheckoutBillingPlanId } from "@/lib/billingPlans";
 import { cn } from "@/lib/utils";
 import { getProviderPaymentMethodLabel, isSupportedRecurringPaymentMethod } from "@/lib/billingPaymentMethods";
 import { BillingHistoryBrowser } from "@/components/billing/BillingHistoryBrowser";
@@ -213,6 +213,7 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
     }, [billing, loadBilling, orgId, processingDestination, router, setBillingOperationBusy]);
 
     const requestSubscription = useCallback((planId: CheckoutBillingPlanId) => {
+        if (!isCheckoutBillingPlanId(planId)) return;
         setBillingNotice(null);
         setPaymentOutcome(null);
         setConfirmationPlan(planId);
@@ -220,7 +221,7 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
 
     const confirmSubscription = useCallback(async () => {
         const planId = confirmationPlan;
-        if (!planId) return;
+        if (!isCheckoutBillingPlanId(planId)) return;
         const current = billingOverview?.current;
         const providerUpdate = canChangeProviderPlan(current ?? null);
         const replacementUpdate = requiresReplacementPlanChange(current ?? null);
@@ -346,7 +347,7 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
             billingOperationInFlightRef.current
             || billingOverview?.pendingReplacement
             || !current
-            || !isCheckoutBillingPlanId(current.plan)
+            || !isBillingPlanId(current.plan)
             || !isSupportedRecurringPaymentMethod(current.providerPaymentMethod)
         ) return;
         if (!checkoutScriptReady || !isRazorpayCheckoutReady()) {
@@ -415,7 +416,7 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
         }
         if (!outcomeChangeId) {
             setPaymentOutcome(null);
-            if (outcomePlanId) setConfirmationPlan(outcomePlanId);
+            if (isCheckoutBillingPlanId(outcomePlanId)) setConfirmationPlan(outcomePlanId);
             return;
         }
         setBillingOperationBusy(true);
@@ -556,7 +557,7 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
             return;
         }
 
-        if (!selectedPlan.active) {
+        if (!selectedPlan.active || selectedPlan.comingSoon) {
             setBillingNotice({
                 tone: "warning",
                 message: `${selectedPlan.shortName} is not available for checkout yet.`,
@@ -580,6 +581,14 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
         try {
             if (experience.paymentAction === "RECONCILE_SOURCE_CANCELLATION" && experience.activeOperation) {
                 await billing.reconcileOperation(orgId, experience.activeOperation.id);
+                await loadBilling();
+                setBillingOperationBusy(false);
+                return;
+            }
+            if (experience.paymentAction === "RETRY_BILLING_CHANGE" && experience.latestOperation?.candidateCancellation) {
+                const { id, candidateCancellation } = experience.latestOperation;
+                if (candidateCancellation === "CHECK") await billing.reconcileOperation(orgId, id);
+                else await billing.retryOperation(orgId, id);
                 await loadBilling();
                 setBillingOperationBusy(false);
                 return;
@@ -694,6 +703,10 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
                 onSectionChange={setActiveSection}
             >
                 <SettingsPanel id="billing" title={t.owned("Current subscription")} icon={CreditCard}>
+                    {getBillingPlan(billingPlanParam ?? "")?.comingSoon && billingOverview
+                        && billingOverview.experience.customerMessage !== PRO_CHECKOUT_PENDING && !billingOverview.experience.latestOperation?.candidateCancellation && (
+                        <p role="status" className={cn(formWarningBannerClass, "mx-5 my-4 px-4 py-2 text-sm")}>{t.owned(billingOverview.experience.activeOperation || pendingReplacement ? PRO_CHECKOUT_PENDING : PRO_COMING_SOON)}</p>
+                    )}
                     {billingNotice && (
                         <div role={billingNotice.tone === "error" ? "alert" : "status"} className={cn(
                             "mx-5 my-4 flex items-center gap-2 px-4 py-2 text-sm",
@@ -736,7 +749,7 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
                                     isLoading={recoveryLoading || billingOperationLoading}
                                     disabled={recoveryLoading || billingOperationLoading}
                                 >
-                                    {t.owned(formatBillingAction(billingOverview.experience.paymentAction))}
+                                    {t.owned(formatBillingAction(billingOverview.experience))}
                                 </AppButton>
                             ) : null}
                         </div>
@@ -788,7 +801,7 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
                             canChangeMethod={Boolean(
                                 billingOverview.current
                                 && isSupportedRecurringPaymentMethod(billingOverview.current.providerPaymentMethod)
-                                && isCheckoutBillingPlanId(billingOverview.current.plan)
+                                && isBillingPlanId(billingOverview.current.plan)
                                 && (billingOverview.current.status === "ACTIVE" || billingOverview.current.status === "AUTHENTICATED")
                                 && !billingOverview.current.cancelAtCycleEnd
                                 && !pendingReplacement
@@ -815,7 +828,7 @@ export function OrganizationBillingContent({ orgId, branchId, branchName, return
                                 {t("Loading billing plans...")}</div>
                         ) : (
                             <div className="grid gap-3 xl:grid-cols-3">
-                                {(billingOverview?.plans ?? []).filter(plan => isCheckoutBillingPlanId(plan.id)).map(plan => (
+                                {(billingOverview?.plans ?? []).map(plan => (
                                     <BillingPlanCard
                                         key={plan.id}
                                         plan={plan}
@@ -1093,7 +1106,10 @@ function planRank(plan: OrganizationSubscriptionDto["plan"]) {
     return billingPlanRank(plan);
 }
 
-function formatBillingAction(action: BillingOverview["experience"]["paymentAction"]) {
+function formatBillingAction({ paymentAction: action, latestOperation }: BillingOverview["experience"]) {
+    if (action === "RETRY_BILLING_CHANGE" && latestOperation?.candidateCancellation) {
+        return latestOperation.candidateCancellation === "CHECK" ? "Check cancellation status" : "Retry cancellation";
+    }
     const labels: Record<BillingOverview["experience"]["paymentAction"], string> = {
         NONE: "Manage billing",
         CHOOSE_PLAN: "Choose plan",
@@ -1202,7 +1218,9 @@ export function BillingPlanCard({
     const isBusy = busyPlan === plan.id;
     const operationInProgress = Boolean(experience?.activeOperation);
     const requiresCheckout = !providerUpdate || replacementUpdate;
-    const disabled = (!checkoutReady && requiresCheckout)
+    const comingSoon = plan.comingSoon || getBillingPlan(plan.id)?.comingSoon;
+    const disabled = comingSoon || !isCheckoutBillingPlanId(plan.id)
+        || (!checkoutReady && requiresCheckout)
         || operationBusy
         || Boolean(busyPlan)
         || operationInProgress
@@ -1213,10 +1231,10 @@ export function BillingPlanCard({
         || unsupportedProviderUpdate
         || !plan.active;
     let buttonLabel = `Authorize ${plan.shortName}`;
-    if (plan.comingSoon) buttonLabel = "Coming soon";
-    else if (plan.custom) buttonLabel = "Custom";
-    else if (isCurrent) buttonLabel = "Current plan";
+    if (isCurrent) buttonLabel = "Current plan";
     else if (isAuthorizedAfterTrial) buttonLabel = "Authorized for after trial";
+    else if (comingSoon) buttonLabel = "Coming soon";
+    else if (plan.custom) buttonLabel = "Custom";
     else if (recoveryRequired) buttonLabel = "Resolve payment first";
     else if (cancellationScheduled) buttonLabel = "Undo cancellation first";
     else if (unsupportedProviderUpdate) buttonLabel = "Payment method confirmation required";
@@ -1267,9 +1285,9 @@ export function BillingPlanCard({
                     <span className="rounded-full border border-[color:var(--ui-badge-cyan-border)] bg-[color:var(--ui-badge-cyan-bg)] px-2 py-1 text-[10px] font-semibold uppercase text-[color:var(--ui-badge-cyan-text)]">
                         {t("Selected after trial")}</span>
                 ) : null}
-                {!plan.active && (
+                {(!plan.active || comingSoon) && !isCurrent && !isAuthorizedAfterTrial && (
                     <span className="rounded-full border border-[color:var(--ui-form-surface-border)] bg-[color:var(--ui-form-muted-surface-bg)] px-2 py-1 text-[10px] font-semibold uppercase text-[color:var(--text-secondary)]">
-                        {plan.custom ? t("Custom") : t("Soon")}
+                        {plan.custom ? t("Custom") : t.owned("Coming soon")}
                     </span>
                 )}
             </div>
@@ -1282,7 +1300,7 @@ export function BillingPlanCard({
                         ) : (
                             <XCircle size={15} className="mt-0.5 shrink-0 text-[color:var(--text-secondary)]" />
                         )}
-                        <span>{t.owned(capability.label)}{capability.included ? "" : t(capability.id === "WHATSAPP_INTEGRATION" ? " — Pro only" : " — Standard or Pro")}</span>
+                        <span>{t.owned(capability.label)}{capability.included ? "" : t.owned(capability.id === "WHATSAPP_INTEGRATION" ? " — Pro coming soon" : " — Standard")}</span>
                     </div>
                 ))}
             </div>

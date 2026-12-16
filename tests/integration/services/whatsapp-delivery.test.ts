@@ -27,6 +27,8 @@ import { disconnectDatabase, resetDatabase, testPrisma } from "@/tests/setup/db"
 import { freezeTime, restoreTime } from "@/tests/setup/time";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/whatsappRelease", () => ({ WHATSAPP_RELEASE_HELD: false }));
+
 const NOW = new Date("2026-08-23T04:30:00.000Z"); // 10:00 Asia/Kolkata.
 const PHONE_E164 = "+919876543210";
 const META_APP_SECRET = "whatsapp-delivery-integration-secret";

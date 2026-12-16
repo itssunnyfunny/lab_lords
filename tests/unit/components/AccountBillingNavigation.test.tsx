@@ -119,15 +119,15 @@ describe.each([1, 2])("actual billing callbacks for %i owned organization(s)", c
     } else if (action === "recovery") {
       await (view.find(node => node.type === CheckoutConfirmationDialog && node.props.purpose === "RECOVERY")!.props.onConfirm as () => Promise<void>)();
     } else {
-      const card = view.find(node => node.type === BillingPlanCard && (node.props.plan as { id: string }).id === "PRO")!;
-      (card.props.onStart as (plan: string) => void)("PRO"); render();
+      const card = view.find(node => node.type === BillingPlanCard && (node.props.plan as { id: string }).id === "BASIC")!;
+      (card.props.onStart as (plan: string) => void)("BASIC"); render();
       await (view.find(node => node.type === CheckoutConfirmationDialog && node.props.purpose !== "RECOVERY")!.props.onConfirm as () => Promise<void>)();
     }
     await settle();
     const returnPath = props.returnPath + "#invoices";
     const api = action === "recovery" ? mocks.recovery : action === "payment method" ? mocks.method : action === "plan change" ? mocks.change : mocks.create;
     const timing = action === "payment method" || action === "plan change" ? ["2027-02-01T00:00:00.000Z"] : [];
-    expect(api).toHaveBeenCalledWith(selected.id, ...(action.includes("plan") ? ["PRO", returnPath] : [returnPath]), ...timing);
+    expect(api).toHaveBeenCalledWith(selected.id, ...(action.includes("plan") ? ["BASIC", returnPath] : [returnPath]), ...timing);
     if (action === "initial plan") mocks.checkout.mock.calls[0][0].navigate(processingUrl);
     expect(mocks.push).toHaveBeenCalled();
     const navigated = new URL(mocks.push.mock.calls.at(-1)![0], "https://test.invalid");
@@ -156,7 +156,7 @@ function branchPlanLink(account: ReactNode) {
 
 it("carries a pricing choice through both pickers to the chosen branch's confirmation", async () => {
   const orgs = organizations(2);
-  mocks.search = new URL(getOrganizationBillingPath("ordinary", "PRO"), "https://test.invalid").searchParams;
+  mocks.search = new URL(getOrganizationBillingPath("ordinary", "STANDARD"), "https://test.invalid").searchParams;
   const picker = AccountBilling({ organizations: orgs, organizationId: "ordinary" });
   expect(nodes(picker).some(node => node.type === OrganizationBillingContent)).toBe(false);
   const switchOrg = nodes(picker).find(node => node.type === SettingsSelect)!;
@@ -165,7 +165,7 @@ it("carries a pricing choice through both pickers to the chosen branch's confirm
   const selected = AccountBilling({ organizations: orgs, organizationId: "historical" });
   const destination = new URL(branchPlanLink(selected), "https://test.invalid");
   expect(Object.fromEntries(destination.searchParams)).toMatchObject({
-    organizationId: "historical", branchId: "historical-branch", billingPlan: "PRO",
+    organizationId: "historical", branchId: "historical-branch", billingPlan: "STANDARD",
   });
 
   mocks.search = destination.searchParams;
@@ -181,7 +181,28 @@ it("carries a pricing choice through both pickers to the chosen branch's confirm
     hooks.effects.splice(0).forEach(effect => effect());
     await Promise.resolve();
   }
-  expect(view.some(node => node.type === CheckoutConfirmationDialog && node.props.isOpen && node.props.planName === "Pro")).toBe(true);
+  expect(view.some(node => node.type === CheckoutConfirmationDialog && node.props.isOpen && node.props.planName === "Standard")).toBe(true);
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(mocks.change).not.toHaveBeenCalled();
+  expect(mocks.checkout).not.toHaveBeenCalled();
+});
+
+it("ignores old Pro links and blocks stale selection callbacks before confirmation", async () => {
+  mocks.search = new URLSearchParams({ billingPlan: "PRO" });
+  const orgs = organizations(1);
+  orgs[0].branches.push({ ...orgs[0].branches[0], id: "second-branch" });
+  expect(branchPlanLink(AccountBilling({ organizations: orgs, organizationId: "ordinary" }))).not.toContain("billingPlan");
+  mocks.overview.mockResolvedValue(overview("ordinary", true));
+  const render = () => {
+    hooks.cursor = 0;
+    const view = nodes(OrganizationBillingContent({ orgId: "ordinary", branchId: "ordinary-branch", returnPath: "/account/billing" }));
+    hooks.effects.splice(0).forEach(effect => effect());
+    return view;
+  };
+  for (let i = 0; i < 6; i++) { render(); await Promise.resolve(); }
+  const card = render().find(node => node.type === BillingPlanCard && (node.props.plan as { id: string }).id === "PRO")!;
+  (card.props.onStart as (plan: string) => void)("PRO");
+  expect(render().some(node => node.type === CheckoutConfirmationDialog && node.props.isOpen)).toBe(false);
   expect(mocks.create).not.toHaveBeenCalled();
   expect(mocks.change).not.toHaveBeenCalled();
   expect(mocks.checkout).not.toHaveBeenCalled();

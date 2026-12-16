@@ -11,7 +11,7 @@ import {
     validateShiftDrafts,
 } from "@/lib/formValidation";
 import { generateSeatLabelsForSeatCount, validateSeatNumberingConfig } from "@/lib/seatNumbering";
-import { isCheckoutBillingPlanId } from "@/lib/billingPlans";
+import { isBillingPlanId } from "@/lib/billingPlans";
 import { invalidOnboardingRequest, normalizeOnboardingKey, OnboardingRequestError } from "@/lib/onboardingRequest";
 
 function invalidResponse(error: string) {
@@ -41,11 +41,12 @@ export async function POST(req: Request) {
         }
         const { orgName, ownerPhone, businessType, branchName, city, defaultFee, seatCount, seatNumbering, shifts, multiShifts, includeFullTimeMultiShift, selectedPostTrialPlan, trialPlan } = body;
 
-        if (!isCheckoutBillingPlanId(selectedPostTrialPlan)) {
-            return invalidResponse("Choose Basic, Standard or Pro as the post-trial plan.");
+        // The service distinguishes exact receipt replays from new plan selections.
+        if (!isBillingPlanId(selectedPostTrialPlan)) {
+            return invalidResponse("Choose Basic or Standard as the post-trial plan.");
         }
-        if (trialPlan !== undefined && !isCheckoutBillingPlanId(trialPlan)) {
-            return invalidResponse("Choose Basic, Standard or Pro for your trial.");
+        if (trialPlan !== undefined && !isBillingPlanId(trialPlan)) {
+            return invalidResponse("Choose Basic or Standard for your trial.");
         }
 
         const orgNameResult = validateRequiredText(orgName, "Organization name", 120);

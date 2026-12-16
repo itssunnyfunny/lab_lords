@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   syncAuthorizedAccess: vi.fn(),
   failReplacementCheckout: vi.fn(),
   retryCandidateCancellation: vi.fn(),
+  reconcileCandidateCancellation: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -84,14 +85,14 @@ vi.mock("@/services/billingReconciliation.service", () => ({
   },
 }));
 
-vi.mock("@/services/billingReplacement.service", () => ({
+vi.mock("@/services/billingReplacement.service", async importOriginal => ({
+  ...await importOriginal<typeof import("@/services/billingReplacement.service")>(),
   BillingReplacementService: {
     syncAuthorizedAccess: mocks.syncAuthorizedAccess,
     failReplacementCheckout: mocks.failReplacementCheckout,
     retryCandidateCancellation: mocks.retryCandidateCancellation,
+    reconcileCandidateCancellation: mocks.reconcileCandidateCancellation,
   },
-  isCandidateCancellationReconciliationCode: () => false,
-  isCandidateCancellationRetrySafeCode: () => false,
 }));
 
 vi.mock("@/services/billingPaymentMethod.service", () => ({
@@ -114,6 +115,7 @@ vi.mock("@/services/razorpayPlanCatalog.service", () => ({
 }));
 
 import { BillingService } from "@/services/billing.service";
+import { ensureRazorpayPlanCatalogEntry } from "@/services/razorpayPlanCatalog.service";
 
 const createdAt = new Date("2026-08-10T00:00:00.000Z");
 
@@ -414,8 +416,90 @@ describe("replacement billing trust and race contracts", () => {
     expect(mocks.failReplacementCheckout).not.toHaveBeenCalled();
   });
 
+  it("rejects Pro checkout and upgrade before catalogue writes or queued provider work", async () => {
+    await expect(BillingService.createSubscriptionCheckout("owner_1", "org_1", { plan: "PRO" }))
+      .rejects.toThrow("Pro is coming soon");
+    await expect(BillingService.changeWorkspacePlan("owner_1", "org_1", "PRO", "upgrade"))
+      .rejects.toThrow("Pro is coming soon");
+    expect(ensureRazorpayPlanCatalogEntry).not.toHaveBeenCalled();
+    expect(mocks.enqueueMutation).not.toHaveBeenCalled();
+    expect(mocks.billingChangeUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.processNextMutation).not.toHaveBeenCalled();
+  });
+
+  it.each(["initial", "replacement"])("keeps a stale Pro %s readable without issuing checkout or reopening it on retry", async kind => {
+    const source = sourceSubscription({ status: "CREATED", plan: "PRO", currentAgreementBranchId: "branch" });
+    const change = replacementChange({
+      auditEvents: [], idempotencyKey: "old-authorization", agreementBranchId: "branch",
+      undoCutoffAt: new Date(Date.now() + 86400000),
+      ...(kind === "initial" ? {
+        type: "SUBSCRIPTION_AUTHORIZATION", organizationSubscription: source,
+        authorizedRazorpaySubscriptionId: source.razorpaySubscriptionId,
+        authorizedProviderExpireAt: new Date(Date.now() + 86400000), replacementSubscription: null,
+        replacementSubscriptionId: null,
+      } : {}),
+    });
+    mocks.billingChangeFindFirst.mockResolvedValue(change);
+    mocks.billingChangeFindUnique.mockResolvedValue(change);
+    mocks.billingChangeUpdateMany.mockResolvedValue({ count: 0 });
+    for (const result of [
+      await BillingService.getBillingOperation("owner_1", "org_1", change.id),
+      await BillingService.retryBillingOperation("owner_1", "org_1", change.id),
+    ]) {
+      expect(result).toMatchObject({ operation: { id: change.id, checkoutUnavailable: true } });
+      expect(result).not.toHaveProperty("checkout");
+      expect(result).not.toHaveProperty("keyId");
+    }
+    expect(mocks.billingChangeUpdate).not.toHaveBeenCalled();
+    expect(mocks.enqueueMutation).not.toHaveBeenCalled();
+  });
+
+  it("only reconciles a pending candidate cancellation without reopening Pro or retrying the write", async () => {
+    const change = replacementChange({
+      idempotencyKey: "pending-cancellation", status: "FAILED", operationStatus: "FAILED",
+      failureCode: "CANDIDATE_CANCELLATION_PENDING", failureCategory: "PROVIDER_AUTHORIZATION_FAILED",
+    });
+    mocks.billingChangeFindFirst.mockResolvedValue(change);
+    mocks.reconcileCandidateCancellation.mockResolvedValue({ ...change, failureCategory: "MANUAL_REVIEW_REQUIRED" });
+    await expect(BillingService.retryBillingOperation("owner_1", "org_1", change.id))
+      .rejects.toMatchObject({ code: "BILLING_MANUAL_REVIEW_REQUIRED" });
+    expect(mocks.reconcileCandidateCancellation).toHaveBeenCalledWith(change.id);
+    expect(mocks.retryCandidateCancellation).not.toHaveBeenCalled();
+    expect(mocks.fetchSubscription).not.toHaveBeenCalled();
+    expect(mocks.billingChangeUpdate).not.toHaveBeenCalled();
+    expect(mocks.reconcileProviderSubscription).not.toHaveBeenCalled();
+  });
+
+  it("retries only the failed Pro candidate cancellation after a provider read, without opening Checkout", async () => {
+    const change = replacementChange({
+      auditEvents: [], idempotencyKey: "held-replacement", status: "FAILED", operationStatus: "DECLINED",
+      failureCode: "CANDIDATE_CANCELLATION_RETRY_SAFE", failureCategory: "PROVIDER_REJECTED",
+    });
+    mocks.billingChangeFindFirst.mockResolvedValue(change);
+    mocks.retryCandidateCancellation.mockResolvedValue({ ...change, failureCode: null, failureCategory: "PROVIDER_AUTHORIZATION_FAILED" });
+    const before = await BillingService.getBillingOperation("owner_1", "org_1", change.id);
+    expect(before.operation).toMatchObject({ checkoutUnavailable: true, candidateCancellation: "RETRY" });
+    expect(before).not.toHaveProperty("checkout");
+    const result = await BillingService.retryBillingOperation("owner_1", "org_1", change.id);
+    expect(mocks.retryCandidateCancellation).toHaveBeenCalledWith(change.id);
+    expect(result).toMatchObject({ resolutionOutcome: "SAFE_RETRY_SUBMITTED", operation: { checkoutUnavailable: true } });
+    expect(result).not.toHaveProperty("checkout");
+    expect(mocks.enqueueMutation).not.toHaveBeenCalled();
+    expect(mocks.retryMutation).not.toHaveBeenCalled();
+  });
+
+  it("does not treat an unapproved Pro checkout as a mandate for a payment method change", async () => {
+    mocks.getOrganizationForOwnerAccess.mockResolvedValue({
+      ...organization(), subscription: sourceSubscription({ status: "CREATED", plan: "PRO" }),
+    });
+    await expect(BillingService.createPaymentMethodReplacement("owner_1", "org_1", "method"))
+      .rejects.toThrow("active recurring mandate");
+    expect(mocks.enqueueMutation).not.toHaveBeenCalled();
+  });
+
   it("returns the existing PROCESSING plan replacement when an idempotent retry has no candidate yet", async () => {
     const processing = replacementChange({
+      toPlan: "STANDARD",
       replacementSubscriptionId: null,
       replacementSubscription: null,
       status: "PROCESSING",
@@ -427,7 +511,7 @@ describe("replacement billing trust and race contracts", () => {
     const result = await BillingService.changeWorkspacePlan(
       "owner_1",
       "org_1",
-      "PRO",
+      "STANDARD",
       "same-plan-change-request"
     );
 
@@ -445,6 +529,7 @@ describe("replacement billing trust and race contracts", () => {
     });
     const key = crypto.randomUUID();
     const queued = replacementChange({
+      toPlan: action === "payment method" ? "BASIC" : "STANDARD",
       agreementBranchId: "branch", idempotencyKey: key, status: "QUEUED", operationStatus: "AWAITING_PROVIDER_CONFIRMATION",
       replacementSubscription: null, replacementSubscriptionId: null,
     });
@@ -453,7 +538,7 @@ describe("replacement billing trust and race contracts", () => {
     mocks.billingChangeFindUniqueOrThrow.mockResolvedValue(queued);
     const result = action === "payment method"
       ? await BillingService.createPaymentMethodReplacement("owner_1", "org_1", key)
-      : await BillingService.changeWorkspacePlan("owner_1", "org_1", "PRO", key);
+      : await BillingService.changeWorkspacePlan("owner_1", "org_1", "STANDARD", key);
     expect(mocks.billingChangeFindUniqueOrThrow).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ id: queued.id, organizationId: "org_1" }),
     }));
@@ -466,6 +551,7 @@ describe("replacement billing trust and race contracts", () => {
 
   it("returns an exact cancellation-pending replacement as processing and never reopens checkout", async () => {
     const cancellationPending = replacementChange({
+      toPlan: "STANDARD",
       status: "FAILED",
       operationStatus: "FAILED",
       failureCategory: "PROVIDER_AUTHORIZATION_FAILED",
@@ -478,7 +564,7 @@ describe("replacement billing trust and race contracts", () => {
     const result = await BillingService.changeWorkspacePlan(
       "owner_1",
       "org_1",
-      "PRO",
+      "STANDARD",
       "same-cancellation-pending-request"
     );
 
@@ -509,15 +595,6 @@ describe("replacement billing trust and race contracts", () => {
         undoCutoffAt: new Date("2000-01-01T00:00:00.000Z"),
       }),
       error: "authorization window has closed",
-    },
-    {
-      label: "is still cancelling its failed candidate",
-      change: replacementChange({
-        status: "FAILED",
-        operationStatus: "FAILED",
-        failureCode: "CANDIDATE_CANCELLATION_PENDING",
-      }),
-      error: "still being cancelled",
     },
   ])("does not reopen a replacement that $label", async ({ change, error }) => {
     mocks.billingChangeFindFirst.mockResolvedValue(change);

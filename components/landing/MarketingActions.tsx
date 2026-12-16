@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { organizations } from "@/lib/api/organizations";
-import type { CheckoutBillingPlanId } from "@/lib/billingPlans";
+import { isCheckoutBillingPlanId, type BillingPlanId } from "@/lib/billingPlans";
 import { getBillingOnboardingPath, getBillingSignUpPath, getOrganizationBillingPath } from "@/lib/billingFlow";
 import { trackEvent } from "@/lib/tracking";
 
@@ -30,11 +30,12 @@ export function SignInCTA() {
   }}>{t(isSignedIn ? "My workspace" : "Sign in")}</button>;
 }
 
-export function PlanCTA({ planId, active, label }: { planId: CheckoutBillingPlanId; active: boolean; label: string }) {
+export function PlanCTA({ planId, label }: { planId: BillingPlanId; label: string }) {
   const { t } = usePublicText();
   const { isLoaded, isSignedIn } = useUser();
   const router = useRouter();
   const [pending, setPending] = useState(false);
+  const active = isCheckoutBillingPlanId(planId);
   async function choosePlan() {
     if (!isLoaded || !active || pending) return;
     trackEvent("landing_cta_clicked", { source: `landing_pricing_${planId.toLowerCase()}`, signed_in: Boolean(isSignedIn) });
@@ -48,6 +49,6 @@ export function PlanCTA({ planId, active, label }: { planId: CheckoutBillingPlan
     }
   }
   return <button type="button" className="marketing-button w-full" disabled={!isLoaded || !active || pending} aria-busy={pending} onClick={choosePlan}>
-    {t(pending ? "Opening your plan…" : active ? label : "Coming soon")}<ArrowRight size={16} aria-hidden="true" />
+    {t(pending ? "Opening your plan…" : active ? label : "Coming soon")}{active && <ArrowRight size={16} aria-hidden="true" />}
   </button>;
 }

@@ -179,10 +179,10 @@ describe("branch capability decisions", () => {
                 billingExperience: billingExperience({ viewer: { isOwner, canManageBilling: isOwner } }),
             }), capability);
             expect(decision.blocker).toBe("entitlement");
-            expect(decision.reason).toBe(isOwner
+            expect(decision.reason).toBe(plan === "Pro" ? "Pro is coming soon. WhatsApp automation is on hold." : isOwner
                 ? `Central needs the ${plan} plan for this feature.`
                 : `The owner needs to enable the ${plan} plan for Central.`);
-            expect(decision.recoveryHref).toBe(isOwner ? "/account/billing?organizationId=org_1&branchId=branch_1&returnTo=%2Fbranch%2Fbranch_1" : null);
+            expect(decision.recoveryHref).toBe(isOwner && plan !== "Pro" ? "/account/billing?organizationId=org_1&branchId=branch_1&returnTo=%2Fbranch%2Fbranch_1" : null);
             for (const language of ["hi", "hinglish"] as const) {
                 const translated = translateOwnedText(language, decision.reason!);
                 expect(translated).not.toBe(decision.reason);

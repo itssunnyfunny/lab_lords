@@ -101,7 +101,7 @@ test("manual fallback never records delivery and the queue fits a phone", async 
     await page.screenshot({ path: test.info().outputPath("renewals-queue.png"), fullPage: true });
     page.on("request", request => { if (request.method() !== "GET" && request.url().includes("/api/")) writes.push(request.url()); });
     await page.getByRole("button", { name: "Reminder options", exact: true }).first().click();
-    await expect(page.getByRole("button", { name: /Preview approved reminder/ })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /Preview approved reminder/ })).toHaveCount(0);
     await page.getByRole("button", { name: "Copy reminder", exact: true }).click();
     await expect(page.getByText("Copied for manual sharing. Delivery is not confirmed.", { exact: true })).toBeVisible();
     expect(writes).toEqual([]);

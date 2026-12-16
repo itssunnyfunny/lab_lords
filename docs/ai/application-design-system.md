@@ -1,5 +1,15 @@
 # Selected application presentation
 
+## Pro hold and recovery · 16 December 2026
+
+Use the server's cancellation action in Account Billing and the processing
+page. A status check and a cancellation retry have different consequences.
+Keep the unavailable plan labelled “Coming soon” and explain when the other
+plans become available. In saved setup, offer Basic and Standard only after
+the server confirms the rejection. Keep the original details visible.
+The shared `ApprovedPaymentReminderReview` keeps manual copy available during
+the hold and omits WhatsApp actions on both renewals and overdue fees.
+
 ## Desk workflows · 14 December 2026
 
 For short desk forms use `DeskAction` and `DeskField` from
@@ -550,4 +560,6 @@ The import workspace follows the active branch in all three plans. The switcher
 uses the authorized directory and resolves the destination before restoring a
 page or form. Account Billing keeps the selected organization and branch in the
 URL and labels its prices, operations and invoices with that scope.
+Use the visible catalogue to show plans and check checkout eligibility separately. A coming-soon plan keeps its label and a disabled action or static preview. Preserve the actual current plan on existing mandates. The [billing fixture](../../tests/billing-verification/billing.spec.ts) covers language, stale links and current plans. The [onboarding fixture](../../tests/onboarding-browser/onboarding.spec.ts) verifies the submitted trial and future plan.
+
 See [local verification and rollout](../billing/independent-branch-rollout.md).

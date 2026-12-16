@@ -92,14 +92,14 @@ test("unknown localized routes return real 404 responses and policies remain Eng
 test("language links preserve the page, plan, anchors, browser history and support draft without writes", async ({ page, context }) => {
   const writes: string[] = [];
   page.on("request", request => { if (/^(POST|PATCH|PUT|DELETE)$/.test(request.method()) && new URL(request.url()).pathname.startsWith("/api/")) writes.push(request.url()); });
-  await page.goto("/pricing?billingPlan=PRO&email=private#comparison");
+  await page.goto("/pricing?billingPlan=STANDARD&email=private#comparison");
   const hindi = await languageLink(page, "हिंदी");
-  await expect(hindi).toHaveAttribute("href", "/hi/pricing?billingPlan=PRO#comparison");
+  await expect(hindi).toHaveAttribute("href", "/hi/pricing?billingPlan=STANDARD#comparison");
   await hindi.focus(); await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/hi\/pricing\?billingPlan=PRO#comparison$/);
+  await expect(page).toHaveURL(/\/hi\/pricing\?billingPlan=STANDARD#comparison$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "hi-IN");
   await (await languageLink(page, "Hinglish")).click();
-  await expect(page).toHaveURL(/\/hinglish\/pricing\?billingPlan=PRO#comparison$/);
+  await expect(page).toHaveURL(/\/hinglish\/pricing\?billingPlan=STANDARD#comparison$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "hi-Latn-IN");
   await page.goBack(); await expect(page.locator("html")).toHaveAttribute("lang", "hi-IN");
   await page.goForward(); await expect(page.locator("html")).toHaveAttribute("lang", "hi-Latn-IN");
@@ -158,7 +158,9 @@ for (const locale of publicLocales) {
       const pricing = page.locator("#pricing");
       await expect(pricing).toHaveCount(1);
       for (const amount of ["₹99", "₹299", "₹499"]) await expect(pricing).toContainText(amount);
-      for (const plan of ["Basic", "Standard", "Pro"]) await expect(pricing.getByRole("button", { name: t("Choose {plan}", { plan }), exact: true })).toBeVisible();
+      for (const plan of ["Basic", "Standard"]) await expect(pricing.getByRole("button", { name: t("Choose {plan}", { plan }), exact: true })).toBeVisible();
+      await expect(pricing.getByRole("button", { name: t("Choose {plan}", { plan: "Pro" }), exact: true })).toHaveCount(0);
+      await expect(pricing.getByRole("button", { name: t("Coming soon"), exact: true })).toBeDisabled();
     }
     if (locale !== "en") {
       const pricing = page.locator("#pricing");
@@ -195,7 +197,7 @@ for (const locale of publicLocales) {
     });
   });
   test(`${locale}: selected plans retain their sign-up continuation`, async ({ page }) => {
-    for (const route of ["/", "/pricing"]) for (const [plan, label] of [["BASIC", "Basic"], ["STANDARD", "Standard"], ["PRO", "Pro"]] as const) {
+    for (const route of ["/", "/pricing"]) for (const [plan, label] of [["BASIC", "Basic"], ["STANDARD", "Standard"]] as const) {
       await page.goto(publicHref(locale, route));
       const button = page.getByRole("button", { name: t("Choose {plan}", { plan: label }), exact: true });
       await expect(button).toBeEnabled(); await button.click();

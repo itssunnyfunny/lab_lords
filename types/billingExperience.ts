@@ -44,6 +44,7 @@ export type BillingCustomerState =
   | "AUTHORIZATION_REQUIRED";
 
 export type BillingExperienceOperation = {
+  candidateCancellation?: "CHECK" | "RETRY";
   id: string;
   type: string;
   status: string;

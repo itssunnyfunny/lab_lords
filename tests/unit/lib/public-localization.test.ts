@@ -101,7 +101,8 @@ describe("public language contracts", () => {
     for (const path of ["/en", "/fr/pricing", "/HI", "/hi/unknown", "/hi/hi", "/hinglish/api", "/hi//pricing", "/hi/%2e%2e/app"]) expect(publicRoute(path)).toBeNull();
   });
   it("preserves equivalent pages, stable fragments and recognized plan choice without personal or redirect parameters", () => {
-    expect(languageHref("hinglish", "/hi/pricing", "?billingPlan=PRO&email=private&redirect=https://evil.test", "#comparison")).toBe("/hinglish/pricing?billingPlan=PRO#comparison");
+    expect(languageHref("hinglish", "/hi/pricing", "?billingPlan=PRO&email=private&redirect=https://evil.test", "#comparison")).toBe("/hinglish/pricing#comparison");
+    expect(languageHref("hinglish", "/hi/pricing", "?billingPlan=STANDARD&email=private&redirect=https://evil.test", "#comparison")).toBe("/hinglish/pricing?billingPlan=STANDARD#comparison");
     expect(languageHref("en", "/hi", "?billingPlan=BASIC", "#pricing")).toBe("/?billingPlan=BASIC#pricing");
     expect(languageHref("hi", "/privacy")).toBeNull();
     expect(languageHref("hi", "/pricing", "?billingPlan=evil", "#private%20data")).toBe("/hi/pricing");

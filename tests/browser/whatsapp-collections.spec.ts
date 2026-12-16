@@ -2,6 +2,7 @@ import fs from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { refreshDevelopmentSession } from "./helpers/development-session";
+import { WHATSAPP_RELEASE_HELD } from "@/lib/whatsappRelease";
 import {
   WHATSAPP_OPERATIONAL_CONSENT_POLICY_VERSION,
   WHATSAPP_OPERATIONAL_CONSENT_STATEMENT,
@@ -780,7 +781,7 @@ test("records individual and bounded bulk operational consent once per rapid act
   await assertNoSeriousAxeViolations(page, '[role="dialog"]');
 });
 
-test("previews and confirms the fixed manual reminder once, with an idempotency key", async ({ page }) => {
+test("offers manual drafts during the hold and queues approved reminders only after release", async ({ page }) => {
   await mockAccess(page, () => accessFixture());
   await mockBranchIdentity(page);
   const api = await mockOverdueCollections(page);
@@ -789,6 +790,15 @@ test("previews and confirms the fixed manual reminder once, with an idempotency 
   await expect(page.getByRole("heading", { level: 1, name: "Overdue collections" })).toBeVisible();
   await page.getByRole("checkbox", { name: "Select Aarav Synthetic's overdue payment" }).check();
   const preview = page.getByRole("button", { name: "Preview approved reminder (1)" });
+  if (WHATSAPP_RELEASE_HELD) {
+    await expect(preview).toHaveCount(0);
+    await page.getByRole("button", { name: "Draft selected (1)" }).click();
+    await expect(page.getByRole("button", { name: "Copy message" })).toBeEnabled();
+    expect(api.previewPosts).toBe(0);
+    expect(api.queuePosts).toBe(0);
+    await assertNoSeriousAxeViolations(page, "main");
+    return;
+  }
   await preview.evaluate((button: HTMLButtonElement) => {
     button.click();
     button.click();
@@ -853,8 +863,13 @@ test("keeps assignment owner-only and all consent or send mutations permission-g
 
   await page.goto(`/branch/${BRANCH_ID}/overdue`);
   await page.getByRole("checkbox", { name: "Select Aarav Synthetic's overdue payment" }).check();
-  await expect(page.getByText("Your role does not include this action.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Preview approved reminder (1)" })).toBeDisabled();
+  const preview = page.getByRole("button", { name: "Preview approved reminder (1)" });
+  if (WHATSAPP_RELEASE_HELD) {
+    await expect(preview).toHaveCount(0);
+  } else {
+    await expect(page.getByText("Your role does not include this action.")).toBeVisible();
+    await expect(preview).toBeDisabled();
+  }
   expect(attemptedMutations).toEqual([]);
 });
 });

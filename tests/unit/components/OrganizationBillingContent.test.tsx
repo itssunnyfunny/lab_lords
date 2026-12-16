@@ -66,8 +66,20 @@ describe("dedicated billing plan selection", () => {
         expect(render()).toContain("Staff invitations, roles and permission controls");
         expect(render()).toContain("AI reports");
         expect(render()).not.toContain("message drafting");
-        expect(render()).not.toContain(" — Standard or Pro");
-        expect(render(basic)).toContain(" — Standard or Pro");
+        expect(render()).not.toContain(" — Standard");
+        expect(render(basic)).toContain(" — Standard");
+    });
+
+    it("previews Pro without accepting new purchases even with stale catalogue data", () => {
+        const pro = publicBillingPlans().find(plan => plan.id === "PRO")!;
+        for (const card of [pro, { ...pro, active: true, comingSoon: false }]) {
+            const html = render(card);
+            expect(html).toContain("Coming soon");
+            expect(html).toContain("WhatsApp automation is on hold.");
+            expect(html).toContain('disabled=""');
+            expect(html).not.toContain("Upgrade to Pro");
+        }
+        expect(render(pro, { ...subscription, plan: "PRO" }, { ...experience, effectivePlan: "PRO" })).toContain("Current plan");
     });
 
     it("prevents competing changes while an undo, recovery or cancellation request is in flight", () => {

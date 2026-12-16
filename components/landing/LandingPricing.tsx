@@ -26,7 +26,7 @@ export async function LandingPricing({ showIntroduction = true, showComparisonLi
             <p className="marketing-eyebrow">{t("Simple monthly pricing")}</p>
             <h2 className="marketing-title mt-3">{t("Choose what your library needs.")}</h2>
             <p className="marketing-lead mt-4">{t(publicBranchBillingCopy.intro)}</p>
-            <p className="marketing-plan-note mt-3">{t("Eligible new owners can try Basic, Standard or Pro for 30 days. No card needed.")}</p>
+            <p className="marketing-plan-note mt-3">{t("Eligible new owners can try Basic or Standard for 30 days. No card needed.")}</p>
           </div>
         )}
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-6">
@@ -34,8 +34,8 @@ export async function LandingPricing({ showIntroduction = true, showComparisonLi
             <article key={plan.id} className="marketing-card flex flex-col p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-2xl font-semibold">{plan.shortName}</h2>
-                {plan.capabilities.some(capability => capability.id === "STAFF_CONTROLS" && capability.included) && (
-                  <span className="rounded-full border border-[color:var(--ui-panel-border)] px-3 py-1 text-xs font-medium">{t("For your team")}</span>
+                {(plan.comingSoon || plan.capabilities.some(capability => capability.id === "STAFF_CONTROLS" && capability.included)) && (
+                  <span className="rounded-full border border-[color:var(--ui-panel-border)] px-3 py-1 text-xs font-medium">{plan.comingSoon ? t("Coming soon") : t("For your team")}</span>
                 )}
               </div>
               <p className="mt-3 min-h-12 text-sm leading-6 text-[color:var(--text-secondary)]">
@@ -49,7 +49,7 @@ export async function LandingPricing({ showIntroduction = true, showComparisonLi
                 <p className="text-4xl font-semibold tracking-tight">{formatPrice(plan)}</p>
                 {!plan.custom && <p className="marketing-plan-note mt-2">{t("Per billable branch / month")}</p>}
               </div>
-              <PlanCTA planId={plan.id} active={plan.active} label={t("Choose {plan}", { plan: plan.shortName })} />
+              <PlanCTA planId={plan.id} label={plan.comingSoon ? t("Coming soon") : t("Choose {plan}", { plan: plan.shortName })} />
               {!summary && <><h3 className="mb-4 mt-8 border-t border-[color:var(--ui-panel-border)] pt-6 text-sm font-semibold">{t("What's included?")}</h3>
               <ul className="space-y-3">
                 {plan.capabilities.map(capability => (

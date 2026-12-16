@@ -15,7 +15,7 @@ import {
 } from "@/services/defaultShifts";
 import { generateSeatLabelsForSeatCount, type SeatNumberingConfig } from "@/lib/seatNumbering";
 import { OwnerTrialService } from "@/services/ownerTrial.service";
-import { isCheckoutBillingPlanId, type CheckoutBillingPlanId } from "@/lib/billingPlans";
+import { isBillingPlanId, isCheckoutBillingPlanId, PRO_COMING_SOON, type CheckoutBillingPlanId } from "@/lib/billingPlans";
 import { hashOnboardingRequest, invalidOnboardingRequest, normalizeOnboardingKey, OnboardingRequestError } from "@/lib/onboardingRequest";
 
 interface CreateNetworkParams {
@@ -53,11 +53,11 @@ export class OnboardingService {
     static async createNetwork(params: CreateNetworkParams) {
         const idempotencyKey = normalizeOnboardingKey(params.idempotencyKey);
         const { userId, orgData, branchData } = params;
-        if (!isCheckoutBillingPlanId(params.selectedPostTrialPlan)) {
-            throw invalidOnboardingRequest("Choose Basic, Standard or Pro as the post-trial plan.");
+        if (!isBillingPlanId(params.selectedPostTrialPlan)) {
+            throw invalidOnboardingRequest("Choose Basic or Standard as the post-trial plan.");
         }
-        if (params.trialPlan !== undefined && !isCheckoutBillingPlanId(params.trialPlan)) {
-            throw invalidOnboardingRequest("Choose Basic, Standard or Pro for your trial.");
+        if (params.trialPlan !== undefined && !isBillingPlanId(params.trialPlan)) {
+            throw invalidOnboardingRequest("Choose Basic or Standard for your trial.");
         }
         if (params.trialPlan !== undefined) {
             if (!Array.isArray(params.shifts) || params.shifts.length === 0 || !Array.isArray(params.multiShifts)) {
@@ -150,6 +150,12 @@ export class OnboardingService {
             if (ownedOrganization) {
                 throw new OnboardingRequestError("ORGANIZATION_ALREADY_EXISTS",
                     "Your account already owns an organization. Open it to manage branches.", 409);
+            }
+            // Only this locked, receipt-free and workspace-free outcome lets
+            // the browser replace a frozen command with a new plan and key.
+            if (!isCheckoutBillingPlanId(params.selectedPostTrialPlan)
+                || (params.trialPlan !== undefined && !isCheckoutBillingPlanId(params.trialPlan))) {
+                throw new OnboardingRequestError("ONBOARDING_PLAN_UNAVAILABLE", PRO_COMING_SOON, 409);
             }
             await tx.user.update({
                 where: { id: userId },

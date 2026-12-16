@@ -48,7 +48,7 @@ const areas = [
         "Shared editor boundaries", "waiting-list-retry desk-controls whatsapp-controls"],
     [/dashboard(?!-features)|\/branch\/[^/]+\/page\./i, "Dashboard", "dashboard-responsive mobile-workspace"],
     [/account|preferences/i, "Account", "account sidebar"],
-    [/whatsapp/i, "WhatsApp", "whatsapp-controls"],
+    [/whatsapp/i, "WhatsApp", "whatsapp-controls draft-choices"],
     [/receipt/i, "Receipts", "completion-receipts"],
     [/dialog|modal|confirm|drawer|button|shared-ui|globals|theme|tokens|foundation|fonts|i18n|mobile-forms|datatable|apppanel/i,
         "Shared surfaces", "choice-controls date-fields card-details sidebar mobile-shift-removal mobile-administration"],
@@ -121,6 +121,12 @@ function review(args) {
     if (has("tests/shared-system/check-presentation.mjs")) {
         console.log("Inspect untracked additions manually. The palette guard checks tracked changes only.");
         console.log("node tests/shared-system/check-presentation.mjs " + base);
+    }
+    if (ui.some(path => /billing|branchcapabilities|createbranchdialog|onboardingwizard|i18n\/onboarding/i.test(path))) {
+        for (const [directory, spec] of [["billing-verification", "billing.spec.ts"], ["onboarding-browser", "onboarding.spec.ts"]]) {
+            const fixture = "tests/" + directory + "/playwright.config.ts";
+            if (has(fixture) && has("tests/" + directory + "/" + spec)) console.log(runner + "pnpm exec playwright test --config " + fixture + " " + spec);
+        }
     }
     const shared = "tests/shared-system/playwright.config.ts";
     if (has(shared) || has(config)) {

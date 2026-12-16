@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { formWarningBannerClass } from "@/components/ui/formSurface";
 import { pageInsetSurfaceClass } from "@/components/ui/pageSurface";
 import { cn } from "@/lib/utils";
+import { WHATSAPP_RELEASE_HELD } from "@/lib/whatsappRelease";
 import {
   whatsapp,
   type WhatsAppManualQueueResult,
@@ -121,7 +122,7 @@ type ReminderReviewProps = { branchId: string; paymentIds: readonly string[]; ca
 
 export function ApprovedPaymentReminderReview(props: ReminderReviewProps) {
   const workspace = useWorkspaceAccess();
-  if (workspace?.presentation === "simple") return null;
+  if (WHATSAPP_RELEASE_HELD || workspace?.presentation === "simple") return null;
   return <PaymentReminderReviewContent {...props} />;
 }
 

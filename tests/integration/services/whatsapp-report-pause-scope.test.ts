@@ -7,7 +7,9 @@ import {
 import { WhatsAppReportService } from "@/services/whatsappReport.service";
 import { createBranch, createOrg, createSaasSubscription, createStaff, createUser } from "@/tests/factories";
 import { disconnectDatabase, resetDatabase, testPrisma } from "@/tests/setup/db";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/whatsappRelease", () => ({ WHATSAPP_RELEASE_HELD: false }));
 
 const NOW = new Date("2026-09-30T15:30:00.000Z");
 const REPORT_ENV = {
