@@ -259,6 +259,15 @@ export function UpdateAllocationDialog({
     if (!isOpen) return null;
 
     const shiftSummary = shiftSelectionLabel(shiftChoices ?? [], selectedShiftIds, selectedMultiShiftId);
+    // No proposed seat and the existing seat both leave the allocation in place.
+    // A bundle is distinct from selecting the same primary shifts independently.
+    const selectionChanged = (selectedSeatId !== null && selectedSeatId !== currentSeatId) ||
+        selectedMultiShiftId !== currentMultiShiftId ||
+        selectedShiftIds.length !== currentShiftIds.length ||
+        selectedShiftIds.some(id => !currentShiftIds.includes(id));
+    const hasChanges = submitting || moveUncertain || (allocationUpdated
+        ? !!pendingFeeBody.current
+        : selectionChanged || linkFeeToSelection || newFee !== "");
 
     return (
         <Dialog
@@ -286,6 +295,7 @@ export function UpdateAllocationDialog({
                 </>
             )}
         >
+            <div data-workspace-editor data-workspace-dirty={hasChanges}>
                 {moveUncertain && <p role="status" className={formHelpTextClass}>
                     {t("The seat change could not be confirmed. Check the saved change before making another selection.")}
                 </p>}
@@ -365,6 +375,7 @@ export function UpdateAllocationDialog({
                             <LocalizedError error={submitError} />
                         </div>
                     )}
+            </div>
         </Dialog>
     );
 }

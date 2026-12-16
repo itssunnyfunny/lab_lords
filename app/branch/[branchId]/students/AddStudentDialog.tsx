@@ -44,6 +44,7 @@ export function AddStudentDialog({
     const savedStudent = useRef<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [defaultAdmissionFee, setDefaultAdmissionFee] = useState<number | undefined>(undefined);
     const [formData, setFormData] = useState<CreateStudentDto>({
         name: "",
         phone: "",
@@ -69,6 +70,7 @@ export function AddStudentDialog({
         if (!isOpen) {
             setError(null);
             resetFieldErrors();
+            setDefaultAdmissionFee(undefined);
             setFormData({ name: "", phone: "", monthlyFee: undefined, admissionFee: undefined });
             setWantsAllocation(false);
             setSelectedShiftIds([]);
@@ -82,11 +84,14 @@ export function AddStudentDialog({
 
     useEffect(() => {
         if (!isOpen) return;
+        let active = true;
         async function loadBranchDefaults() {
             try {
                 const res = await fetch(`/api/branches/${branchId}`);
                 if (!res.ok) return;
                 const branch = await res.json();
+                if (!active) return;
+                setDefaultAdmissionFee(branch.defaultAdmissionFee ?? undefined);
                 setFormData(prev => ({
                     ...prev,
                     admissionFee: prev.admissionFee ?? branch.defaultAdmissionFee ?? undefined,
@@ -96,6 +101,7 @@ export function AddStudentDialog({
             }
         }
         loadBranchDefaults();
+        return () => { active = false; };
     }, [branchId, isOpen]);
 
     useEffect(() => {
@@ -119,6 +125,10 @@ export function AddStudentDialog({
     }, [feeLinkLabel]);
 
     if (!isOpen) return null;
+
+    const hasChanges = isLoading || !!createdStudentId || wantsAllocation ||
+        !!formData.name || !!formData.phone || formData.monthlyFee !== undefined ||
+        formData.admissionFee !== defaultAdmissionFee;
 
     const validateForm = () => {
         const errors: Partial<Record<"name" | "phone" | "monthlyFee" | "admissionFee" | "allocation", string>> = {};
@@ -282,6 +292,7 @@ export function AddStudentDialog({
         >
                     <form
                         id="add-student-form"
+                        data-workspace-dirty={hasChanges}
                         autoComplete="off"
                         onSubmit={handleSubmit}
                         noValidate

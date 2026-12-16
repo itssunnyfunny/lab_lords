@@ -299,6 +299,12 @@ export function AllocateSeatDialog({
     const effectiveStudentId = preselectedStudentId ?? studentId;
     const effectiveStudentName = studentName;
     const hasStudent = !!effectiveStudentId;
+    const hasChanges = submitting || !!pendingFeeBody || linkFeeToSelection ||
+        effectiveStudentId !== (preselectedStudentId ?? "") ||
+        selectedSeatId !== (preselectedSeatId ?? null) ||
+        selectedMultiShiftId !== (preselectedMultiShiftId ?? null) ||
+        selectedShiftIds.length !== (preselectedShiftIds?.length ?? 0) ||
+        selectedShiftIds.some(id => !preselectedShiftIds?.includes(id));
     const validation = validateForm();
     const studentError = visibleError("student", validation.errors);
     const selectionError = visibleError("selection", validation.errors);
@@ -344,7 +350,7 @@ export function AllocateSeatDialog({
                 </>
             )}
         >
-                <div key={effectiveStudentId} data-workspace-editor>
+                <div key={effectiveStudentId} data-workspace-editor data-workspace-dirty={hasChanges}>
                     {students === null && <p role="status" className={formHelpTextClass}>{t("Loading students")}</p>}
                     {studentOptionsError && (
                         <div role="alert" className={cn("flex items-center justify-between gap-3 p-3 text-sm", formErrorBannerClass)}>
