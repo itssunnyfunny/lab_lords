@@ -33,6 +33,7 @@ import { BasicDrafts } from "./BasicDrafts";
 import { BasicDialog } from "./BasicDialog";
 import { StudentEnrollmentHistory } from "@/components/students/StudentEnrollmentHistory";
 import { parseStudentRejoiningDate, validateStudentRejoiningDate } from "@/utils/studentRejoiningDate";
+import { parseNullableTime, timesOverlap } from "@/utils/shiftTime";
 import { BasicAdmissionReview } from "./BasicAdmissionReview";
 import "@/styles/basic-product.css";
 import "@/styles/basic-workspace.css";
@@ -131,8 +132,18 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const disabled = operation.pending || !!operation.saved || blocked;
     const selected = data?.allocationStudents.find(s=>s.id===selectedStudent);
     const currentStudent = data?.students.find(s=>s.id===studentId);
-    const sourceAllocation = activeAllocations(selected).find(a=>a.id===source);
-    const sourceRows = sourceAllocation ? activeAllocations(selected).filter(a=>a.id===source || (sourceAllocation.multiShiftId && a.multiShiftId===sourceAllocation.multiShiftId && a.seatId===sourceAllocation.seatId)) : [];
+    const assignments = activeAllocations(selected);
+    const sourceAllocation = assignments.find(row => row.id === source);
+    const sourceRows = sourceAllocation ? [sourceAllocation, ...assignments.filter(row =>
+        row.id !== source && sourceAllocation.multiShiftId && row.multiShiftId === sourceAllocation.multiShiftId
+        && row.seatId === sourceAllocation.seatId,
+    )] : [];
+    // A refresh can reorder siblings. Keep the chosen ID in both the dropdown and the move request.
+    const allocationOptions = assignments.filter((row, i, all) => {
+        if (!row.multiShiftId) return true;
+        if (sourceRows.includes(row)) return row.id === source;
+        return all.findIndex(other => other.multiShiftId === row.multiShiftId && other.seatId === row.seatId) === i;
+    });
     const activeShifts = data?.shifts.filter(item => item.status === "ACTIVE") ?? [];
     const currentShift = activeShifts.find(item => item.id === shift) ?? activeShifts[0];
     const activeShift = currentShift?.id ?? "";
@@ -147,8 +158,19 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         if (staleSource) setSource("");
         setNotice(t.owned("The allocation changed. Choose a seat again."));
     }
-    const shiftTaken = activeAllocations(selected).some(row => row.shiftId === activeShift
-        && !sourceRows.some(sourceRow => sourceRow.id === row.id));
+    // Bundled components may overlap each other. Only compare the student's
+    // other seats against the requested times, as the allocation service does.
+    const targetShifts = sourceAllocation?.multiShiftId
+        ? sourceRows.map(row => row.shift)
+        : currentShift ? [currentShift] : [];
+    const shiftTaken = assignments.find(row => {
+        if (sourceRows.includes(row)) return false;
+        const existing = (sourceAllocation ? data?.shifts : activeShifts)?.find(item => item.id === row.shiftId);
+        return targetShifts.some(target => row.shiftId === target.id || (existing && timesOverlap(
+            parseNullableTime(target.startTime), parseNullableTime(target.endTime),
+            parseNullableTime(existing.startTime), parseNullableTime(existing.endTime),
+        )));
+    });
     const readyToAssign = !loading && !seatLocked && !sameSeat && !shiftTaken && seat?.shiftId === activeShift && !!selected && !!activeShift
         && !staleSource && availability?.shift === activeShift;
     const phones = new Map(area === "seats" && can("studentsView") ? data?.students.map(s => [s.id, s.phone]) : []);
@@ -270,7 +292,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         if (source === id) return;
         setSource(id);
         setSeat(null);
-        const row = activeAllocations(selected).find(a => a.id === id);
+        const row = assignments.find(a => a.id === id);
         if (row) setShift(row.shiftId);
     }
     async function assign() {
@@ -536,18 +558,18 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                                     options={[{ value: "", label: t.owned("Choose a student") }, ...data.allocationStudents.map(s => ({
                                         value: s.id, label: s.name, description: phones.get(s.id) || undefined,
                                     }))]} />
-                                {selected && activeAllocations(selected).length > 0 && <AppSelect label={t.owned("Allocation to change")}
+                                {selected && allocationOptions.length > 0 && <AppSelect label={t.owned("Allocation to change")}
                                     value={sourceAllocation?.id ?? ""} disabled={seatLocked} onValueChange={chooseSource}
                                     options={[
                                         { value: "", label: t.owned("Add a shift and keep current seats") },
-                                        ...activeAllocations(selected)
-                                            .filter((row, i, all) => !row.multiShiftId || all.findIndex(other =>
-                                                other.multiShiftId === row.multiShiftId && other.seatId === row.seatId) === i)
+                                        ...allocationOptions
                                             .map(row => ({ value: row.id, label: row.seat.label + " · " + (row.multiShift?.name ?? row.shift.name) })),
                                     ]} />}
                                 {sourceAllocation?.multiShiftId && <p className="bp-subtle">{t.owned("This change keeps every shift in the existing allocation together.")}</p>}
                                 {shiftTaken && <p className="bp-subtle" role="status">
-                                    {t.owned("This student already has a seat in this shift. Choose another shift or change the existing seat.")}
+                                    {shiftTaken.shiftId === activeShift
+                                        ? t.owned("This student already has a seat in this shift. Choose another shift or change the existing seat.")
+                                        : t.owned("This student's seat in {shift} overlaps the selected time. Choose another shift or change the existing seat.", { shift: shiftTaken.shift.name })}
                                 </p>}
                                 {sameSeat && <p className="bp-subtle" role="status">{t.owned("Choose a different seat or shift.")}</p>}
                                 {phoneLayout && !seat ? (

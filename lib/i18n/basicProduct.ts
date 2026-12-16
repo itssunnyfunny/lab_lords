@@ -1,4 +1,5 @@
 export const basicProductMessages = {
+"This student's seat in {shift} overlaps the selected time. Choose another shift or change the existing seat.":["इस विद्यार्थी की {shift} शिफ्ट का समय चुने हुए समय से टकराता है। दूसरी शिफ्ट चुनें या मौजूदा सीट बदलें।","Is student ki {shift} shift ka samay chune hue samay se takrata hai. Doosri shift chunein ya maujooda seat badlein."],
 "You no longer have access to student records. Ask someone with access to check this admission before submitting it again.":[
     "अब आप विद्यार्थी के रिकॉर्ड नहीं देख सकते। प्रवेश दोबारा भेजने से पहले किसी अधिकृत व्यक्ति से इसकी जाँच करवाएँ।",
     "Ab aap student records nahi dekh sakte. Admission dobara submit karne se pehle kisi aise vyakti se check karwa lein jiske paas access hai."

@@ -215,7 +215,10 @@ test("Basic seat selection from overview requires a single confirmation to leave
 });
 
 async function basicBundleFixture(page: Page) {
-    const shifts = ["Morning", "Afternoon", "Evening"].map(name => ({ id: name.toLowerCase(), name, status: "ACTIVE" }));
+    const shifts = [
+        ["Morning", "06:00", "12:00"], ["Afternoon", "12:00", "18:00"], ["Evening", "18:00", "22:00"],
+        ["Late afternoon", "17:00", "19:00"], ["Full day", "00:00", "00:00"],
+    ].map(([name, startTime, endTime]) => ({ id: name.toLowerCase().replace(" ", "-"), name, startTime, endTime, status: "ACTIVE" }));
     const multiShift = { id: "bundle", name: "Morning + Afternoon" };
     const student = {
         id: "meera", name: "Meera Singh", status: "ACTIVE", monthlyFee: 1000,
@@ -249,7 +252,7 @@ async function basicBundleFixture(page: Page) {
         await expect(evening).toBeDisabled();
         await expect(page.getByRole("button", { name: "Seat B5, Occupied" })).toBeDisabled();
     }
-    return { beginMove, allocation, evening, writes };
+    return { beginMove, allocation, evening, writes, student };
 }
 
 test("Basic leaves a bundled move behind when opening Evening availability from Overview", async ({ page }) => {
@@ -293,6 +296,49 @@ test("Basic clears a previous move on profile re-entry and browser Back and Forw
     await expect(page.getByRole("combobox", { name: "Student", exact: true })).toHaveText("Choose a student");
     await expect(allocation).toHaveCount(0);
     await expect(evening).toBeEnabled();
+    expect(writes).toEqual([]);
+});
+
+test("Basic preserves the selected bundle when a roster refresh reorders its shifts", async ({ page }) => {
+    const { beginMove, allocation, evening, writes, student } = await basicBundleFixture(page);
+    let reordered = false;
+    await page.route("**/api/branches/pilot/access", async route => {
+        const response = await route.fetch({ maxRetries: 2 });
+        const access = await response.json();
+        if (reordered) access.branchName = "Renamed library";
+        await route.fulfill({ response, json: access });
+    });
+    await readyBasic(page, "seats");
+    await chooseBasicStudent(page, "Meera Singh");
+    await beginMove();
+    student.seatAllocations.reverse();
+    student.name = "Meera Joshi";
+    reordered = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("billing-access-changed")));
+    await expect(page.getByRole("combobox", { name: "Student", exact: true })).toHaveText("Meera Joshi");
+    await expect(allocation).toHaveText("A1 · Morning + Afternoon");
+    await expect(evening).toBeDisabled();
+    await allocation.click();
+    await expect(page.getByRole("option", { name: "A1 · Morning + Afternoon" })).toHaveCount(1);
+    expect(writes).toEqual([]);
+});
+
+test("Basic blocks overlapping student shifts but permits adjacent times", async ({ page }) => {
+    const { evening, writes } = await basicBundleFixture(page);
+    await readyBasic(page, "seats");
+    await chooseBasicStudent(page, "Meera Singh");
+    const pick = page.getByRole("button", { name: "Seat B5, Available" });
+    const assign = page.getByRole("button", { name: "Assign seat", exact: true });
+    await page.getByRole("button", { name: /^Late afternoon/ }).click();
+    await pick.click();
+    await expect(page.getByText(/seat in Afternoon overlaps the selected time/)).toBeVisible();
+    await expect(assign).toBeDisabled();
+    await page.getByRole("button", { name: /^Full day/ }).click();
+    await pick.click();
+    await expect(assign).toBeDisabled();
+    await evening.click();
+    await pick.click();
+    await expect(assign).toBeEnabled();
     expect(writes).toEqual([]);
 });
 
