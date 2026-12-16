@@ -35,6 +35,7 @@ import { parseStudentRejoiningDate, validateStudentRejoiningDate } from "@/utils
 import { BasicAdmissionReview } from "./BasicAdmissionReview";
 import "@/styles/basic-product.css";
 import "@/styles/basic-forms.css";
+import "@/styles/basic-seats.css";
 import "@/styles/basic-fees.css";
 import { useBasicNavigationGuard } from "./useBasicNavigationGuard";
 import { accountBillingHref } from "@/lib/accountNavigation";

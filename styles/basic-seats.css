@@ -1,0 +1,149 @@
+/* Basic overview and assignment share the same seat map. */
+.bp-prototype .bp-seat-panel > header {
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-bottom: 14px;
+}
+.bp-map-count {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    font-size: 14px;
+    color: var(--bp-ink);
+}
+.bp-map-count strong {
+    font-size: 16px;
+    color: var(--bp-green);
+    font-variant-numeric: tabular-nums;
+}
+
+.bp-prototype .bp-seat-panel .bp-shifts {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: 8px;
+    margin-bottom: 16px;
+}
+.bp-prototype .bp-seat-panel .bp-shifts button {
+    display: grid;
+    place-content: center;
+    min-width: 0;
+    padding: 10px 8px;
+    min-height: 64px;
+    text-align: center;
+    overflow-wrap: anywhere;
+    border-radius: var(--ui-radius-control);
+}
+.bp-prototype .bp-seat-panel .bp-shifts strong {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.35;
+    font-weight: 600;
+}
+.bp-shifts strong svg {
+    display: inline;
+    vertical-align: text-bottom;
+    margin-inline-end: 4px;
+}
+.bp-prototype .bp-seat-panel .bp-shifts small {
+    margin-top: 3px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+    color: inherit;
+}
+.bp-prototype .bp-seat-panel .bp-shifts button[aria-pressed="true"],
+.bp-prototype .bp-seat-panel .ui-seat-find button[aria-pressed="true"],
+.bp-prototype .bp-seat-panel .bp-seat-grid button.is-selected {
+    color: var(--bp-paper);
+    background: var(--bp-green);
+    border-color: var(--bp-green);
+    box-shadow: none;
+}
+
+.bp-prototype .bp-seat-panel .ui-seat-find {
+    margin-bottom: 14px;
+    --ui-form-input-text: var(--bp-ink);
+    --ui-form-input-border: color-mix(in srgb, var(--bp-muted) 55%, var(--bp-paper));
+    --ui-form-input-focus-border: var(--bp-green);
+    --text-secondary: var(--bp-ink);
+}
+.bp-prototype .bp-seat-panel .ui-seat-find input { font-size: 16px; }
+.bp-prototype .bp-seat-panel .ui-seat-find button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-weight: 600;
+}
+.bp-map-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    color: var(--bp-ink);
+}
+.bp-map-key span { display: inline-flex; align-items: center; gap: 5px; }
+.bp-prototype .bp-seat-panel svg { flex: none; }
+
+.bp-prototype .bp-seat-panel .bp-seat-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 3.5rem), 1fr));
+    align-items: start;
+    gap: 8px;
+}
+.bp-prototype .bp-seat-panel .bp-seat-grid[data-repairs="true"] {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.75rem), 1fr));
+}
+.bp-prototype .bp-seat-grid button[aria-pressed] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0 3px;
+    min-width: 0;
+    min-height: 48px;
+    padding: 8px 4px;
+    border: 1px solid color-mix(in srgb, var(--bp-green) 40%, var(--bp-paper));
+    border-radius: var(--ui-radius-control);
+    background: var(--ui-form-input-bg);
+    color: var(--bp-green);
+    font-size: 15px;
+    line-height: 1.35;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.bp-prototype .bp-seat-grid button[aria-pressed]:disabled {
+    cursor: default;
+    opacity: 1;
+    box-shadow: none;
+}
+.bp-prototype .bp-seat-grid button.is-occupied {
+    color: var(--bp-ink);
+    background: var(--bp-line);
+    border-style: dashed;
+}
+.bp-prototype .bp-seat-grid button.is-repair {
+    color: var(--bp-ink);
+    background: var(--ui-tone-danger-bg);
+    border-color: var(--ui-tone-danger-border);
+}
+
+.bp-seat-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 5px;
+}
+.bp-seat-tools[data-blocked="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.bp-prototype .bp-seat-tools .ui-repair-control button {
+    min-height: 44px;
+    padding: 6px;
+    border-radius: var(--ui-radius-control);
+    font-size: 14px;
+    line-height: 1.4;
+}
