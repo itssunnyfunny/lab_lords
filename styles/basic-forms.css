@@ -1,0 +1,220 @@
+/* Field groups size to the available dialog or setup panel, including drawers. */
+.bp-editor-fields, .bp-student-editor, .bp-status-editor, .bp-admission-review {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.bp-prototype :is(.bp-editor-fields, .bp-editor-pair) .bp-editor-field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    color: var(--bp-ink);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+.bp-prototype .bp-editor-field > label:not(.bp-search) {
+    display: block;
+    color: inherit;
+    font: inherit;
+}
+.bp-prototype .bp-editor-field input, .bp-prototype label.bp-editor-field input {
+    min-width: 0;
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 12px;
+    color: var(--bp-ink);
+    background: var(--ui-form-input-bg);
+    border: 1px solid color-mix(in srgb, var(--bp-muted) 48%, var(--bp-paper));
+    border-radius: 9px;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+.bp-prototype .bp-editor-field input:focus {
+    border-color: var(--bp-green);
+    outline: 2px solid var(--bp-green);
+    outline-offset: 2px;
+}
+.bp-prototype .bp-editor-field input[aria-invalid="true"] {
+    border-color: var(--ui-tone-danger-emphasis, currentColor);
+}
+.bp-editor-field .bp-money-input > span {
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 16px;
+    color: var(--bp-ink);
+    pointer-events: none;
+}
+.bp-editor-pair {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    align-items: start;
+}
+.bp-editor-fees {
+    padding-top: 16px;
+    border-top: 1px solid var(--bp-line);
+}
+.bp-prototype .bp-editor-help, .bp-prototype .bp-editor-field small {
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.5;
+    color: color-mix(in srgb, var(--bp-muted) 68%, var(--bp-ink));
+}
+.bp-prototype :is(.bp-editor-fields, .bp-student-editor, .bp-status-editor) .bp-error {
+    font-size: 14px;
+    font-weight: 500;
+}
+.bp-prototype .bp-editor-actions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 16px 0 0;
+    background: transparent;
+    border-top: 1px solid var(--bp-line);
+    border-radius: 0;
+}
+.bp-prototype :is(.bp-editor-actions, .bp-student-editor, .bp-review-card, .bp-editor-fields) .bp-button {
+    min-height: 46px;
+    min-width: 0;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: break-word;
+    font-size: 15px;
+    line-height: 1.4;
+    font-weight: 600;
+    padding: 10px 14px;
+}
+.bp-prototype .bp-editor-actions svg { flex: none; }
+.bp-prototype .bp-editor-actions .bp-end-enrollment {
+    color: var(--ui-tone-danger-emphasis);
+    border-color: currentColor;
+    background: var(--ui-tone-danger-subtle);
+}
+.bp-prototype .bp-editor-actions .bp-end-enrollment:hover:not(:disabled) {
+    background: var(--ui-tone-danger-icon);
+}
+.bp-editor-caution, .bp-status-person, .bp-draft-note, .bp-seat-preview {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    color: var(--ui-tone-success-emphasis);
+    background: var(--ui-tone-success-subtle);
+}
+.bp-editor-caution {
+    align-items: flex-start;
+    color: var(--bp-ink);
+    background: var(--ui-tone-warning-subtle);
+    border: 1px solid var(--ui-tone-warning-outline);
+}
+.bp-editor-caution svg { color: var(--ui-tone-warning-emphasis); margin-top: 2px; }
+.bp-editor-caution svg, .bp-status-person svg, .bp-setup-panel h2 svg { flex: none; }
+.bp-status-editor, .bp-admission-review { margin-bottom: 16px; font-size: 15px; }
+.bp-prototype .bp-status-editor label:not(.bp-search) {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+.bp-status-person, .bp-prototype .bp-admission-review h3, .bp-review-card strong {
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.35;
+}
+.bp-review-card {
+    display: grid;
+    gap: 12px;
+    border: 1px solid var(--bp-line);
+    border-radius: 12px;
+    padding: 14px;
+    background: var(--ui-form-input-bg);
+}
+.bp-review-card dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    padding-block: 8px;
+    border-top: 1px solid var(--bp-line);
+}
+.bp-review-card dd { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bp-review-card dl > div:last-child { padding-bottom: 0; }
+
+.bp-setup-grid {
+    container: bp-setup / inline-size;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+    gap: 18px;
+    min-width: 0;
+}
+.bp-setup-panel {
+    min-width: 0;
+    padding: clamp(14px, 2vw, 24px);
+    border: 1px solid var(--bp-line);
+    border-radius: 14px;
+    background: var(--ui-form-input-bg);
+    overflow-wrap: anywhere;
+}
+.bp-prototype .bp-setup-panel h2, .bp-prototype .bp-editor-fields legend {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 16px;
+    font-family: inherit;
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--bp-ink);
+}
+.bp-prototype .bp-editor-fields legend { font-size: 17px; margin-bottom: 12px; }
+.bp-prototype .bp-setup-panel .bp-editor-fields > button { justify-self: start; }
+.bp-seat-preview {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    color: var(--bp-green);
+    background: color-mix(in srgb, var(--bp-green) 6%, var(--bp-paper));
+    font-variant-numeric: tabular-nums;
+}
+.bp-setup-shifts {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 24px;
+    align-items: start;
+}
+@container bp-setup (min-width: 754px) {
+    .bp-setup-shifts:has(.bp-shift-editor) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.bp-setup-shifts h2 { grid-column: 1 / -1; }
+.bp-shift-list:empty { display: none; }
+.bp-shift-list { margin-bottom: 16px; }
+.bp-shift-editor { border-top: 1px solid var(--bp-line); }
+.bp-shift-editor:last-child { border-bottom: 1px solid var(--bp-line); }
+.bp-shift-editor summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 18px;
+    align-items: center;
+    list-style: none;
+    gap: 10px;
+    padding: 12px 4px;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+}
+.bp-shift-editor summary::-webkit-details-marker { display: none; }
+.bp-shift-editor summary strong { display: block; font-size: 16px; }
+.bp-shift-editor summary:focus-visible { outline: 2px solid var(--bp-green); outline-offset: 2px; }
+.bp-shift-editor summary:hover { color: var(--bp-green); }
+.bp-shift-editor[open] > summary svg { transform: rotate(180deg); }
+.bp-shift-editor form { padding: 4px 4px 16px; }
+
+@media (max-width: 540px) {
+    .bp-prototype .bp-editor-actions { flex-direction: column-reverse; align-items: stretch; gap: 8px; }
+    .bp-prototype .bp-setup-panel .bp-editor-fields > button { justify-self: stretch; }
+    .bp-editor-fields, .bp-status-editor, .bp-admission-review, .bp-student-editor { gap: 13px; }
+}

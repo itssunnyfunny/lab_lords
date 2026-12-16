@@ -1,5 +1,89 @@
 # Application page-family migration
 
+## Basic review fixes · 16 December 2026
+
+Compared with `57ed170b`, leaving Seats clears the student, source and
+destination of a move. A new Overview selection keeps its requested shift.
+Fees separate the overdue portion from total remaining dues. The Basic
+workspace loads waived rows through the existing payments permission and
+merges them by ID, keeping the waiver when the reads overlap. Student and
+fee searches accept local phone prefixes. If student access is revoked,
+staff can explicitly close uncertain admission recovery and keep the draft
+without viewing student details or replaying the request.
+
+Scoped ESLint, 46 unit cases, the presentation guard, production build and
+18 authenticated Basic browser cases passed. The initial desktop test tried
+to navigate before restored access reached the roster. After waiting for the
+roster response, 76 checks passed at 390 and 1440px and four cases skipped
+inapplicable widths. The 12 focused checks at 320 and 834px passed. The
+local comparison covers seven paired examples at all four widths. Commands
+and local evidence are in `test-results/basic-review-310/checks.md`.
+
+No changes to public features, plans, prices or limits require new wording
+on Home, Features, Pricing or FAQ. Owner acceptance and release are pending.
+
+### Basic audit after the main update
+
+The audit starts at `bc974c8c`. Profile edits preserve untouched fields after a
+refresh. Setup recovery checks the actual shift and its normalized times.
+Seat moves retain the selected bundle, check other shift times and reload
+after a conflicting booking or repair. Staff can distinguish a replayed move
+from the current allocation.
+
+Payment drafts require review when the list of dues or balances changes.
+A missing response keeps the operation key. Collection requests include the
+existing signed-in account check. A viewer can look up a receipt after losing
+collection access. Unrelated work preserves deferred payment and move keys.
+A failed refresh keeps active Basic editors open with a retry action.
+Historical payments without receipts are labelled, and closing the receipt
+prevents a delayed download.
+
+Scoped lint, the presentation guard and 48 unit cases passed. Focused browser
+checks at 390 and 1440px exercised interrupted writes, permission changes,
+QR settings, altered dues and disputed seat moves. Local regression results,
+authenticated checks and paired samples are tracked separately under
+`test-results/basic-audit-310/`. No public capability, price, limit or plan
+changed. Home, Features, Pricing and FAQ need no wording change. Owner review
+and release remain pending.
+
+## Basic daily work on phones and desktop · 16 December 2026
+
+Compared with `59358fd7`, the four Basic destinations still use the Basic
+palette, navigation and services. Overview links to the records behind the
+counts. The student list keeps filters across profile visits. Profiles group
+seat and shift information, monthly fees and outstanding dues. Student and
+setup forms explain invalid values in place and keep independent drafts.
+
+Seat selection works in either order for an unseated student. Changing the
+student, shift or source allocation invalidates the old seat. A long map has
+search and availability filters, plus repair controls for authorized staff.
+The shared choice control handles student and allocation selection. A recovered
+assignment refreshes the map without posting it again.
+
+Fees group balances and waivers by student. Partial payments show the resulting
+balance, retain amounts typed before changing the selected dues and identify
+locker rents. The history list supports retry without dropping earlier pages.
+The existing receipt and collection services remain authoritative.
+
+The worktree doctor, scoped lint, 39 database-free unit tests, presentation
+guard against `59358fd7` and offline production build passed. In the
+visual-consistency suite, 66 Basic checks passed at 390 and 1440px. Another
+17 targeted checks passed at 320 and 834px. Seven viewport-specific cases
+skipped their inapplicable widths. The comparison covered ten paired screens
+at all four widths, Hindi and Hinglish at 320px, payment and receipt updates,
+and admission through seat assignment, moving and reactivation. Its first
+capture stopped at the browser's unsaved-seat prompt. The harness now
+accepts that prompt between isolated samples. All 18 authenticated Basic
+browser cases passed with a Clerk development owner and a disposable
+PostgreSQL database created from the current migrations. The lifecycle
+check assigns a seat through the signed-in branch API. The receipt check
+creates its own collection. All 25 Basic service tests passed on a separate
+disposable database. Local commands and results are in the ignored
+`test-results/basic-plan-1216/checks.md`.
+
+The original and updated local examples use synthetic records. No change to
+plan entitlements, prices or customer promises requires copy changes on Home,
+Features, Pricing or FAQ. Visual approval and release remain pending.
 ## Pro and WhatsApp hold
 
 On 16 December 2026 the local checkout based on `59358fd7` marked Pro as coming soon in English, Hindi and Hinglish. Public pricing, branch creation, trial selection and Account Billing retain Basic and Standard. The [four scheduled jobs](../production-runbook.md#vercel-schedules) exclude WhatsApp. The former five-minute sender no longer requires a merge hold. See the [public copy record](../product/public-claims.md). Owner review and deployment remain separate.

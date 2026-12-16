@@ -1,0 +1,297 @@
+/* The account list also appears beside a fixed sidebar at tablet widths. */
+.bp-prototype .bp-fee-accounts {
+    container: bp-fees / inline-size;
+    overflow-wrap: anywhere;
+}
+.bp-prototype :is(.bp-fee-accounts, .bp-fee-ledger, .bp-payment-editor, .bp-collections, .bp-payment-receipt) {
+    font-variant-numeric: tabular-nums;
+}
+.bp-prototype .bp-fee-accounts .bp-fee-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+    padding: 0;
+}
+.bp-prototype .bp-fee-accounts .bp-fee-summary > div {
+    padding: 14px 18px;
+    background: var(--ui-form-input-bg);
+    border: 1px solid var(--bp-line);
+    border-radius: 14px;
+}
+.bp-fee-accounts .bp-fee-summary > div:first-child {
+    background: var(--ui-tone-success-bg);
+}
+.bp-prototype .bp-fee-accounts .bp-fee-summary span {
+    font-size: 14px;
+    margin: 0;
+    color: var(--bp-ink);
+}
+.bp-prototype .bp-fee-accounts .bp-fee-summary strong {
+    font-size: clamp(19px, 4cqi, 28px);
+}
+.bp-account-person svg, .bp-fee-ledger summary svg { flex-shrink: 0; }
+.bp-prototype .bp-fee-accounts .bp-fee-row {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(10rem, 0.7fr);
+    gap: 6px 20px;
+    padding: 18px 20px 8px;
+    border-color: var(--bp-line);
+}
+.bp-prototype .bp-fee-accounts .bp-fee-row > .bp-button {
+    font-size: 14px;
+    white-space: normal;
+    padding-inline: 12px;
+    min-width: 0;
+}
+.bp-account-person {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+.bp-account-person strong {
+    display: block;
+    font-size: 16px;
+    font-weight: 650;
+    line-height: 1.4;
+}
+.bp-account-balance { text-align: right; }
+.bp-account-balance strong { font-size: 20px; font-weight: 650; }
+.bp-account-balance strong span { font-size: 14px; font-weight: 500; }
+.bp-prototype :is(.bp-account-person, .bp-account-balance, .bp-ledger-entry, .bp-payment-editor) small {
+    display: block;
+    font-size: 13px;
+    line-height: 1.5;
+    color: color-mix(in srgb, var(--bp-muted) 68%, var(--bp-ink));
+    font-weight: 400;
+}
+.bp-prototype .bp-account-balance .bp-fee-overdue {
+    color: var(--ui-tone-danger-text);
+    font-weight: 600;
+}
+.bp-prototype .bp-fee-more {
+    display: flex;
+    width: fit-content;
+    padding: 10px 18px;
+    margin: 12px auto;
+}
+.bp-fee-ledger {
+    grid-column: 1 / -1;
+    container: bp-ledger / inline-size;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.bp-prototype :not(.bp-fee-row) > .bp-fee-ledger {
+    margin-top: 18px;
+    border-block: 1px solid var(--bp-line);
+    padding: 4px 0;
+}
+.bp-fee-ledger summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    min-height: 44px;
+    cursor: pointer;
+    color: var(--bp-green);
+    font-weight: 600;
+}
+.bp-fee-ledger summary::-webkit-details-marker { display: none; }
+.bp-fee-ledger[open] summary svg { transform: rotate(90deg); }
+.bp-ledger-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    align-items: center;
+    gap: 12px;
+    padding: 14px 0;
+    border-top: 1px dashed var(--bp-line);
+}
+.bp-ledger-entry .ui-fee-state { margin: 4px 0; }
+.bp-ledger-entry dl {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0;
+}
+.bp-ledger-entry dt { font-size: 13px; color: var(--bp-ink); }
+.bp-ledger-entry dd { margin: 0; font-size: 15px; font-weight: 600; }
+.bp-ledger-entry dl > div:last-child dd { color: var(--bp-green); }
+@container bp-ledger (max-width: 48rem) {
+    .bp-ledger-entry { grid-template-columns: minmax(0, 1fr); }
+}
+@container bp-ledger (max-width: 28rem) {
+    .bp-ledger-entry dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container bp-fees (max-width: 40rem) {
+    .bp-prototype .bp-fee-accounts .bp-fee-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+    .bp-prototype .bp-fee-accounts .bp-fee-summary > div { padding: 10px; }
+    .bp-prototype .bp-fee-accounts .bp-fee-summary span { font-size: 13px; }
+    .bp-prototype .bp-fee-accounts .bp-fee-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+        padding: 14px 12px 6px;
+    }
+    .bp-prototype .bp-fee-accounts .bp-fee-row > :is(.bp-button, .bp-fee-status) {
+        grid-column: 1;
+        justify-self: stretch;
+        margin: 0;
+    }
+    .bp-prototype .bp-fee-accounts .bp-account-balance {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        text-align: left;
+    }
+}
+
+/* Keep fee identity, selection, totals and errors in the same dialog. */
+.bp-payment-editor {
+    margin-top: 16px;
+    display: grid;
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+}
+.bp-prototype .bp-payment-editor fieldset {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin: 0;
+}
+.bp-payment-editor legend,
+.bp-prototype .bp-payment-editor .bp-payment-total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+}
+.bp-payment-editor legend { margin-bottom: 8px; }
+.bp-payment-editor legend strong, .bp-payment-total strong { font-size: 18px; }
+.bp-payment-choices {
+    max-height: min(226px, 32dvh);
+    overflow: auto;
+    border: 1px solid var(--bp-line);
+    border-radius: 12px;
+    background: var(--ui-form-input-bg);
+}
+.bp-prototype .bp-payment-editor .bp-payment-choices label {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) fit-content(36%);
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 10px 12px;
+    font-size: 14px;
+    color: var(--bp-ink);
+    cursor: pointer;
+}
+.bp-payment-choices label + label { border-top: 1px solid var(--bp-line); }
+.bp-payment-choices label:has(:checked) { background: var(--ui-tone-success-bg); }
+.bp-payment-choices label:focus-within { box-shadow: inset 0 0 0 2px var(--bp-green); }
+.bp-prototype .bp-payment-editor .bp-payment-choices input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+    min-height: 22px;
+    padding: 0;
+    margin: 0;
+    accent-color: var(--bp-green);
+}
+.bp-payment-fields {
+    display: grid;
+    align-items: end;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: 12px;
+    margin: 8px 0;
+}
+.bp-prototype .bp-payment-editor .bp-payment-fields label {
+    color: var(--bp-ink);
+    font-weight: 600;
+    font-size: 14px;
+    gap: 6px;
+}
+.bp-prototype .bp-payment-editor .bp-payment-fields input[type="number"],
+.bp-prototype .bp-payment-editor .bp-payment-fields .ui-choice-trigger {
+    min-width: 0;
+    min-height: 48px;
+    font-size: 16px;
+    line-height: 1.4;
+}
+.bp-prototype .bp-payment-editor .bp-money-input > span { font-size: 16px; top: 12px; }
+.bp-prototype .bp-payment-editor .bp-error { font-size: 14px; }
+.bp-prototype :is(.bp-payment-editor .bp-dialog-footer, .bp-payment-receipt ~ .bp-dialog-footer) {
+    flex-wrap: wrap;
+    padding: 14px 0 0;
+    background: transparent;
+    gap: 8px;
+}
+.bp-prototype :is(.bp-payment-editor .bp-dialog-footer, .bp-payment-receipt ~ .bp-dialog-footer) .bp-button {
+    flex: 1 1 auto;
+    min-height: 46px;
+    max-width: 100%;
+    font-size: 14px;
+    white-space: normal;
+}
+
+/* Receipts show historical balances and keep the void reason above the amount. */
+.bp-prototype .bp-payment-receipt {
+    padding: 12px 0;
+    overflow-wrap: anywhere;
+}
+.bp-payment-receipt .bp-warning {
+    text-align: left;
+    font-size: 14px;
+    color: var(--ui-tone-danger-text);
+    background: var(--ui-tone-danger-bg);
+}
+.bp-collection-summary { padding: 12px 0; }
+.bp-collection-summary strong { font-size: 17px; }
+.bp-prototype .bp-payment-receipt .bp-receipt-amount { font-size: clamp(24px, 7vw, 34px); }
+.bp-prototype .bp-payment-receipt dl {
+    padding: 14px 0;
+    margin: 0;
+    gap: 10px;
+    border-bottom: 0;
+}
+.bp-prototype .bp-payment-receipt dl > div { font-size: 14px; gap: 12px; }
+.bp-prototype .bp-payment-receipt dt { min-width: 30%; }
+.bp-prototype .bp-payment-receipt dt small { font-size: 13px; }
+.bp-prototype .bp-payment-receipt dd { text-align: right; font-weight: 600; }
+.bp-prototype .bp-payment-receipt dl:last-child > div:last-child {
+    border-top: 1px dashed var(--bp-line);
+    padding-top: 10px;
+}
+.bp-prototype .bp-collections h2 { margin: 18px 0 12px; }
+.bp-prototype .bp-collections button.bp-collection {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(42%);
+    gap: 12px;
+    padding: 14px clamp(12px, 2vw, 20px);
+    overflow-wrap: anywhere;
+}
+.bp-prototype .bp-collections .bp-collection > span.bp-collection-action {
+    display: grid;
+    justify-items: end;
+    gap: 3px;
+    max-width: none;
+    text-align: right;
+    font-size: 13px;
+    color: var(--bp-green);
+    font-weight: 600;
+}
+.bp-collection-action > span { display: flex; align-items: center; gap: 2px; }
+.bp-collection-action svg { flex-shrink: 0; }
+.bp-collection-action b { color: var(--ui-tone-danger-text); }
+.bp-prototype .bp-collections .bp-collection strong { font-size: 16px; font-weight: 650; color: var(--bp-ink); }
+.bp-prototype .bp-collections .bp-collection small { font-size: 13px; margin-top: 2px; }
+.bp-prototype .bp-collections .bp-fee-more { padding: 10px 18px; width: fit-content; }
+@media (hover: hover) {
+    .bp-prototype .bp-collections button.bp-collection:hover { background: var(--ui-tone-success-bg); }
+    .bp-fee-ledger summary:hover { text-decoration: underline; }
+}

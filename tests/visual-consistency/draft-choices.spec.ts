@@ -61,8 +61,8 @@ test("Basic setup saves only the selected card and keeps other edits protected u
     await name.fill("Library draft");
     await prefix.fill("B");
     await add.getByLabel("Shift name").fill("Evening");
-    await add.getByLabel("From").fill("18:00");
-    await add.getByLabel("To").fill("20:00");
+    await add.getByLabel("Start time").fill("18:00");
+    await add.getByLabel("End time").fill("20:00");
     await add.getByRole("button", { name: "Add shift" }).click();
     await expect(page.getByRole("group", { name: /^Evening/ })).toBeVisible();
     await expect(add.getByLabel("Shift name")).toHaveValue("");

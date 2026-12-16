@@ -303,6 +303,8 @@
 }
 
 /* Selected application theme; root defaults remain compatible. */
+/* Basic's mobile drawer can be closed. Keep light tokens for its controls and portals without relying on a mounted sidebar. */
+html:has([data-basic-workspace]),
 html:has([data-app-design-pilot="workspace"]),
 [data-app-design-pilot="workspace"],
 .app-design-pilot-overlay {
@@ -596,6 +598,7 @@ html:has([data-app-design-pilot="workspace"]),
 }
 
 /* Basic has its own light canvas even outside the selected application shell. */
+html:has([data-basic-workspace]),
 html:has([data-app-design-pilot="workspace"]),
 [data-app-design-pilot="workspace"],
 .app-design-pilot-overlay,
