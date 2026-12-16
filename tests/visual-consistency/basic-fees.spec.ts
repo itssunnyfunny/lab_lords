@@ -1,0 +1,90 @@
+import { expect, test } from "@playwright/test";
+import { installSettingsRouteFixture } from "../application-design-pilot/settings-route-closeout-fixture";
+
+const student = { id: "student-aarav", name: "Aarav Mehta", phone: "+91 98765 43210" };
+const monthly = {
+    id: "monthly", type: "MONTHLY", studentId: student.id, student, status: "DUE", ledgerBacked: true,
+    dueDate: "2026-09-01", periodStart: "2026-09-01", periodEnd: "2026-09-30", isOverdue: true,
+    amount: 600, collectedAmount: 100, waivedAmount: 50,
+};
+const locker = {
+    ...monthly, id: "rent", type: "LOCKER_RENT", lockerRental: { locker: { label: "B-24" } },
+    dueDate: "2026-09-22", isOverdue: false, amount: 200, collectedAmount: 0, waivedAmount: 0,
+};
+const path = "/branch/pilot/fees?plan=BASIC&legacy=1&mode=after&lang=en";
+
+test.beforeEach(async ({ page, context }) => {
+    await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
+    await installSettingsRouteFixture(page);
+    await page.route("**/api/branches/pilot/basic-overview", route => route.fulfill({ json: {
+        branchId: "pilot", today: "2026-09-22", activeStudents: 3, money: { collectedThisMonth: 100, pendingDues: 650 },
+    } }));
+    await page.route("**/api/branches/pilot/payments?*", route => route.fulfill({ json: { items: [locker, monthly], nextCursor: null } }));
+});
+
+test("Basic keeps a typed instalment when dues change and clears the guard after reverting all edits", async ({ page }) => {
+    await page.route("**/api/branches/pilot/collections*", route => route.fulfill({ json: { items: [], nextCursor: null } }));
+    await page.goto(path);
+    await page.getByLabel("Search fees").fill("9876543210");
+    const account = page.locator(".bp-fee-row").filter({ hasText: student.name });
+    await expect(account).toContainText("₹650");
+    await account.getByText("Fee balances and waivers").click();
+    await expect(account).toContainText("B-24");
+    await expect(account).toContainText("₹450");
+    await account.getByRole("button", { name: "Record payment" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Record a payment" });
+    const amount = dialog.getByLabel("Amount received", { exact: true });
+    const rent = dialog.getByRole("checkbox", { name: /B-24/ });
+    const record = dialog.getByRole("button", { name: "Record payment" });
+    await expect(amount).toHaveValue("650");
+    await amount.fill("500");
+    await rent.uncheck();
+    await expect(amount).toHaveValue("500");
+    await expect(record).toBeDisabled();
+    await amount.fill("125");
+    await expect(record).toBeEnabled();
+    await expect(dialog).toContainText("₹525");
+    await rent.check();
+    await expect(amount).toHaveValue("125");
+    await amount.fill("650");
+
+    const method = dialog.getByRole("combobox", { name: "Received by" });
+    await method.click();
+    await page.getByRole("option", { name: "UPI" }).click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    const guard = page.getByRole("alertdialog", { name: "Unsaved changes" });
+    await guard.getByRole("button", { name: "Cancel" }).click();
+    await expect(method).toContainText("UPI");
+    await method.click();
+    await page.getByRole("option", { name: "Cash" }).click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(guard).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("Basic retries the same history page without dropping or repeating earlier receipts", async ({ page }) => {
+    let fail = true;
+    await page.route("**/api/branches/pilot/collections*", route => {
+        const cursor = new URL(route.request().url()).searchParams.get("cursor");
+        if (cursor === "next" && fail) return route.fulfill({ status: 503, json: { error: "Unavailable" } });
+        const item = {
+            id: cursor ? "second" : "first", amount: 50, method: "CASH", receiptNumber: cursor ? "LL-002" : "LL-001",
+            snapshot: { studentName: student.name, collectedAt: "2026-09-20T11:00:00Z" },
+        };
+        return route.fulfill({ json: { items: [item], nextCursor: cursor ? null : "next" } });
+    });
+    await page.goto(path);
+    const history = page.locator(".bp-history");
+    const receipts = history.getByRole("button", { name: /View receipt/ });
+    await history.getByRole("button", { name: "Load more" }).click();
+    await expect(history.getByRole("alert")).toBeVisible();
+    await expect(receipts).toHaveCount(1);
+    await expect(receipts.first()).toContainText("LL-001");
+    fail = false;
+    await history.getByRole("button", { name: "Retry" }).click();
+    await expect(receipts).toHaveCount(2);
+    await expect(receipts.last()).toContainText("LL-002");
+    await expect(history.getByRole("alert")).toHaveCount(0);
+});
