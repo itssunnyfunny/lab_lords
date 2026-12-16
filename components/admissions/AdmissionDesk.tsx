@@ -11,7 +11,8 @@ import { SeatPicker } from "@/components/allocations/SeatPicker";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { FORM_LIMITS } from "@/lib/formValidation";
 import { getBranchCapabilityDecision } from "@/lib/branchCapabilities";
-import { reviewedContact, type ApplicationRow, type IntakeCommand, type IntakeDesk } from "@/lib/admissionIntake";
+import { intakeFieldKeys, reviewedContact, type ApplicationRow, type IntakeCommand, type IntakeDesk } from "@/lib/admissionIntake";
+import { useBasicDraft } from "@/components/basic/BasicDrafts";
 import { IntakeFormSettings } from "./IntakeFormSettings";
 import { intakeControl } from "./IntakeApplicantFields";
 import type { BranchAccess } from "@/types";
@@ -52,7 +53,8 @@ function IntakePoster({ code }: { code: string }) {
 }
 
 export function AdmissionDesk({ access, onClose, onChanged, disabled }: Props & { onClose: () => void }) {
-    const t = useTranslation(), [desk, setDesk] = useState<IntakeDesk | null>(null);
+    const t = useTranslation();
+    const [result, setResult] = useState<{ desk: IntakeDesk; cursor?: string } | null>(null);
     const [busy, setBusy] = useState(false), [error, setError] = useState(""), [message, setMessage] = useState("");
     const [selectedId, select] = useState(""), [revision, reload] = useState(0);
     const [pages, setPages] = useState<string[]>([]);
@@ -60,11 +62,14 @@ export function AdmissionDesk({ access, onClose, onChanged, disabled }: Props & 
     const previousRow = useRef<HTMLButtonElement>(null);
     const [previousId, setPreviousId] = useState("");
     const cursor = pages.at(-1);
+    // Keep the settings editor mounted across page loads, without exposing stale rows or actions.
+    const desk = result?.cursor === cursor ? result?.desk : null;
+    const link = result?.desk.link;
     const [linkAction, setLinkAction] = useState<"publish" | "revoke" | null>(null);
     const { branchId } = access;
     useEffect(() => {
         let active = true;
-        requestDesk<IntakeDesk>(branchId, undefined, cursor).then(data => { if (active) setDesk(data); })
+        requestDesk<IntakeDesk>(branchId, undefined, cursor).then(data => { if (active) setResult({ desk: data, cursor }); })
             .catch(() => { if (active) setError("Unable to load applications."); });
         return () => { active = false; };
     }, [branchId, revision, cursor]);
@@ -96,10 +101,11 @@ export function AdmissionDesk({ access, onClose, onChanged, disabled }: Props & 
                 {(!active || active.status === "NEEDS_SEAT") && <AppButton density="compact" variant="secondary" disabled={busy}
                     onClick={() => { setError(""); setMessage(""); reload(v => v + 1); }}>{t("Refresh")}</AppButton>}
             </div>
-            {!active && desk?.link && access.isOwner && <details className="rounded-lg border border-borderSubtle bg-app p-4 text-sm">
+            {link && access.isOwner && <details hidden={!!active} className="rounded-lg border border-borderSubtle bg-app p-4 text-sm">
                 <summary className="cursor-pointer font-semibold">{t("QR form settings")}</summary>
-                <IntakeFormSettings key={desk.link.revision} saved={desk.link.fields} branchName={access.branchName} locked={locked}
-                    onSave={fields => void run({ action: "configure", revision: desk.link!.revision, fields })} />
+                {/* Publishing a link changes its revision without changing any fields. */}
+                <IntakeFormSettings key={intakeFieldKeys.map(key => link.fields[key]).join("/")} saved={link.fields} branchName={access.branchName} locked={locked || !desk}
+                    onSave={fields => void run({ action: "configure", revision: link.revision, fields })} />
             </details>}
             {!active && desk?.link && <details className="rounded-lg border border-borderSubtle bg-app p-4 text-sm"><summary className="cursor-pointer font-semibold">{t("Branch intake link")}</summary>
                 {desk.link.code && <IntakePoster key={desk.link.code} code={desk.link.code} />}
@@ -127,8 +133,8 @@ export function AdmissionDesk({ access, onClose, onChanged, disabled }: Props & 
                 </button>
             </li>)}</ul>}
             {!active && desk && <div className="ui-admission-actions">
-                {pages.length > 0 && <AppButton onClick={() => { setDesk(null); setPages(p => p.slice(0, -1)); }}>{t("Previous")}</AppButton>}
-                {desk.nextCursor && <AppButton onClick={() => { setDesk(null); setPages(p => [...p, desk.nextCursor!]); }}>{t("Next")}</AppButton>}
+                {pages.length > 0 && <AppButton disabled={busy} onClick={() => setPages(p => p.slice(0, -1))}>{t("Previous")}</AppButton>}
+                {desk.nextCursor && <AppButton disabled={busy} onClick={() => setPages(p => [...p, desk.nextCursor!])}>{t("Next")}</AppButton>}
             </div>}
             {desk && active && <ApplicationReview key={active.status === "NEEDS_SEAT" ? `${active.id}:seat:${revision}` : active.id}
                 row={active} desk={desk} access={access} busy={busy} locked={locked} run={run}/>}
@@ -146,9 +152,14 @@ function ApplicationReview({ row, desk, access, busy, locked, run }: { row: Appl
     const [shifts, setShifts] = useState<string[]>([]), [bundle, setBundle] = useState<string | undefined>(), [seat, setSeat] = useState<string | null>(null);
     const title = useRef<HTMLHeadingElement>(null);
     useEffect(() => { title.current?.focus(); }, []);
-    return <section className="space-y-3"><h2 ref={title} tabIndex={-1} className="text-lg font-semibold">{row.name || row.phone}</h2>
+    const changed = row.status === "PENDING"
+        ? name !== row.name || phone !== (row.phone ?? "") || preference !== (row.preference ?? "") ||
+            monthly !== String(desk.defaultFee) || fee !== String(desk.defaultAdmissionFee) || !!seating
+        : !!seat || shifts.length > 0;
+    useBasicDraft(changed);
+    return <section className="space-y-3" data-workspace-editor data-workspace-dirty={changed}><h2 ref={title} tabIndex={-1} className="text-lg font-semibold">{row.name || row.phone}</h2>
         {row.preference && <p>{t("Preferred shift")} · {row.preference}</p>}
-        {row.status === "PENDING" ? <form className="space-y-3" onSubmit={e => {
+        {row.status === "PENDING" ? <form className="space-y-3" data-workspace-dirty={changed} onSubmit={e => {
             e.preventDefault();
             const contact = reviewedContact.safeParse({ name, phone, preference });
             setContactError(!contact.success);

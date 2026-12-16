@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useBasicDraft } from "@/components/basic/BasicDrafts";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppSelect } from "@/components/ui/AppSelect";
 import { useTranslation } from "@/components/settings/LocalizedText";
@@ -14,7 +15,9 @@ export function IntakeFormSettings({ saved, branchName, locked, onSave }: {
     const [draft, setDraft] = useState(saved), [preview, setPreview] = useState(false);
     const [previewResult, setPreviewResult] = useState("");
     const valid = intakeFields.safeParse(draft).success;
-    return <div className="mt-3 space-y-3" data-workspace-editor>
+    const changed = intakeFieldKeys.some(key => draft[key] !== saved[key]);
+    useBasicDraft(changed);
+    return <div className="mt-3 space-y-3" data-workspace-editor data-workspace-dirty={changed}>
             <p>{t("Choose what students fill in after scanning. Staff confirm the fees and seat at the desk.")}</p>
             {intakeFieldKeys.map(key => <AppSelect key={key} label={t(intakeFieldLabels[key])} value={draft[key]} disabled={locked}
                 onValueChange={value => {
@@ -27,7 +30,7 @@ export function IntakeFormSettings({ saved, branchName, locked, onSave }: {
                 ]} />)}
             {!valid && <p role="alert">{t("Require a name or mobile number so the desk can identify the applicant.")}</p>}
             <div className="ui-admission-actions">
-                <AppButton disabled={locked || !valid || intakeFieldKeys.every(key => draft[key] === saved[key])}
+                <AppButton disabled={locked || !valid || !changed}
                     onClick={() => onSave(draft)}>{t("Save form settings")}</AppButton>
                 <AppButton variant="secondary" aria-expanded={preview} onClick={() => { setPreview(!preview); setPreviewResult(""); }}>
                     {t(preview ? "Close form preview" : "Preview student form")}</AppButton>
