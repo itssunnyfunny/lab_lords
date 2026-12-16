@@ -16,6 +16,7 @@ import { useTranslation } from "@/components/settings/LocalizedText";
 import { formatPreferenceDate, useUserPreferences } from "@/components/settings/UserPreferencesApplier";
 import { getBranchCapabilityDecision, hasBranchCapability } from "@/lib/branchCapabilities";
 import type { LockerCommand, LockerHistoryRow, LockerInventory, LockerPage, LockerRow, LockerStudent } from "@/lib/lockers";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 import type { BranchAccess } from "@/types";
 
 export default function LockersPage({ params }: { params: Promise<{ branchId: string }> }) {
@@ -187,14 +188,14 @@ function IssueLocker({ base, locker, student, canCharge, saving, save }: {
     const [paid, setPaid] = useState(false);
     const [amount, setAmount] = useState("");
     const [through, setThrough] = useState("");
-    function prepare(event: FormEvent) {
+    function prepare(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!chosen || saving) return;
+        if (!chosen || review || saving) return;
+        notifyWorkspaceEdit(event.currentTarget);
         setReview({ action: "issue", key: crypto.randomUUID(), studentId: chosen.id, lockerId: locker.id,
             charge: paid && canCharge ? { amount: Number(amount), through } : null });
     }
-    if (!chosen) return <StudentPicker base={base} select={setChosen} />;
-    if (review) return <div className="grid gap-4">
+    const fields = !chosen ? <StudentPicker base={base} select={setChosen} /> : review ? <>
         <h2 className="text-lg font-semibold">{t.owned("Review key handover")}</h2>
         <Person student={chosen} />
         {review.charge ? <>
@@ -210,8 +211,7 @@ function IssueLocker({ base, locker, student, canCharge, saving, save }: {
             <AppButton disabled={saving} onClick={() => setReview(null)}>{t.owned("Back")}</AppButton>
             <AppButton variant="primary" isLoading={saving} onClick={() => save(review)}>{t.owned("Confirm key handover")}</AppButton>
         </div>
-    </div>;
-    return <form className="grid gap-4" onSubmit={prepare}>
+    </> : <>
         <h2 className="text-lg font-semibold">{t("Issue locker")}</h2>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-app p-3">
             <Person student={chosen} />
@@ -228,7 +228,10 @@ function IssueLocker({ base, locker, student, canCharge, saving, save }: {
             <DateField label={t("Charge through date")} required value={through} onValueChange={setThrough} />
         </>}
         <AppButton type="submit" variant="primary">{t.owned("Review key handover")}</AppButton>
-    </form>;
+    </>;
+    // The same draft spans review, Back and changing students while rent details are retained.
+    const hasChanges = chosen?.id !== student?.id || paid || !!amount || !!through || !!review;
+    return <form data-workspace-editor data-workspace-dirty={hasChanges} className="grid gap-4" onSubmit={prepare}>{fields}</form>;
 }
 
 function StudentPicker({ base, select }: { base: string; select: (student: LockerStudent) => void }) {
@@ -239,7 +242,7 @@ function StudentPicker({ base, select }: { base: string; select: (student: Locke
     const people = useDashboardResource<LockerPage<LockerStudent>>(base + "?" + query);
     return <>
         <label className="grid gap-2 text-sm font-medium">{t.owned("Find a student by name or seat")}
-            <input type="search" className={inputClass} value={search} maxLength={100}
+            <input type="search" data-workspace-filter className={inputClass} value={search} maxLength={100}
                 onChange={event => { setSearch(event.target.value); setCursor(""); }} /></label>
         <ResourceError error={people.error} retry={people.reload} />
         {people.loading && <p role="status">{t.owned("Loading…")}</p>}
@@ -247,7 +250,10 @@ function StudentPicker({ base, select }: { base: string; select: (student: Locke
         <ul className="divide-y divide-borderSubtle">
             {people.data?.items.map(item => <li key={item.id}>
                 <button className="flex w-full items-center justify-between gap-3 rounded-lg p-3 text-left hover:bg-app"
-                    type="button" onClick={() => select(item)}>
+                    type="button" onClick={event => {
+                        select(item);
+                        notifyWorkspaceEdit(event.currentTarget);
+                    }}>
                     <Person student={item} /><span className="text-sm font-semibold text-primary">{t.owned("Select")}</span>
                 </button>
             </li>)}

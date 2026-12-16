@@ -21,6 +21,7 @@ import { FieldError, useInlineFieldErrors } from "@/components/ui/InlineFieldErr
 import { SeatPicker, shiftSelectionLabel, type ShiftCapacity } from "./SeatPicker";
 import { cn } from "@/lib/utils";
 import { getStudentDisplayName } from "@/lib/studentRoster";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 
 interface StudentOption {
     id: string;
@@ -69,8 +70,10 @@ export function AllocateSeatDialog({
     useEffect(() => {
         if (!choosingStudent.current || !isOpen) return;
         choosingStudent.current = false;
-        if (studentId) selectionGroup.current?.focus();
-        else searchField.current?.focus();
+        if (studentId && selectionGroup.current) {
+            selectionGroup.current.focus();
+            notifyWorkspaceEdit(selectionGroup.current);
+        } else searchField.current?.focus();
     }, [studentId, isOpen]);
 
     // Shift selection state
@@ -341,7 +344,7 @@ export function AllocateSeatDialog({
                 </>
             )}
         >
-                <div>
+                <div key={effectiveStudentId} data-workspace-editor>
                     {students === null && <p role="status" className={formHelpTextClass}>{t("Loading students")}</p>}
                     {studentOptionsError && (
                         <div role="alert" className={cn("flex items-center justify-between gap-3 p-3 text-sm", formErrorBannerClass)}>
@@ -361,6 +364,7 @@ export function AllocateSeatDialog({
                             <input
                                 ref={searchField}
                                 id="allocate-seat-student-search"
+                                data-workspace-filter
                                 type="text"
                                 enterKeyHint="search"
                                 placeholder={t("Search active students")}

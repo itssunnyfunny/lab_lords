@@ -62,7 +62,7 @@ export function StudentLinkDialog({ branchId, initialSearch = "", onClose, onHis
         </div> : <div className="space-y-3">
             <p className="text-sm leading-6 text-[color:var(--text-secondary)]">{t.owned("Choose the student at the desk. Check their name and phone before sharing the invitation.")}</p>
             <label className={formLabelClass}>{t("Search name or phone")}
-                <input type="search" ref={searchField} data-dialog-initial-focus maxLength={100} value={search}
+                <input type="search" ref={searchField} data-workspace-filter data-dialog-initial-focus maxLength={100} value={search}
                     className={formControlClass + " mt-1 min-h-11 w-full p-2"} onChange={e => {
                         const next = e.target.value;
                         if (next.trim() !== query) { focusPage.current = false; setResult(null); setFailed(false); setCursors([]); }
