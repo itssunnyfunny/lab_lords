@@ -28,7 +28,7 @@ export function LanguageControls({ documentOnly = false, compact = false }: { do
     return <div className={compact ? "max-w-32 text-xs" : "space-y-3 p-4 text-sm"}>
         {fields.map(field => <label key={field} htmlFor={`${controlId}-${field}`} className="block space-y-1">
             <span id={`${controlId}-${field}-label`} className={compact ? "sr-only" : "block"}>{translate(preferences.interfaceLanguage, field === "interfaceLanguage" ? "Interface language" : "Document language")}</span>
-            <select id={`${controlId}-${field}`} aria-labelledby={`${controlId}-${field}-label`} className={`${formControlClass} min-h-11 w-full px-2`} value={preferences[field]} disabled={busy}
+            <select id={`${controlId}-${field}`} data-workspace-filter aria-labelledby={`${controlId}-${field}-label`} className={`${formControlClass} min-h-11 w-full px-2`} value={preferences[field]} disabled={busy}
                 onChange={e => void save(field, e.target.value as InterfaceLanguage)}>
                 {LANGUAGE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>

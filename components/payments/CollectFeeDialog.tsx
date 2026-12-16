@@ -184,7 +184,7 @@ function CollectionDialog({ account, branchId, studentId, paymentId, onClose, on
                 <p role="status">{t("An earlier collection could not be confirmed for this account. Check the student's receipt history before recording money.")}</p>
                 <AppButton variant="quiet" density="compact" onClick={() => setReviewRequired(false)}>{t("I checked the receipt history")}</AppButton>
             </div>}
-            <fieldset disabled={busy || !!pending || !ready || reviewRequired}>
+            <fieldset data-workspace-editor disabled={busy || !!pending || !ready || reviewRequired}>
                 <legend className={cn("mb-3 text-sm", formHelpTextClass)}>
                     {t("Select up to 100 existing dues · oldest selected fee receives money first")}
                 </legend>
