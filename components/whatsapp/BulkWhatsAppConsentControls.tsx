@@ -19,6 +19,7 @@ import {
   WHATSAPP_OPERATIONAL_CONSENT_STATEMENT,
 } from "@/lib/whatsappConsentPolicy";
 import { cn } from "@/lib/utils";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 
 const RELATIONSHIP_OPTIONS = [
   { value: "GUARDIAN", label: "Guardian (default)" },
@@ -53,6 +54,7 @@ export function BulkWhatsAppConsentControls({
     const t = useTranslation();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [relationship, setRelationship] = useState<WhatsAppRecipientRelationship>("GUARDIAN");
+  const [savedRelationship, setSavedRelationship] = useState(relationship);
   const [attested, setAttested] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<WhatsAppBulkRecipientResult | null>(null);
@@ -127,6 +129,7 @@ export function BulkWhatsAppConsentControls({
         selectedStudents.map(student => ({ studentId: student.id, relationship }))
       );
       setResult(nextResult);
+      setSavedRelationship(relationship);
       setAttested(false);
       setSelectedIds(new Set());
       setNotice({
@@ -144,8 +147,9 @@ export function BulkWhatsAppConsentControls({
     }
   };
 
+  const hasChanges = selectedStudents.length > 0 || attested || relationship !== savedRelationship;
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-workspace-editor data-workspace-dirty={hasChanges}>
       <div className="rounded-[var(--ui-radius-control)] border border-[color:var(--ui-form-surface-border)] bg-[color:var(--ui-form-muted-surface-bg)] p-3 text-sm">
         <p className="font-medium text-[color:var(--text-primary)]">{t("Select from {count} currently loaded branch student(s)", { count: students.length })}</p>
         <p className={cn("mt-1 text-xs", formHelpTextClass)}>{t("A single request is capped at {MAX_WHATSAPP_RECIPIENT_BULK_SIZE}. The server resolves each current student phone; this workflow has no phone-number field.", { MAX_WHATSAPP_RECIPIENT_BULK_SIZE: MAX_WHATSAPP_RECIPIENT_BULK_SIZE })}</p>
@@ -153,7 +157,10 @@ export function BulkWhatsAppConsentControls({
           <AppButton
             variant="secondary"
             size="sm"
-            onClick={selectLoadedStudents}
+            onClick={event => {
+              selectLoadedStudents();
+              notifyWorkspaceEdit(event.currentTarget);
+            }}
             disabled={busy || !canManage || students.length === 0}
           >
             {t("Select loaded students")}</AppButton>
