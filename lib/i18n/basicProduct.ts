@@ -1,4 +1,8 @@
 export const basicProductMessages = {
+"You no longer have access to student records. Ask someone with access to check this admission before submitting it again.":[
+    "अब आप विद्यार्थी के रिकॉर्ड नहीं देख सकते। प्रवेश दोबारा भेजने से पहले किसी अधिकृत व्यक्ति से इसकी जाँच करवाएँ।",
+    "Ab aap student records nahi dekh sakte. Admission dobara submit karne se pehle kisi aise vyakti se check karwa lein jiske paas access hai."
+],
 "This student already has a seat in this shift. Choose another shift or change the existing seat.":["इस विद्यार्थी की इस शिफ्ट में पहले से सीट है। दूसरी शिफ्ट चुनें या मौजूदा सीट बदलें।","Is student ki is shift mein pehle se seat hai. Doosri shift chunein ya maujooda seat badlein."],
 "The allocation changed. Choose a seat again.":["सीट आवंटन बदल गया। फिर से सीट चुनें।","Seat allocation badal gaya. Dobara seat chunein."],
 "Choose a different seat or shift.":["दूसरी सीट या शिफ्ट चुनें।","Doosri seat ya shift chunein."],

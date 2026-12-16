@@ -729,6 +729,63 @@ test("Basic admission recovery closes only after review and retains the original
     expect(writes).toBe(0);
 });
 
+test("Basic lets staff close a frozen admission without student access or another write", async ({ page }) => {
+    let revoked = false;
+    let admissions = 0;
+    await page.route("**/api/branches/pilot/access", async route => {
+        const response = await route.fetch({ maxRetries: 2 });
+        const access = await response.json();
+        if (revoked) {
+            access.isOwner = false;
+            access.permissions.students = false;
+        }
+        await route.fulfill({ response, json: access });
+    });
+    await page.route("**/api/branches/pilot/students", route => {
+        if (route.request().method() !== "POST") return route.fallback();
+        admissions++;
+        return route.fulfill({ status: 503, json: { error: "Uncertain admission for " + draftName } });
+    });
+    await readyBasic(page, "students");
+    await page.getByRole("button", { name: "Add student", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "Add a student" });
+    await form.getByLabel("Student name", { exact: true }).fill(draftName);
+    await form.getByLabel("Mobile number", { exact: true }).fill("9876543210");
+    await form.getByRole("button", { name: "Save without a seat", exact: true }).click();
+    await form.getByRole("button", { name: "Check saved operation" }).click();
+    const review = page.getByRole("dialog", { name: "Review uncertain admission" });
+    await expect(review).toBeVisible();
+    const saved = await page.evaluate(key => sessionStorage.getItem(key), operationKey);
+    expect(saved).toBeTruthy();
+    revoked = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("billing-access-changed")));
+    const close = page.getByRole("button", { name: "Close recovery and keep draft" });
+    await expect(review).toHaveCount(0);
+    await expect(close).toBeVisible();
+    await expect(page.getByText(draftName, { exact: false })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Check saved operation" })).toHaveCount(0);
+    await close.click();
+    await cancel(page);
+    expect(await page.evaluate(key => sessionStorage.getItem(key), operationKey)).toBe(saved);
+    await close.click();
+    await approve(page);
+    await expect(close).toHaveCount(0);
+    expect(await page.evaluate(key => sessionStorage.getItem(key), operationKey)).toBeNull();
+    expect(await page.evaluate(key => sessionStorage.getItem(key), draftKey)).toContain(draftName);
+    await (await basicLink(page, "/branch/pilot/fees")).click();
+    await closeNavigation(page);
+    await expect(page.getByRole("button", { name: "Refresh due fees" })).toBeEnabled();
+    revoked = false;
+    const rosterRestored = page.waitForResponse("**/api/branches/pilot/students?*");
+    await page.evaluate(() => window.dispatchEvent(new Event("billing-access-changed")));
+    await rosterRestored;
+    await (await basicLink(page, "/branch/pilot/students")).click();
+    await closeNavigation(page);
+    await page.getByRole("button", { name: "Add student", exact: true }).click();
+    await expect(form.getByLabel("Student name", { exact: true })).toHaveValue(draftName);
+    expect(admissions).toBe(1);
+});
+
 test("Basic access refresh errors and presentation changes retain the draft until confirmed", async ({ page }, info) => {
     let fail = false;
     let full = false;

@@ -122,6 +122,10 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     useEffect(() => { if (!modal) dirtyRef.current = false; }, [modal]);
     const confirmed = useCallback(() => { clean(); setRevision(v=>v+1); }, [clean]);
     const operation = useBasicOperation(scope, confirmed);
+    const admissionWithoutAccess = operation.saved?.kind === "student" && !hasBranchCapability(access, "studentsView");
+    // A read started before revocation must not restore hidden records or reopen a closed recovery.
+    const recoveryRead = useRef(0);
+    useEffect(() => () => { recoveryRead.current++; }, [access, operation.saved?.key]);
     const pending = operation.pending || shared.pending > 0;
     const can = (capability: BranchCapabilityKey) => !blocked && hasBranchCapability(access,capability);
     const disabled = operation.pending || !!operation.saved || blocked;
@@ -279,7 +283,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     }
     async function recover() {
         const command=operation.saved;
-        if(!command || operation.pending || blocked) return;
+        if(!command || operation.pending || blocked || admissionWithoutAccess) return;
         if(command.kind==="payment") {
             try {
                 const receipt=await basicRequest<FeeCollectionView|null>(command.url+"?recoveryKey="+encodeURIComponent(command.key));
@@ -295,8 +299,10 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         }
         // Non-command legacy services are never blindly re-posted. Resolve their actual
         // committed records first; a new action requires an explicit owner review.
+        const read = ++recoveryRead.current;
         try {
             const latest=await loadBasicData(access), body=command.body;
+            if (read !== recoveryRead.current) return;
             let found=false;
             const expectedName=validateRequiredText(body.name,"Student name"), expectedPhone=validatePhone(body.phone);
             const phoneMatches=(phone:string|null)=>{const actual=validatePhone(phone);return actual.ok&&expectedPhone.ok&&actual.value===expectedPhone.value;};
@@ -326,7 +332,9 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                 operation.clear();clean();setModal(null);setNotice(t.owned("Saved operation confirmed. Current records have been refreshed."));
             }
             else operation.setError("The result is not confirmed. Review the current records before starting another operation.");
-        } catch(cause) { operation.setError(cause instanceof Error?cause.message:"Unable to check the saved operation."); }
+        } catch(cause) {
+            if (read === recoveryRead.current) operation.setError(cause instanceof Error?cause.message:"Unable to check the saved operation.");
+        }
     }
     const visibleAreas = areas.filter(a => hasBranchCapability(access, a.capability));
     const sidebar = <BasicSidebar access={access} area={area} />;
@@ -351,7 +359,17 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                 </p>}
                 {navigationNotice && pending && <p role="status" className="bp-warning">{t.owned("Wait for the current operation to finish.")}</p>}
                 {notice && <p role="status" className="bp-notice"><Check size={17}/>{notice}</p>}
-                {operation.saved && !operation.pending && <section role="alert" className="bp-recovery"><strong>{t.owned("An operation needs confirmation")}</strong><p>{t.error(operation.error || "Check the saved operation before making another change.")}</p><button className="bp-button bp-button-secondary" disabled={blocked} onClick={()=>void recover()}>{t.owned("Check saved operation")}</button>
+                {operation.saved && !operation.pending && <section role="alert" className="bp-recovery">
+                    <strong>{t.owned("An operation needs confirmation")}</strong>
+                    {admissionWithoutAccess ? <>
+                        <p>{t.owned("You no longer have access to student records. Ask someone with access to check this admission before submitting it again.")}</p>
+                        <button className="bp-button bp-button-secondary" disabled={blocked} onClick={finishAdmissionReview}>
+                            {t.owned("Close recovery and keep draft")}
+                        </button>
+                    </> : <>
+                        <p>{t.error(operation.error || "Check the saved operation before making another change.")}</p>
+                        <button className="bp-button bp-button-secondary" disabled={blocked} onClick={()=>void recover()}>{t.owned("Check saved operation")}</button>
+                    </>}
                     {!["payment","move","student"].includes(operation.saved.kind) && <button className="bp-text-button" onClick={()=>requestConfirmation("Have you reviewed the current records? Clearing recovery does not undo an operation.", () => { operation.clear(); setModal(null); })}>{t.owned("I reviewed the records")}</button>}
                 </section>}
                 {operation.error && !operation.saved && <p className="bp-error" role="alert">{t.error(operation.error)}</p>}
