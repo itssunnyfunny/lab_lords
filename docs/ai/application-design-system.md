@@ -104,6 +104,17 @@ and mount `data-desk-dirty` only while a picker has an unsaved selection.
 Shared dialogs in Basic report their dirty state through `useBasicDraft`.
 Basic setup tracks changed fields separately for each save target.
 
+When a confirmed departure closes a shared Basic editor, wait for its
+draft to unregister before resuming the requested navigation once. Cancel
+preserves the editor. Verify Back and Forward with a fresh edit.
+Compare seating choices with their initial values independently of fee,
+shift and student edits. Reselecting a dashboard student keeps the draft.
+Ask before changing students or setup sections when a draft would be lost.
+After a dashboard save, retain the acknowledged values if the refresh
+fails. Disable further writes until Retry reads a fresh baseline. Keep
+pending QR and repair editors open, including on Back, and retain the
+entered values when a write fails.
+
 Test navigation and a plan change after closing a preview, after clearing
 a search, after a button-only choice and after saving a second editor.
 Cancel the transition and check the actual retained values. Permission

@@ -55,6 +55,10 @@ node .agents/skills/lab-lords-ui/scripts/review.mjs
   Repeat with only a search, sample, reverted or saved value. These should
   leave no warning. Check both workspace directions for shared dialogs.
   Revoked access must still remove restricted records immediately.
+- Follow browser Back through Cancel, Back and Continue. Verify the destination,
+  then use Forward and check a fresh edit. Reselect the current record and undo
+  a seat choice while another field is edited. After a successful write, fail
+  the next read. Check the displayed values and that Retry only reads.
 - For desk actions reuse DeskField inside DeskAction. Preserve native form
   names, initial values, required checks and draft protection. Verify that
   reverting a choice clears the warning and retry sends the intended payload.

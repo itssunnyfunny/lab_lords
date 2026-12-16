@@ -1,5 +1,65 @@
 # Application page-family migration
 
+## Draft recovery and saved dashboard values · 16 December 2026
+
+At `57c820b3`, the browser checks reproduced the Basic confirmation loop
+in QR settings and seat repairs, loss of acknowledged dashboard values after
+a failed read, resets on reselecting a student and warnings for undone seat
+choices. The tests use an isolated branch and hold or reject requests in the
+browser. No production records or external providers are involved.
+
+- In Basic, Cancel retains the value. Continue releases shared editors and
+  resumes the captured destination once. Forward and a new edit must warn
+  again. During a pending QR or repair command, Back keeps the editor open.
+  A rejected repair keeps its reason and error visible until dismissal or retry.
+- Dashboard threshold, attendance expectations and membership terms retain
+  the values confirmed by a write when the next read fails. Retry only reads.
+  A failed write leaves the draft editable. Choosing the same student
+  preserves edits. Changing students or sections with a draft requires
+  explicit discard.
+- Changing an allocation, assigning a new seat and adding a student compare
+  seating with the original selection. Undoing a seat choice preserves
+  independent changes to shifts, fees and student details.
+
+### Local verification
+
+The Windows worktree launcher ran one job at a time on
+`codex/mobile-workspace-ui`. Browser sessions used one worker with synthetic
+records. Logs and per-run reports are under `test-results/draft-recovery-1216`.
+
+- The database-free unit run passed 186 tests in 19 files. Six initial failures in the
+  hook simulator came from reusing the parent's saving state for the child's
+  student ID. The simulator now assigns separate hook slots.
+- The 320px and 834px run passed 20 tablet and small-phone checks.
+- The 390px and 1440px run passed 55 cases.
+  One phone-only touch-target check skipped on desktop and passed on mobile.
+  Neither browser run needed retries.
+- ESLint passed on the 14 changed TypeScript files.
+- `node .agents/skills/lab-lords-ui/scripts/review.mjs --base 57c820b3`,
+  `node tests/shared-system/check-presentation.mjs 57c820b3`,
+  `git diff --check 57c820b3` and `node scripts/verify-offline-build.mjs`
+  passed.
+- The local comparison initially sent Back before the dirty state appeared.
+  It now waits for the editor to register. `node .agent/interactive-review/draft-recovery/pair.mjs --verify`
+  checked 16 original and updated pairs and the phone and desktop guide.
+
+<details>
+<summary>Unit, browser and lint commands passed to the worktree launcher</summary>
+
+```powershell
+pnpm test:unit basicNavigation workspace-navigation-guard BranchWorkspaceShell dashboard-setup DashboardSettingsContent AddStudentDialog UpdateAllocationDialog AllocateSeatDialog allocation-student-selector AppSelect admission-intake dashboard
+pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=1 --output test-results/draft-recovery-1216/adjacent '--reporter=list,json' visual-consistency.spec.ts seat-drafts.spec.ts dashboard-drafts.spec.ts -g 'releases Back once|dashboard save refresh keeps|dashboard same student|deselecting the proposed seat|returning to the current seat|deselecting a seat preserves' --project=mobile-320 --project=tablet-834 --timeout=45000
+pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=1 --output test-results/draft-recovery-1216/verified '--reporter=list,json' dashboard-drafts.spec.ts seat-drafts.spec.ts visual-consistency.spec.ts -g 'blocks Back during a pending save|dashboard |viewing attendance expectations|membership term dates|releases Back once|Basic Back and Forward|Basic link and programmatic|Basic pending operations|Basic repair reason|Basic QR preview|resetting optional seating|deselecting|reverting a new allocation|returning to the current seat' --timeout=45000 --project=mobile-390 --project=desktop-1440
+pnpm exec eslint 'app/branch/[branchId]/students/AddStudentDialog.tsx' 'components/allocations/AllocateSeatDialog.tsx' 'components/allocations/UpdateAllocationDialog.tsx' 'components/basic/BasicWorkspace.tsx' 'components/dashboard-features/DashboardSettingsContent.tsx' 'components/dashboard-features/shared.tsx' 'lib/i18n/dashboardFeatures.ts' 'tests/visual-consistency/dashboard-drafts.spec.ts' 'tests/visual-consistency/visual-consistency.spec.ts' 'tests/visual-consistency/seat-drafts.spec.ts' 'tests/unit/components/dashboard-setup-pagination.test.tsx' 'components/basic/BasicDrafts.tsx' 'components/admissions/AdmissionDesk.tsx' 'components/operations/SeatRepairButton.tsx'
+```
+
+</details>
+
+Home, Features, Pricing and FAQ promises are unchanged. These fixes cover
+signed-in editing and navigation only. No schema, environment,
+authorization, billing or scheduler changes are needed. Physical devices,
+live authentication, owner acceptance and release remain separate.
+
 ## Workspace drafts across plan changes · 16 December 2026
 
 Against `01af4252` at 390px, four new checks reproduced a lost Basic
