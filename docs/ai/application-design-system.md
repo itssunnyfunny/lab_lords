@@ -144,7 +144,8 @@ BranchTopSearch keeps its field near the top. The dashboard prioritizes work
 before totals. RecordListPage accepts a scoped class for the roster and payment
 history. Shared record spacing, seat filters and payment tabs live in
 `shared-ui.css`. Basic retains its own plan-specific navigation, forms and
-680px phone layout in `basic-product.css`. Preserve the existing consent,
+680px phone layout in `basic-product.css`. The Basic workspace, forms, seats and
+fees each have a scoped stylesheet in `styles/basic-*.css`. Preserve the existing consent,
 selection, authorization, draft and command owners in both presentations.
 
 The second phone pass uses `mobile-forms.css` for portal fields, paired
@@ -506,8 +507,9 @@ menus retain keyboard entry and Escape restoration under reduced motion.
 
 At mobile widths, dashboard controls have 44px targets and the existing named
 seating tabpanel scrolls horizontally for the full-size matrix. Desktop geometry
-is retained. Import source choices also have 44px targets; Basic seat-assignment
-native controls use 16px mobile text. Seat summaries/cards use complete localized
+is retained. Import source choices also have 44px targets. Basic seat assignment
+uses `AppSelect` for students and current allocations, with 16px mobile text.
+The branch switcher keeps its native selector. Seat summaries/cards use complete localized
 messages without translating stored names or changing totals. See the
 [fix report](../audits/visual-consistency-2026-11-07.md) for local evidence and
 separate review/release status.

@@ -11,7 +11,7 @@ const list = (...args) => git(...args).split("\0").filter(Boolean);
 // A path can match multiple workflows, particularly shared styles and controls.
 const areas = [
     [/basic|dashboard(?!-features)|applicationdesignpilot/i,
-        "Basic, draft recovery and dashboard navigation", "visual-consistency"],
+        "Basic, draft recovery and dashboard navigation", "visual-consistency basic-forms basic-fees"],
     [/admission|\/join\/|intake|enquir|callback/i,
         "Admissions and callbacks", "join-retry desk-controls record-filters"],
     [/waiting-?list|waitlist|seat-?repair|desk-capacity/i,

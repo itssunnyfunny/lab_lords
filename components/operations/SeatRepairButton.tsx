@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Wrench } from "lucide-react";
-import { useBasicDraft } from "@/components/basic/BasicDrafts";
+import { BasicRefreshNotice, useBasicDraft } from "@/components/basic/BasicDrafts";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { AppButton, Dialog } from "@/components/ui";
 import { formControlClass, formErrorBannerClass, formLabelClass } from "@/components/ui/formSurface";
@@ -66,6 +66,7 @@ export function SeatRepairButton({ branchId, seatId, label, reason, revision, on
                 <AppButton variant="primary" form={formId} type="submit" isLoading={pending} disabled={disabled || !draft.trim()}>{t.owned("Mark under repair")}</AppButton>
             </>}>
             <form id={formId} data-desk-mutation data-workspace-dirty={!!draft} className="grid gap-4" onSubmit={event => { event.preventDefault(); void save(); }}>
+                <BasicRefreshNotice />
                 <label className="grid min-w-0 gap-1.5"><span className={formLabelClass}>{t.owned("Repair reason")}</span>
                     <textarea required rows={3} maxLength={160} disabled={pending} data-desk-initial="" className={formControlClass + " min-h-24 resize-y px-3 py-2"} value={draft} onChange={e => setDraft(e.target.value)} /></label>
                 <p className="text-sm text-[color:var(--text-secondary)]">{t.owned("This seat will be unavailable in every shift until reopened.")}</p>
