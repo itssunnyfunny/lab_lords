@@ -376,13 +376,14 @@ test("Basic access refresh errors and presentation changes retain the draft unti
 
 
 test.describe("calendar access refresh", () => {
-    async function openFull(page: Page, area: "students" | "payments", initialPlan: "STANDARD" | "PRO" = "STANDARD") {
+    async function openFull(page: Page, area: "students" | "payments" | "allocations", initialPlan: "STANDARD" | "PRO" = "STANDARD") {
         await page.clock.install({ time: new Date("2026-09-22T06:30:00Z") });
         let plan: "STANDARD" | "PRO" | "BASIC" = initialPlan;
         const writes: string[] = [];
         page.on("request", request => {
-            if (request.method() !== "GET" && new URL(request.url()).pathname.startsWith("/api/branches/pilot/")) {
-                writes.push(request.method() + " " + new URL(request.url()).pathname);
+            const { pathname } = new URL(request.url());
+            if (request.method() !== "GET" && (pathname.startsWith("/api/branches/pilot/") || pathname.startsWith("/api/seat-allocations/"))) {
+                writes.push(request.method() + " " + pathname);
             }
         });
         const access = "**/api/branches/pilot/access";
@@ -563,6 +564,78 @@ test.describe("calendar access refresh", () => {
         await page.getByRole("option", { name: "Student may skip" }).click();
         await session.switchToBasic();
         await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+        expect(session.writes).toEqual([]);
+    });
+
+    for (const edited of [true, false]) test(edited
+        ? "closing the QR preview preserves unsaved settings on downgrade"
+        : "typing in the QR preview alone leaves no draft even while open", async ({ page }) => {
+        const { session, desk } = await openApplications(page);
+        await desk.getByText("QR form settings", { exact: true }).click();
+        if (edited) {
+            await desk.getByRole("combobox", { name: "Preferred shift" }).click();
+            await page.getByRole("option", { name: "Staff fill at the desk" }).click();
+        }
+        await desk.getByRole("button", { name: "Preview student form" }).click();
+        const preview = desk.getByRole("form", { name: "Preview student form" });
+        await preview.getByRole("textbox", { name: /Student name/ }).fill("Sample student");
+        if (edited) {
+            await desk.getByRole("button", { name: "Close form preview" }).click();
+            await expect(preview).toHaveCount(0);
+            await expect(desk.getByRole("button", { name: "Save form settings" })).toBeEnabled();
+        }
+        await session.switchToBasic();
+        if (edited) {
+            const warning = page.getByRole("dialog", { name: "Workspace access changed" });
+            await expect(warning).toBeVisible();
+            await warning.getByRole("button", { name: "Continue to the updated workspace" }).click();
+            await cancel(page);
+            await expect(warning).toBeVisible();
+            await expect(page.locator(".ui-admission-desk .ui-choice-value").filter({ hasText: "Staff fill at the desk" })).toHaveCount(1);
+        } else {
+            await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+        }
+        expect(session.writes).toEqual([]);
+    });
+
+    for (const [edit, scenario] of [
+        ["none", "seat search and clearing leave no draft"],
+        ["fee", "seat search and clearing preserve a fee edit"],
+        ["seat", "seat selection alone protects the allocation"],
+        ["shift", "seat search and clearing preserve a shift change"],
+    ] as const) test(scenario, async ({ page }) => {
+        const seats = Array.from({ length: 16 }, (_, index) => ({
+            seatId: "seat-" + (index + 1), label: "A" + (index + 1), occupied: index === 14, occupiedBy: null,
+        }));
+        await page.route("**/api/branches/pilot/shifts/*/seat-map*", route => route.fulfill({
+            json: { seats, totalSeats: seats.length, occupiedCount: 1, availableCount: seats.length - 1 },
+        }));
+        const session = await openFull(page, "allocations", "PRO");
+        if (page.viewportSize()!.width >= 768) await page.getByRole("button", { name: "Grid view" }).click();
+        await page.locator(".ui-allocation-card:visible").first().getByRole("button", { name: "Change" }).click();
+        const dialog = page.getByRole("dialog", { name: "Change seat or shift" });
+        const search = dialog.getByRole("searchbox", { name: "Search seats" });
+        await expect(search).toBeVisible();
+        if (edit === "fee") await dialog.locator("#update-allocation-fee").fill("1234");
+        if (edit === "seat") await dialog.getByRole("button", { name: "Seat A12", exact: true }).click();
+        if (edit === "shift") await dialog.locator(".ui-shift-choice").filter({ hasText: "Evening" }).first().click();
+        if (edit !== "seat") {
+            await search.fill("A15");
+            await expect(dialog.getByRole("button", { name: /Seat A15/ })).toBeDisabled();
+            await dialog.getByRole("button", { name: "Available only" }).click();
+            await expect(dialog.getByText("No seats match this view")).toBeVisible();
+            await search.press("Escape");
+            await expect(search).toHaveValue("");
+        }
+        await session.switchToBasic();
+        if (edit === "none") {
+            await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+        } else {
+            await expect(page.getByRole("dialog", { name: "Workspace access changed" })).toBeVisible();
+            if (edit === "fee") await expect(page.locator("#update-allocation-fee")).toHaveValue("1234");
+            if (edit === "seat") await expect(page.locator('.ui-seat-choices [aria-pressed="true"]')).toHaveText("A12");
+            if (edit === "shift") await expect(page.locator('.ui-shift-choice[aria-pressed="true"]').filter({ hasText: "Evening" }).first()).toBeVisible();
+        }
         expect(session.writes).toEqual([]);
     });
 
