@@ -29,7 +29,7 @@ import { BasicFees, FeeDetails, BasicHistory, BasicPaymentForm, BasicReceipt, us
 import { BasicSeatMap, type BasicSeatChoice } from "./BasicSeats";
 import { BasicSetup, matchesBasicSetupUpdate, useBasicSetupDrafts } from "./BasicSetup";
 import { BasicStudentStatus } from "./BasicStudentStatus";
-import { BasicDrafts } from "./BasicDrafts";
+import { BasicDrafts, BasicRefreshError } from "./BasicDrafts";
 import { BasicDialog } from "./BasicDialog";
 import { StudentEnrollmentHistory } from "@/components/students/StudentEnrollmentHistory";
 import { parseStudentRejoiningDate, validateStudentRejoiningDate } from "@/utils/studentRejoiningDate";
@@ -113,9 +113,12 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const dirtyRef = useRef(false);
     const markDirty = () => { dirtyRef.current = true; setDirty(true); };
     const clean = useCallback(() => { dirtyRef.current = false; setDirty(false); }, []);
+    // Browser history can change the route without calling go().
+    const [modalPath, setModalPath] = useState(pathname);
+    if (modalPath !== pathname) setModalPath(pathname);
     // A temporary transition can block writes while the viewer still has access.
     // A revoked view permission must also close the corresponding portal.
-    if (modal && !hasBranchCapability(access, modalAccess)) {
+    if (modal && (modalPath !== pathname || !hasBranchCapability(access, modalAccess))) {
         setModal(null);
         setConfirmation(null);
         setDirty(false);
@@ -184,7 +187,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     useEffect(() => {
         let current = true;
         queueMicrotask(()=>{if(current){setLoading(true);setError("");}});
-        loadBasicData(access).then(value => { if(current) setData(value); }).catch(cause => { if(current) { setData(null); setError(cause instanceof Error ? cause.message : "Unable to load this workspace."); } }).finally(()=>{if(current)setLoading(false);});
+        loadBasicData(access).then(value => { if(current) setData(value); }).catch(cause => { if(current) { setError(cause instanceof Error ? cause.message : "Unable to load this workspace."); } }).finally(()=>{if(current)setLoading(false);});
         return ()=>{ current=false; };
     }, [access,revision]);
     if (confirmation && (confirmation.scope !== scope || confirmation.pathname !== pathname)) setConfirmation(null);
@@ -397,8 +400,13 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const pageAllowed=area==="imports" ? hasBranchCapability(access,"importView") : area==="setup" ? access.permissions.manage_branch : areas.some(a=>a.key===area && hasBranchCapability(access,a.capability));
     const modalStudent=modal?.kind==="student"?data?.students.find(s=>s.id===modal.id):undefined;
     const paymentStudent=modal?.kind==="payment" && hasBranchCapability(access, "studentsView") ? data?.students.find(s=>s.id===modal.id):undefined;
+    const retry = error ? <div className="bp-error" role="alert">
+        <p>{t.error(error)}</p>
+        <button type="button" className="bp-button" onClick={() => setRevision(v => v + 1)}>{t("Retry")}</button>
+    </div> : null;
     return <div className="bp-prototype" data-basic-workspace><RouteTitleUpdater basic />
         <a href="#bp-main" className="bp-skip">{t.owned("Skip to content")}</a>
+        <BasicRefreshError.Provider value={retry}>
         <div className="bp-app">
         {!compactLayout && <div className="ui-basic-navigation">{sidebar}</div>}
         {compactLayout && <NavigationDrawer open={navigationOpen} onClose={()=>setNavigationOpen(false)} title={t("Branch navigation")} closeLabel={t("Close navigation")} className="max-w-[19rem]">{sidebar}</NavigationDrawer>}
@@ -428,7 +436,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                 {operation.error && !recovery && <p className="bp-error" role="alert">{t.error(operation.error)}</p>}
                 {!pageAllowed ? <div className="bp-empty"><h1>{access.branchName}</h1><p>{t.owned(blockedPageReason)}</p>{pageDecision.recoveryHref && <Link className="bp-button bp-button-primary" href={pageDecision.recoveryHref}>{t.owned("Manage branch plan")}</Link>}<Link className="bp-button" href={root}>{t.owned("Back to overview")}</Link></div>
                 : loading && !data ? <p role="status" className="bp-empty">{t.owned("Loading workspace")}</p>
-                : error ? <div className="bp-empty" role="alert"><p>{t.error(error)}</p><button className="bp-button" onClick={()=>setRevision(v=>v+1)}>{t("Retry")}</button></div>
+                : error && !shared.dirty && !shared.pending ? retry
                 : data && <>
                     {area==="imports" && <div data-app-design-pilot="workspace" className="min-w-0">{importContent}</div>}
                     {area === "" && <>
@@ -648,9 +656,11 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
             </BasicDrafts.Provider>
         </div></div>
         <nav className="bp-mobile-nav" aria-label={t("Daily navigation")}>{visibleAreas.map(({key,label,icon:Icon})=><Link key={key} href={root+(key?"/"+key:"")} aria-current={area===key?"page":undefined}><Icon size={20} aria-hidden="true"/><span>{t.owned(label)}</span></Link>)}</nav>
-        {modal?.kind==="student"&&data&&<BasicStudentForm key={modal.id??"new"} student={modalStudent} defaultFee={data.branch.defaultFee??0} admissionFee={data.branch.defaultAdmissionFee??0} pending={pending} locked={disabled||!can("studentsManage")} error={operation.error} onSave={(input,next)=>void saveStudent(input,next)} onRecover={operation.saved?()=>void recover():undefined} onClose={close} scope={scope} canAssign={can("allocationsManage")} onDirtyChange={changed=>changed?markDirty():clean()}/>}
-        {modal?.kind==="payment"&&<BasicPaymentForm key={modal.id} name={paymentStudent?.name??feeRows.find(p=>p.studentId===modal.id)?.student?.name??t("Student")} fees={studentFees(modal.id)} pending={pending} locked={disabled||!can("paymentsRecord")} error={operation.error} onRecord={(amount,method,ids)=>void recordPayment(amount,method,ids)} onRecover={operation.saved?()=>void recover():undefined} onClose={close} onDirtyChange={changed=>changed?markDirty():clean()}/>}
-        {modal?.kind==="status"&&data&&<BasicStudentStatus key={modal.id} name={data.students.find(s=>s.id===modal.id)?.name??t("Student")} status={modal.status} pending={pending} locked={disabled||!can("studentsManage")} error={operation.error} onDirtyChange={changed=>changed?markDirty():clean()} onConfirm={date=>void changeStatus(date)} onRecover={operation.saved?()=>void recover():undefined} onClose={close}/>}
+        {modal?.kind==="student"&&data&&modal.id&&!modalStudent && <BasicDialog title="Student not found" onClose={close}>{t.owned("Student not found")}</BasicDialog>}
+        {modal?.kind==="student"&&data&&(!modal.id || modalStudent)&&<BasicStudentForm key={modal.id??"new"} student={modalStudent} defaultFee={data.branch.defaultFee??0} admissionFee={data.branch.defaultAdmissionFee??0} pending={pending} locked={disabled||!can("studentsManage")} error={operation.error} onSave={(input,next)=>void saveStudent(input,next)} onRecover={recovery?.kind === (modal.id ? "edit" : "student") ?()=>void recover():undefined} onClose={close} scope={scope} canAssign={can("allocationsManage")} onDirtyChange={changed=>changed?markDirty():clean()}/>}
+        {modal?.kind==="payment"&&<BasicPaymentForm key={modal.id} name={paymentStudent?.name??feeRows.find(p=>p.studentId===modal.id)?.student?.name??t("Student")} fees={studentFees(modal.id)} pending={pending} locked={disabled||!can("paymentsRecord")} error={operation.error} onRecord={(amount,method,ids)=>void recordPayment(amount,method,ids)} onRecover={recovery?.kind === "payment" ?()=>void recover():undefined} onClose={close} onDirtyChange={changed=>changed?markDirty():clean()}/>}
+        {modal?.kind==="status"&&data&&<BasicStudentStatus key={modal.id} name={data.students.find(s=>s.id===modal.id)?.name??t("Student")} status={modal.status} pending={pending} locked={disabled||!can("studentsManage")} error={operation.error} onDirtyChange={changed=>changed?markDirty():clean()} onConfirm={date=>void changeStatus(date)} onRecover={recovery?.kind === "status" ?()=>void recover():undefined} onClose={close}/>}
+        </BasicRefreshError.Provider>
         {modal?.kind === "enrollments" && <BasicDialog title="Enrollment history" onClose={close}>
             <StudentEnrollmentHistory key={modal.id} branchId={access.branchId} studentId={modal.id} />
         </BasicDialog>}

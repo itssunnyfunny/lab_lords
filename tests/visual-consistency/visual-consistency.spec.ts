@@ -1007,6 +1007,46 @@ test("Basic cancels a pending receipt lookup on permission loss before it can po
     expect(await page.evaluate(key => sessionStorage.getItem(key), operationKey)).toContain("frozen-payment");
 });
 
+test("Basic keeps the student editor through a failed refresh and retries inside the dialog", async ({ page }) => {
+    let failing = false;
+    await page.route("**/api/branches/pilot/access", async route => {
+        const response = await route.fetch({ maxRetries: 2 });
+        const access = await response.json();
+        if (failing) access.branchName = "Updated library";
+        await route.fulfill({ response, json: access });
+    });
+    await page.route("**/api/branches/pilot/basic-overview", route => failing
+        ? route.fulfill({ status: 503, json: { error: "Synthetic refresh failure" } }) : route.fallback());
+    await readyBasic(page, "students");
+    await page.getByRole("button", { name: "Add student", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add a student" });
+    const name = dialog.getByLabel("Student name", { exact: true });
+    await name.fill(draftName);
+    await dialog.getByLabel("Mobile number", { exact: true }).fill("9876543210");
+    const save = dialog.getByRole("button", { name: "Save without a seat" });
+    await expect(save).toBeEnabled();
+    failing = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("billing-access-changed")));
+    await expect(dialog.getByRole("alert")).toContainText("Something went wrong. Try again.");
+    await expect(save).toBeDisabled();
+    failing = false;
+    await dialog.getByRole("button", { name: "Retry" }).click();
+    await expect(save).toBeEnabled();
+    await expect(name).toHaveValue(draftName);
+});
+
+test("Basic closes untouched dialogs when browser history changes the page", async ({ page }) => {
+    await readyBasic(page, "seats");
+    await (await basicLink(page, "/branch/pilot/students")).click();
+    await closeNavigation(page);
+    await page.getByRole("button", { name: "Add student", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Add a student" })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/branch\/pilot\/seats/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
 test("Basic access refresh errors and presentation changes retain the draft until confirmed", async ({ page }, info) => {
     let fail = false;
     let full = false;

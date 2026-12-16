@@ -1,6 +1,12 @@
 "use client";
 
-import { createContext, useContext, useEffect, type Dispatch, type SetStateAction } from "react";
+import { createContext, useContext, useEffect, type Dispatch, type ReactNode, type SetStateAction } from "react";
+
+// A portal needs the retry action inside its own focus trap.
+export const BasicRefreshError = createContext<ReactNode>(null);
+export function BasicRefreshNotice() {
+    return useContext(BasicRefreshError);
+}
 
 // Shared dialogs also appear in Basic, which owns its navigation guard and
 // does not render AppShell. Count active editors, never their private values.

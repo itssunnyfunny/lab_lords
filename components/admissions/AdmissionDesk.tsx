@@ -12,7 +12,7 @@ import { useTranslation } from "@/components/settings/LocalizedText";
 import { FORM_LIMITS } from "@/lib/formValidation";
 import { getBranchCapabilityDecision } from "@/lib/branchCapabilities";
 import { intakeFieldKeys, reviewedContact, type ApplicationRow, type IntakeCommand, type IntakeDesk } from "@/lib/admissionIntake";
-import { useBasicDraft } from "@/components/basic/BasicDrafts";
+import { BasicRefreshNotice, useBasicDraft } from "@/components/basic/BasicDrafts";
 import { IntakeFormSettings } from "./IntakeFormSettings";
 import { intakeControl } from "./IntakeApplicantFields";
 import type { BranchAccess } from "@/types";
@@ -94,6 +94,7 @@ export function AdmissionDesk({ access, onClose, onChanged, disabled }: Props & 
     const linkLabel = desk?.link?.code ? "Replace intake link" : "Enable intake link";
     return <Dialog open title={t("QR applications")} density="compact" className="ui-admission-desk max-w-2xl" closeDisabled={busy} onClose={() => { if (!busy) onClose(); }}>
         <div className="space-y-4">
+            <BasicRefreshNotice />
             {(error || message) && <p role={error ? "alert" : "status"} ref={feedback} tabIndex={-1}
                 className={(error ? formErrorBannerClass : formSuccessBannerClass) + " p-3 text-sm"}>{t.owned(error || message)}</p>}
             <div className="flex flex-wrap items-center justify-between gap-3">
