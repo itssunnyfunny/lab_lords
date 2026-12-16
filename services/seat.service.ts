@@ -281,20 +281,26 @@ export class SeatService {
         }));
     }
 
-    static async generateOccupancySnapshot(branchId: string, asOf?: Date): Promise<SeatOccupancySnapshot> {
+    static async generateOccupancySnapshot(
+        branchId: string,
+        asOf?: Date,
+        client: Pick<Prisma.TransactionClient, "branch" | "seatAllocation"> = prisma,
+    ): Promise<SeatOccupancySnapshot> {
         const date = asOf ?? new Date()
 
-        // ⚡ Bolt: Fetch branch info and active allocations concurrently to prevent waterfall delay
+        // One count per shift keeps the result independent of the number of allocations.
         const [branchInfo, activeAllocations] = await Promise.all([
-            prisma.branch.findUnique({
+            client.branch.findUnique({
                 where: { id: branchId },
                 select: {
                     _count: { select: { seats: true } },
                     shifts: { where: { status: "ACTIVE" }, select: { id: true, name: true } }
                 }
             }),
-            prisma.seatAllocation.findMany({
+            client.seatAllocation.groupBy({
+                by: ["shiftId"],
                 where: {
+                    branchId,
                     seat: { branchId },
                     startDate: { lte: date },
                     OR: [
@@ -302,7 +308,7 @@ export class SeatService {
                         { endDate: { gt: date } },
                     ],
                 },
-                select: { shiftId: true }
+                _count: true
             })
         ]);
 
@@ -325,7 +331,7 @@ export class SeatService {
 
         for (const alloc of activeAllocations) {
             if (shiftBuckets[alloc.shiftId]) {
-                shiftBuckets[alloc.shiftId].used += 1
+                shiftBuckets[alloc.shiftId].used = alloc._count
             }
         }
 
