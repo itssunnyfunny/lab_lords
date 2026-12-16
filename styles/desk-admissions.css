@@ -1,0 +1,132 @@
+/* Public intake stays independent of the signed-in workspace and its preferences. */
+.ui-join-application,
+.ui-admission-desk {
+  overflow-wrap: anywhere;
+}
+.ui-join-application :is(input, select, button) {
+  font-size: 16px;
+  min-height: 44px;
+}
+.ui-join-application input[readonly] {
+  background: var(--ui-form-muted-surface-bg);
+}
+.ui-join-application :is(header, form, [role="alert"], [role="status"]) {
+  min-width: 0;
+}
+.ui-intake-field,
+.ui-admission-desk label {
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.45;
+  color: var(--ui-form-label);
+}
+.ui-intake-field input,
+.ui-admission-desk input {
+  font-weight: 400;
+}
+.ui-admission-desk details {
+  padding: 6px 14px;
+}
+.ui-admission-desk details[open] {
+  padding-bottom: 14px;
+}
+.ui-admission-desk summary {
+  min-height: 44px;
+  padding-block: 12px;
+}
+.ui-admission-desk .ui-dialog-body {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.ui-admission-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  text-align: start;
+  border-radius: var(--ui-radius-control);
+  border: 1px solid var(--ui-form-surface-border);
+  background: var(--ui-form-surface-bg);
+}
+.ui-admission-row:hover { background: var(--ui-form-surface-hover-bg); }
+.ui-admission-row:focus-visible { outline: 2px solid var(--ui-focus-ring); }
+.ui-admission-row > span:first-child {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 200px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.ui-admission-row strong {
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 650;
+}
+.ui-admission-row > span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-form-accent);
+  font-weight: 600;
+  font-size: 14px;
+}
+.ui-admission-actions,
+.ui-enquiry-views {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ui-admission-actions:empty { display: none; }
+.ui-admission-actions > button,
+.ui-enquiry-views a {
+  height: auto;
+  min-height: 44px;
+  white-space: normal;
+}
+.ui-enquiry-card {
+  scroll-margin-block: 16px;
+  container-type: inline-size;
+}
+.ui-enquiry-due {
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ui-enquiry-facts {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-form-section-divider);
+}
+.ui-enquiry-facts dt { font-size: 13px; }
+.ui-enquiry-facts dd { margin-top: 3px; font-size: 15px; font-weight: 550; }
+.ui-enquiry-card details li + li { border-top: 1px solid var(--ui-form-section-divider); }
+@container (max-width: 345px) {
+  .ui-enquiry-due {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+  }
+  .ui-enquiry-card .ui-admission-actions > button { flex: 1 1 140px; }
+}
+@media (max-width: 639px) {
+  .ui-admission-desk .ui-admission-actions > button { flex: 1 1 160px; }
+  .ui-enquiry-views { gap: 4px; }
+  .ui-enquiry-views a {
+    flex: 1 1 auto;
+    padding-inline: 8px;
+    text-align: center;
+  }
+}

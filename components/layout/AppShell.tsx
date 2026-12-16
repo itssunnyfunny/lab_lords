@@ -21,7 +21,7 @@ import { BranchMobileNav } from "./BranchMobileNav";
 import { WorkspaceSwitcher } from "@/components/layout/WorkspaceSwitcher";
 import { ToastProvider } from "@/components/ui/Toast";
 import { RouteTitleUpdater } from "@/components/layout/RouteTitleUpdater";
-import { Drawer } from "@/components/ui/Drawer";
+import { NavigationDrawer } from "./NavigationDrawer";
 import { ContextualBackLink } from "@/components/layout/ContextualBackLink";
 import { PublicDisplayFontPreloads, publicDisplayFont } from "@/lib/publicMarketingFonts";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -89,17 +89,16 @@ export function AppShell({ children, onContentInput, sidebar, designPilot = fals
             )}
 
             {sidebar && compactLayout && (
-                <Drawer
+                <NavigationDrawer
                     open={mobileNavOpen}
                     onClose={() => setMobileNavOpen(false)}
                     title={t(inAccount ? "Account navigation" : showBranchChrome ? "Branch navigation" : "Organization navigation")}
                     closeLabel={t("Close navigation")}
                     className="max-w-[19rem] lg:hidden"
-                    variant="navigation"
                     overlayClassName={designPilot ? publicDisplayFont.variable : undefined}
                 >
-                    <div className="h-full overflow-hidden">{sidebar}</div>
-                </Drawer>
+                    {sidebar}
+                </NavigationDrawer>
             )}
 
             {/* Main Content Area */}
@@ -115,13 +114,13 @@ export function AppShell({ children, onContentInput, sidebar, designPilot = fals
                         {sidebar && <button
                             type="button"
                             onClick={() => setMobileNavOpen(true)}
-                            className={cn("flex-shrink-0 lg:hidden", chromeIconButtonClass)}
+                            className={cn("ui-header-menu flex-shrink-0 lg:hidden", chromeIconButtonClass)}
                             aria-label={t("Open navigation")}
                             aria-expanded={mobileNavOpen}
                         >
                             <Menu size={18} />
                         </button>}
-                        {showWorkspaceControls ? <WorkspaceSwitcher className={designPilot ? "min-w-0 flex-1 lg:flex-none" : "min-w-0 flex-1 lg:w-48 lg:flex-none"} /> : <span className="text-sm font-semibold text-[color:var(--text-primary)]">{t.owned(inAccount ? "Account" : "Workspaces")}</span>}
+                        {showWorkspaceControls ? <WorkspaceSwitcher wrapBranchName={designPilot && showBranchChrome} className={designPilot ? "min-w-0 flex-1 lg:flex-none" : "min-w-0 flex-1 lg:w-48 lg:flex-none"} /> : <span className="text-sm font-semibold text-[color:var(--text-primary)]">{t.owned(inAccount ? "Account" : "Workspaces")}</span>}
                         {showBranchChrome && !simpleWorkspace && <BranchTopSearch key={capabilityKey} />}
                     </div>
 

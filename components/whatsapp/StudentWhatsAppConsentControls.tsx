@@ -194,8 +194,9 @@ export function StudentWhatsAppConsentControls({
     }
   };
 
+  const hasChanges = !activeRecipient && (attested || relationship !== (recipient?.relationship ?? "SELF"));
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-workspace-editor data-workspace-dirty={hasChanges}>
       <div className="rounded-[var(--ui-radius-control)] border border-[color:var(--ui-form-surface-border)] bg-[color:var(--ui-form-muted-surface-bg)] p-3 text-sm">
         <p className="font-medium text-[color:var(--text-primary)]">{student.name}</p>
         <dl className="mt-2 grid gap-2 text-xs sm:grid-cols-2">

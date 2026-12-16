@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { AttendanceService } from "@/services/attendance.service";
-import { claimAttendanceInvitation, getAttendanceInviteStatus, getMemberAttendance, manageAttendanceLink } from "@/services/memberAttendanceAccess";
+import { AttendanceLinkConflict, claimAttendanceInvitation, getAttendanceInviteStatus, getMemberAttendance, manageAttendanceLink } from "@/services/memberAttendanceAccess";
 import { createSaasSubscription, createStaff, createStudent, createTestWorld, createUser } from "@/tests/factories";
 import { disconnectDatabase, resetDatabase, testPrisma as db } from "@/tests/setup/db";
 
@@ -32,8 +32,30 @@ describe("Student reception attendance", () => {
         await claimAttendanceInvitation(f.member.id, replacement.token!);
         expect(await status()).toEqual({ status: "linked" });
         await expect(manageAttendanceLink(f.owner.id, f.branch.id, { kind: "INVITE", studentId: f.student.id })).rejects.toThrow();
-        await manageAttendanceLink(f.owner.id, f.branch.id, { kind: "REVOKE", studentId: f.student.id });
+        await manageAttendanceLink(f.owner.id, f.branch.id, { kind: "REVOKE", studentId: f.student.id, expectedStatus: "linked" });
         expect(await status()).toEqual({ status: "none" });
+    });
+
+    it("keeps a newly linked member when the desk confirms an older invitation cancellation", async () => {
+        const f = await fixture();
+        const cancel = { kind: "REVOKE", studentId: f.student.id, expectedStatus: "pending" } as const;
+        expect(await getAttendanceInviteStatus(f.owner.id, f.branch.id, f.student.id)).toEqual({ status: "pending" });
+        await claimAttendanceInvitation(f.member.id, f.invitation);
+        await expect(manageAttendanceLink(f.owner.id, f.branch.id, cancel)).rejects.toBeInstanceOf(AttendanceLinkConflict);
+        expect(await getAttendanceInviteStatus(f.owner.id, f.branch.id, f.student.id)).toEqual({ status: "linked" });
+        expect(await getMemberAttendance(f.member.id)).toMatchObject({ studentName: f.student.name });
+    });
+
+    it("allows exactly one of a concurrent invitation claim and cancellation", async () => {
+        const f = await fixture();
+        const [claim, cancel] = await Promise.allSettled([
+            claimAttendanceInvitation(f.member.id, f.invitation),
+            manageAttendanceLink(f.owner.id, f.branch.id, { kind: "REVOKE", studentId: f.student.id, expectedStatus: "pending" }),
+        ]);
+        expect([claim, cancel].filter(result => result.status === "fulfilled")).toHaveLength(1);
+        const status = claim.status === "fulfilled" ? "linked" : "none";
+        expect(await getAttendanceInviteStatus(f.owner.id, f.branch.id, f.student.id)).toEqual({ status });
+        await expect(claimAttendanceInvitation(f.member.id, f.invitation)).rejects.toThrow(/unavailable/);
     });
 
     it("exchanges a single-use invitation, attributes visits and recovers the original checkout after QR rotation", async () => {
@@ -77,7 +99,7 @@ describe("Student reception attendance", () => {
             visitId: foreignVisit.id, version: foreignVisit.version })).rejects.toThrow(/not found/);
         await db.attendanceReceptionCode.update({ where: { branchId: first.branch.id }, data: { expiresAt: new Date(0) } });
         await expect(AttendanceService.memberVisit(first.member.id, { ...visit, token: first.code })).rejects.toThrow(/unavailable/);
-        await manageAttendanceLink(first.owner.id, first.branch.id, { kind: "REVOKE", studentId: first.student.id });
+        await manageAttendanceLink(first.owner.id, first.branch.id, { kind: "REVOKE", studentId: first.student.id, expectedStatus: "linked" });
         expect(await getMemberAttendance(first.member.id)).toBeNull();
         await expect(AttendanceService.memberVisit(first.member.id, visit)).rejects.toThrow(/unavailable/);
         expect(await db.attendanceVisit.count({ where: { studentId: first.student.id } })).toBe(0);

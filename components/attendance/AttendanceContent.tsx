@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/ui/DateField";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, QrCode, RefreshCw, ScanLine, UserRoundPlus } from "lucide-react";
@@ -55,14 +56,18 @@ export function AttendanceContent({ branchId, access }: { branchId: string; acce
     const needsCorrection = command?.kind === "MARK" && (!today || command.status === "NOT_MARKED" || command.students.some(s => (page?.items.find(r => r.id === s.studentId)?.mark) || page?.items.find(r => r.id === s.studentId)?.status !== "ACTIVE"));
     const canSelect = (r: AttendanceRow) => record.allowed && (correct.allowed || (today && !r.mark && r.status === "ACTIVE"));
     const selectables = page?.items.filter(canSelect) ?? [];
-    return <PageShell className="ui-record-page"><div className="space-y-2 md:space-y-5">
+    const targetId = command?.kind === "MARK"
+        ? command.students.length === 1 ? command.students[0].studentId : undefined
+        : command?.studentId;
+    const targetName = page?.items.find(row => row.id === targetId)?.name;
+    return <PageShell className="ui-record-page ui-operations ui-attendance-page"><div className="space-y-2 md:space-y-5">
         <header className="ui-record-header"><div className="min-w-0"><h1>{t("Attendance")}</h1></div>
             <div className="ui-record-actions">
                 {record.allowed && <AppButton density="compact" variant="secondary" icon={ScanLine} onClick={() => setScanner(true)}>{t.owned("Scan student card")}</AppButton>}
                 <AppButton density="compact" variant="secondary" icon={RefreshCw} disabled={loading} onClick={() => void load(pageCursors)}>{t("Refresh")}</AppButton>
             </div></header>
         {!record.allowed && <p className="text-sm text-[color:var(--text-muted)]">{t.error(record.reason)}</p>}
-        {record.allowed && <AppPanel density="compact" padding="none">
+        {record.allowed && <AppPanel density="compact" padding="none" className="ui-attendance-desk">
             <h2 className="sr-only md:not-sr-only md:border-b md:border-[color:var(--ui-panel-header-border)] md:px-4 md:py-3 md:text-sm md:font-semibold md:text-[color:var(--ui-panel-title)]">{t.owned("Student self check-in")}</h2>
             <div className={correct.allowed ? "grid grid-cols-2 divide-x divide-[color:var(--ui-panel-compact-border)]" : ""}>
                 {correct.allowed && <div className="flex min-w-0 flex-col items-start gap-1 p-2 md:gap-2 md:p-4">
@@ -80,13 +85,13 @@ export function AttendanceContent({ branchId, access }: { branchId: string; acce
             </div>
         </AppPanel>}
         <AppPanel density="compact" padding="none" aria-label={t(open ? "Open visits" : "Daily attendance")}>
-            <div className="border-b border-[color:var(--ui-panel-compact-border)] p-2 md:space-y-2 md:p-4">
+            <div className="border-b border-[color:var(--ui-panel-compact-border)] md:space-y-2 md:p-4">
                 <h2 className="sr-only md:not-sr-only md:font-semibold">{t.owned("Attendance register")}</h2>
                 <p className="sr-only md:not-sr-only md:text-sm md:text-[color:var(--text-secondary)]">{t.owned("Open visits shows who is here now. Daily attendance shows arrival and departure times.")}</p>
-                <div className="flex flex-wrap gap-2"><AppButton density="compact" variant={!open ? "primary" : "secondary"} aria-pressed={!open} onClick={() => setOpen(false)}>{t("Daily attendance")}</AppButton><AppButton density="compact" variant={open ? "primary" : "secondary"} aria-pressed={open} onClick={() => { setOpen(true); setStatus("ALL"); }}>{t("Open visits")}</AppButton></div>
+                <div className="ui-attendance-views flex flex-wrap gap-2 p-2 md:p-0"><AppButton density="compact" variant={!open ? "primary" : "secondary"} aria-pressed={!open} onClick={() => setOpen(false)}>{t("Daily attendance")}</AppButton><AppButton density="compact" variant={open ? "primary" : "secondary"} aria-pressed={open} onClick={() => { setOpen(true); setStatus("ALL"); }}>{t("Open visits")}</AppButton></div>
             </div>
             <div className="ui-attendance-filters grid grid-cols-2 gap-x-3 gap-y-1 px-3 py-1 md:py-3 lg:grid-cols-4">
-                <label className={formLabelClass}>{t("Date")}<input aria-label={t("Attendance date")} className={`${formControlClass} mt-1 min-h-11 p-2`} type="date" value={date || page?.date || ""} max={page?.today} onChange={e => { setDate(e.target.value); setShift(""); }} /></label>
+                <DateField label={t("Date")} aria-label={t("Attendance date")} value={date || page?.date || ""} max={page?.today} today={page?.today} onValueChange={day => { setDate(day); setShift(""); }} />
                 <label className={formLabelClass}>{t("Search name or phone")}<input className={`${formControlClass} mt-1 min-h-11 p-2`} type="search" maxLength={100} value={search} onChange={e => setSearch(e.target.value)} /></label>
                 <details className="col-span-1 open:col-span-2 ui-context-help"><summary className="!min-h-11">{t.owned("More filters")}{status !== "ALL" || shift ? ` · ${t.owned("Active")}` : ""}</summary><div className="grid grid-cols-2 gap-3 pt-2">
                 <label className={formLabelClass}>{t("Attendance status")}<select className={`${formControlClass} mt-1 min-h-11 p-2`} value={status} onChange={e => setStatus(e.target.value)}><option value="ALL">{t("All statuses")}</option>{Object.entries(attendanceLabels).map(([value, label]) => <option key={value} value={value}>{t.owned(label)}</option>)}</select></label>
@@ -115,8 +120,8 @@ export function AttendanceContent({ branchId, access }: { branchId: string; acce
             <span className="text-xs text-[color:var(--text-muted)]">{t("{count} explicitly selected", { count: selected.length })}</span>
             {selected.length > 0 && <div className="flex flex-wrap gap-2 sm:ml-auto"><AppButton density="compact" variant="secondary" disabled={!selected.length} onClick={() => mark(page!.items.filter(r => selected.includes(r.id)), "PRESENT")}>{t("Selected Present")}</AppButton><AppButton density="compact" variant="secondary" disabled={!selected.length} onClick={() => mark(page!.items.filter(r => selected.includes(r.id)), "ABSENT")}>{t("Selected Absent")}</AppButton></div>}
         </div>} footer={page && !loading && !error && <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <span className="text-sm">{t("{total} students · {shown} shown", { total: page.total, shown: page.items.length })}</span>
-            <div className="flex flex-wrap gap-2">
+            <span role="status" className="text-sm">{t("{total} students · {shown} shown", { total: page.total, shown: page.items.length })}</span>
+            <div className="ui-attendance-pages flex flex-wrap gap-2">
                 {pageCursors.length > 1 && <AppButton density="compact" variant="secondary" onClick={() => void load()}>{t("First page")}</AppButton>}
                 {pageCursors.length > 0 && <AppButton density="compact" variant="secondary" onClick={() => void load(pageCursors.slice(0, -1))}>{t("Previous page")}</AppButton>}
                 {page.nextCursor && <AppButton density="compact" variant="secondary" onClick={() => void load([...pageCursors, page.nextCursor!])}>{t("Next page")}</AppButton>}
@@ -145,11 +150,11 @@ export function AttendanceContent({ branchId, access }: { branchId: string; acce
                 </article>)}</div>}
         </RecordListSurface>
         {command && <AttendanceActionDialog branchId={branchId} title={command.kind === "MARK" ? t(needsCorrection ? "Correct {count} selected student(s) · {date}" : "Mark {count} selected student(s) · {date}", { count: command.students.length, date: command.date }) : command.kind === "CHECK_IN" ? t("Check in student") : t("Check out recorded visit")}
-            command={command} correction={!!needsCorrection} onClose={() => setCommand(null)} onSaved={r => { setNotice(r.message); void load(); }} />}
-        {scanner && <AttendanceScanner branchId={branchId} onClose={() => { setScanner(false); void load(); }} onSaved={() => void load()} />}
+            description={targetName} command={command} correction={!!needsCorrection} onClose={() => setCommand(null)} onSaved={r => { setNotice(r.message); void load(pageCursors); }} />}
+        {scanner && <AttendanceScanner branchId={branchId} onClose={() => { setScanner(false); void load(pageCursors); }} onSaved={() => void load(pageCursors)} />}
         {linking && correct.allowed && <StudentLinkDialog branchId={branchId} initialSearch={search}
             onClose={() => setLinking(false)} onHistory={row => { setLinking(false); setStudent(row); }} />}
-        <Drawer open={!!student || Boolean(linkedStudentId && linkedStudentId !== dismissedStudentId)} density="compact" languagePlacement="header" title={student?.name ?? t.owned("Student attendance")} onClose={() => { setStudent(null); setDismissedStudentId(linkedStudentId); void load(); }}>
+        <Drawer open={!!student || Boolean(linkedStudentId && linkedStudentId !== dismissedStudentId)} density="compact" languagePlacement="header" title={student?.name ?? t.owned("Student attendance")} onClose={() => { setStudent(null); setDismissedStudentId(linkedStudentId); void load(pageCursors); }}>
             {(student || linkedStudentId && linkedStudentId !== dismissedStudentId) && <StudentAttendance key={student?.id ?? linkedStudentId!} branchId={branchId} studentId={student?.id ?? linkedStudentId!} access={access} />}
         </Drawer>
     </div></PageShell>;

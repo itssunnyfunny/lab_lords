@@ -1,9 +1,9 @@
 "use client";
-import { LocalizedError } from "@/components/settings/LocalizedText";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
+import { LocalizedError, useTranslation } from "@/components/settings/LocalizedText";
 
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import {
-    type CSSProperties,
     type FocusEventHandler,
     type KeyboardEvent,
     type ReactNode,
@@ -93,6 +93,47 @@ export function flattenAppSelectOptions(items: readonly AppSelectItem[]): FlatOp
     return options;
 }
 
+const FILTER_THRESHOLD = 10;
+
+function revealActiveOption(list: HTMLDivElement) {
+    // Scroll only the list. scrollIntoView also moves a surrounding editor or the page.
+    const active = list.querySelector<HTMLElement>('[data-active="true"]');
+    if (!active) return;
+    const top = active.offsetTop;
+    const bottom = top + active.offsetHeight;
+    if (top < list.scrollTop || active.offsetHeight > list.clientHeight) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+}
+
+function positionPopup(
+    trigger: HTMLElement, popup: HTMLElement, list: HTMLElement, align: "start" | "end"
+) {
+    const rect = trigger.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const margin = 8;
+    const gap = 6;
+    const left = (viewport?.offsetLeft ?? 0) + margin;
+    const top = (viewport?.offsetTop ?? 0) + margin;
+    const width = Math.max(0, (viewport?.width ?? document.documentElement.clientWidth) - 2 * margin);
+    const height = Math.max(0, (viewport?.height ?? window.innerHeight) - 2 * margin);
+    const menuWidth = Math.min(width, Math.max(rect.width, 248));
+    const anchor = align === "end" ? rect.right - menuWidth : rect.left;
+    popup.style.width = `${menuWidth}px`;
+    popup.style.left = `${Math.max(left, Math.min(anchor, left + width - menuWidth))}px`;
+
+    // Reserve steady space while filtering, so typing doesn't move the search field.
+    const desired = popup.hasAttribute("data-searchable") ? 360 : Math.min(360, list.scrollHeight + 2);
+    const above = Math.min(height, rect.top - gap - top);
+    const below = Math.min(height, top + height - rect.bottom - gap);
+    const flip = below < desired && above > below;
+    const space = flip ? above : below;
+    const overlap = space < Math.min(156, desired);
+    const menuHeight = Math.min(desired, overlap ? height : space);
+    const y = overlap ? top : flip ? top + above - menuHeight : top + height - below;
+    popup.style.top = `${y}px`;
+    popup.style.height = `${menuHeight}px`;
+}
+
 export function AppSelect({
     value,
     options,
@@ -100,7 +141,7 @@ export function AppSelect({
     id,
     name,
     label,
-    placeholder = "Select an option",
+    placeholder,
     disabled = false,
     required = false,
     error,
@@ -124,294 +165,277 @@ export function AppSelect({
     const describedBy = mergeIds(ariaDescribedBy, error ? resolvedErrorId : undefined);
     const invalid = ariaInvalid ?? Boolean(error);
 
-    const flatOptions = useMemo(() => flattenAppSelectOptions(options), [options]);
-    const enabledOptions = useMemo(
-        () => flatOptions.filter(option => !option.disabled),
-        [flatOptions]
-    );
-    const selectedOption = flatOptions.find(option => option.value === value);
-
-    const [open, setOpen] = useState(false);
-    const [highlightedIndex, setHighlightedIndex] = useState(-1);
+    const t = useTranslation();
     const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
-    const [menuStyle, setMenuStyle] = useState<CSSProperties>({
-        position: "fixed",
-        left: 0,
-        top: 0,
-        visibility: "hidden",
-    });
-
+    const [highlightedIndex, setHighlightedIndex] = useState(-1);
+    const [filter, setFilter] = useState("");
     const triggerRef = useRef<HTMLButtonElement>(null);
-    const menuRef = useRef<HTMLDivElement>(null);
-    const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
-    const typeaheadRef = useRef("");
-    const typeaheadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const pendingSelection = useRef<string | null>(null);
+    const popupRef = useRef<HTMLDivElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
+    const searchRef = useRef<HTMLInputElement>(null);
+    const pointerHighlight = useRef(false);
+    const typeahead = useRef({ query: "", time: 0 });
 
+    const flatOptions = useMemo(() => flattenAppSelectOptions(options), [options]);
+    const selectedOption = flatOptions.find(option => option.value === value);
+    const searchable = flatOptions.length > FILTER_THRESHOLD;
+    const query = searchable ? filter.trim().toLocaleLowerCase() : "";
+    const visibleOptions = useMemo(() => query
+        ? flatOptions.filter(option =>
+            [option.label, option.description, option.group].some(text => text?.toLocaleLowerCase().includes(query)))
+        : flatOptions, [flatOptions, query]);
+    const enabledOptions = useMemo(() => visibleOptions.filter(option => !option.disabled), [visibleOptions]);
+    const open = Boolean(portalHost) && !disabled;
     const firstEnabledIndex = enabledOptions[0]?.index ?? -1;
     const lastEnabledIndex = enabledOptions[enabledOptions.length - 1]?.index ?? -1;
+    const activeIndex = enabledOptions.some(option => option.index === highlightedIndex)
+        ? highlightedIndex : firstEnabledIndex;
+    const activeDescendant = open && activeIndex >= 0 ? `${controlId}-option-${activeIndex}` : undefined;
 
     const close = useCallback((restoreFocus = false) => {
-        setOpen(false);
-        if (restoreFocus) {
-            queueMicrotask(() => triggerRef.current?.focus());
-        }
+        setPortalHost(null);
+        setFilter("");
+        typeahead.current.query = "";
+        if (restoreFocus) queueMicrotask(() => triggerRef.current?.focus({ preventScroll: true }));
     }, []);
 
-    const openMenu = useCallback((preferredIndex?: number) => {
-        if (disabled || enabledOptions.length === 0) return;
-        setPortalHost(
-            triggerRef.current?.closest<HTMLElement>("[data-dialog-overlay='true']") ?? document.body
-        );
-        const selectedIndex = flatOptions.find(option => option.value === value && !option.disabled)?.index;
-        setHighlightedIndex(preferredIndex ?? selectedIndex ?? firstEnabledIndex);
-        setOpen(true);
-    }, [disabled, enabledOptions.length, firstEnabledIndex, flatOptions, value]);
+    function openMenu(preferredIndex?: number) {
+        if (disabled || !enabledOptions.length) return;
+        const trigger = triggerRef.current;
+        trigger?.focus({ preventScroll: true });
+        setPortalHost(trigger?.closest<HTMLElement>("[data-dialog-overlay='true']") ?? document.body);
+        pointerHighlight.current = false;
+        setHighlightedIndex(preferredIndex ?? (selectedOption?.disabled ? undefined : selectedOption?.index) ?? firstEnabledIndex);
+    }
 
-    const moveHighlight = useCallback((delta: number) => {
-        if (enabledOptions.length === 0) return;
-        setHighlightedIndex(currentIndex => {
-            const position = enabledOptions.findIndex(option => option.index === currentIndex);
-            const nextPosition = position < 0
-                ? (delta > 0 ? 0 : enabledOptions.length - 1)
-                : (position + delta + enabledOptions.length) % enabledOptions.length;
-            return enabledOptions[nextPosition].index;
-        });
-    }, [enabledOptions]);
-
-    const selectOption = useCallback((option: FlatOption) => {
-        if (option.disabled) return;
+    function selectOption(option: FlatOption) {
+        if (disabled || option.disabled) return;
+        if (option.value !== value) pendingSelection.current = option.value;
         onValueChange(option.value);
         close(true);
-    }, [close, onValueChange]);
+    }
 
-    const updatePosition = useCallback(() => {
-        const trigger = triggerRef.current?.getBoundingClientRect();
-        const menu = menuRef.current;
-        if (!trigger || !menu) return;
-
-        const margin = 8;
-        const gap = 6;
-        const viewportWidth = window.innerWidth;
-        const viewportHeight = window.innerHeight;
-        const availableWidth = Math.max(0, viewportWidth - margin * 2);
-        const menuWidth = Math.min(
-            Math.max(trigger.width, Math.min(menu.scrollWidth, 360)),
-            availableWidth
-        );
-        const spaceBelow = Math.max(0, viewportHeight - trigger.bottom - gap - margin);
-        const spaceAbove = Math.max(0, trigger.top - gap - margin);
-        const openAbove = menu.scrollHeight > spaceBelow && spaceAbove > spaceBelow;
-        const availableHeight = openAbove ? spaceAbove : spaceBelow;
-        const maxHeight = Math.max(72, availableHeight);
-        const menuHeight = Math.min(menu.scrollHeight, maxHeight);
-
-        let left = align === "end" ? trigger.right - menuWidth : trigger.left;
-        left = Math.min(Math.max(margin, left), Math.max(margin, viewportWidth - menuWidth - margin));
-        const top = openAbove
-            ? Math.max(margin, trigger.top - gap - menuHeight)
-            : Math.min(trigger.bottom + gap, Math.max(margin, viewportHeight - menuHeight - margin));
-
-        setMenuStyle({
-            position: "fixed",
-            left,
-            top,
-            width: menuWidth,
-            maxHeight,
-            visibility: "visible",
-        });
-    }, [align]);
+    // The option is in a portal. Notify the owning form only after its
+    // controlled value commits, never for a highlight or a cancelled search.
+    useLayoutEffect(() => {
+        const selected = pendingSelection.current;
+        pendingSelection.current = null;
+        if (selected === value && triggerRef.current) notifyWorkspaceEdit(triggerRef.current);
+    }, [open, value]);
 
     useLayoutEffect(() => {
-        if (!open) return;
-        updatePosition();
-        const frame = window.requestAnimationFrame(updatePosition);
-        return () => window.cancelAnimationFrame(frame);
-    }, [open, updatePosition]);
+        const trigger = triggerRef.current;
+        const popup = popupRef.current;
+        const list = listRef.current;
+        if (!open || !trigger || !popup || !list) return;
 
-    useEffect(() => {
-        if (!open) return;
-
-        const handlePointerDown = (event: MouseEvent) => {
-            const target = event.target as Node;
-            if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
-            close(false);
+        const update = () => positionPopup(trigger, popup, list, align);
+        const onScroll = (event: Event) => {
+            if (event.target !== list) update();
         };
-
-        document.addEventListener("mousedown", handlePointerDown);
-        window.addEventListener("resize", updatePosition);
-        window.addEventListener("scroll", updatePosition, true);
+        update();
+        const observer = new ResizeObserver(() => {
+            update();
+            revealActiveOption(list);
+        });
+        observer.observe(trigger);
+        observer.observe(list);
+        window.addEventListener("resize", update);
+        window.addEventListener("scroll", onScroll, true);
+        const viewport = window.visualViewport;
+        viewport?.addEventListener("resize", update);
+        viewport?.addEventListener("scroll", update);
         return () => {
-            document.removeEventListener("mousedown", handlePointerDown);
-            window.removeEventListener("resize", updatePosition);
-            window.removeEventListener("scroll", updatePosition, true);
+            observer.disconnect();
+            window.removeEventListener("resize", update);
+            window.removeEventListener("scroll", onScroll, true);
+            viewport?.removeEventListener("resize", update);
+            viewport?.removeEventListener("scroll", update);
         };
-    }, [close, open, updatePosition]);
+    }, [align, open, options]);
 
     useEffect(() => {
-        if (!open || highlightedIndex < 0) return;
-        optionRefs.current[highlightedIndex]?.scrollIntoView({ block: "nearest" });
-    }, [highlightedIndex, open]);
+        if (!open) return;
+        const dismissOutside = (event: Event) => {
+            const target = event.target as Node;
+            if (triggerRef.current?.contains(target) || popupRef.current?.contains(target)) return;
+            close();
+        };
+        document.addEventListener("pointerdown", dismissOutside, true);
+        document.addEventListener("focusin", dismissOutside, true);
+        return () => {
+            document.removeEventListener("pointerdown", dismissOutside, true);
+            document.removeEventListener("focusin", dismissOutside, true);
+        };
+    }, [close, open]);
 
-    useEffect(() => () => {
-        if (typeaheadTimerRef.current) clearTimeout(typeaheadTimerRef.current);
-    }, []);
+    useLayoutEffect(() => {
+        if (open && listRef.current && !pointerHighlight.current) revealActiveOption(listRef.current);
+    }, [activeIndex, open, query]);
 
-    const handleTypeahead = (key: string) => {
-        if (typeaheadTimerRef.current) clearTimeout(typeaheadTimerRef.current);
-        typeaheadRef.current += key.toLocaleLowerCase();
-        typeaheadTimerRef.current = setTimeout(() => {
-            typeaheadRef.current = "";
-        }, 500);
-
-        const query = typeaheadRef.current;
-        const currentPosition = enabledOptions.findIndex(option => option.index === highlightedIndex);
-        const ordered = [
-            ...enabledOptions.slice(currentPosition + 1),
-            ...enabledOptions.slice(0, currentPosition + 1),
-        ];
-        const match = ordered.find(option => option.label.toLocaleLowerCase().startsWith(query));
-        if (match) {
-            setHighlightedIndex(match.index);
-            if (!open) setOpen(true);
-        }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-        if (disabled) return;
-
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            event.preventDefault();
-            if (!open) {
-                openMenu(event.key === "ArrowDown" ? firstEnabledIndex : lastEnabledIndex);
-            } else {
-                moveHighlight(event.key === "ArrowDown" ? 1 : -1);
+    function handleTypeahead(key: string, now: number) {
+        const prefix = now - typeahead.current.time < 700 ? typeahead.current.query : "";
+        const char = key.toLocaleLowerCase();
+        const next = prefix === char ? char : prefix + char;
+        typeahead.current = { query: next, time: now };
+        const current = open ? activeIndex : selectedOption?.index;
+        const position = enabledOptions.findIndex(option => option.index === current);
+        const start = Math.max(0, position + (next === char ? 1 : 0));
+        for (let i = 0; i < enabledOptions.length; i++) {
+            const option = enabledOptions[(start + i) % enabledOptions.length];
+            if (option.label.toLocaleLowerCase().startsWith(next)) {
+                if (open) setHighlightedIndex(option.index);
+                else openMenu(option.index);
+                return;
             }
-            return;
         }
+    }
 
-        if (event.key === "Home" || event.key === "End") {
-            event.preventDefault();
-            if (!open) openMenu(event.key === "Home" ? firstEnabledIndex : lastEnabledIndex);
-            else setHighlightedIndex(event.key === "Home" ? firstEnabledIndex : lastEnabledIndex);
-            return;
-        }
+    function handleKeyDown(event: KeyboardEvent<HTMLButtonElement | HTMLInputElement>) {
+        if (disabled || event.nativeEvent.isComposing) return;
+        const searching = event.currentTarget === searchRef.current;
+        const key = event.key;
+        pointerHighlight.current = false;
+        if (key.length > 1) typeahead.current.query = "";
 
-        if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            if (!open) openMenu();
-            else {
-                const option = flatOptions[highlightedIndex];
-                if (option) selectOption(option);
-            }
-            return;
-        }
-
-        if (event.key === "Escape" && open) {
+        if (key === "Escape" && open) {
             event.preventDefault();
             event.stopPropagation();
             close(true);
-            return;
+        } else if (key === "Tab" && open) {
+            if (!searching && searchRef.current && !event.shiftKey) {
+                event.preventDefault();
+                searchRef.current.focus({ preventScroll: true });
+                return;
+            }
+            // Return to the field before the browser or dialog advances focus.
+            if (searching) triggerRef.current?.focus({ preventScroll: true });
+            if (searching && event.shiftKey) event.preventDefault();
+            else close();
+        } else if (key === "Enter" || (!searching && key === " ")) {
+            event.preventDefault();
+            if (!open) openMenu();
+            else if (activeIndex >= 0) selectOption(flatOptions[activeIndex]);
+        } else if (!searching && (key === "Home" || key === "End")) {
+            event.preventDefault();
+            const index = key === "Home" ? firstEnabledIndex : lastEnabledIndex;
+            if (open) setHighlightedIndex(index);
+            else openMenu(index);
+        } else if (key === "ArrowDown" || key === "ArrowUp" || (open && (key === "PageDown" || key === "PageUp"))) {
+            event.preventDefault();
+            const direction = key.endsWith("Down") ? 1 : -1;
+            if (!open) return openMenu(direction > 0 ? firstEnabledIndex : lastEnabledIndex);
+            if (!enabledOptions.length) return;
+            const index = enabledOptions.findIndex(option => option.index === activeIndex);
+            const size = enabledOptions.length;
+            const next = key.startsWith("Page")
+                ? Math.min(size - 1, Math.max(0, index + direction * 7))
+                : (index + direction + size) % size;
+            setHighlightedIndex(enabledOptions[next].index);
+        } else if (!searching && key.length === 1 && !event.altKey && !event.ctrlKey && !event.metaKey) {
+            event.preventDefault();
+            handleTypeahead(key, event.timeStamp);
         }
+    }
 
-        if (event.key === "Tab") {
-            close(false);
-            return;
-        }
+    function renderOption(option: FlatOption) {
+        const selected = option.value === value;
+        return (
+            <button
+                key={option.index}
+                id={`${controlId}-option-${option.index}`}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                aria-disabled={option.disabled || undefined}
+                disabled={option.disabled}
+                data-active={activeIndex === option.index}
+                tabIndex={-1}
+                onMouseDown={event => event.preventDefault()}
+                onPointerMove={event => {
+                    if (!option.disabled && event.pointerType === "mouse") {
+                        pointerHighlight.current = true;
+                        setHighlightedIndex(option.index);
+                    }
+                }}
+                onClick={() => selectOption(option)}
+                className="ui-choice-option"
+            >
+                <span className="min-w-0 flex-1">
+                    <span className="ui-choice-label">{option.label}</span>
+                    {option.description && <span className="ui-choice-description">{option.description}</span>}
+                </span>
+                {selected && <Check size={18} strokeWidth={2.5} aria-hidden="true" />}
+            </button>
+        );
+    }
 
-        if (event.key.length === 1 && !event.altKey && !event.ctrlKey && !event.metaKey) {
-            handleTypeahead(event.key);
-        }
-    };
+    // Preserve the original indices across groups, including after filtering.
+    const sections = useMemo(() => {
+        if (!open) return [];
+        const visible = new Set(visibleOptions);
+        let offset = 0;
+        return options.map(item => {
+            const group = isGroup(item) ? item : null;
+            const end = offset + (group ? group.options.length : 1);
+            const items = flatOptions.slice(offset, end).filter(option => visible.has(option));
+            offset = end;
+            return { group, items };
+        });
+    }, [flatOptions, open, options, visibleOptions]);
 
-    const activeDescendant = open && highlightedIndex >= 0
-        ? `${controlId}-option-${highlightedIndex}`
-        : undefined;
-
-    const menu = open && portalHost
-        ? createPortal(
+    const menu = open && portalHost ? createPortal(
+        <div ref={popupRef} className="ui-choice-popup" data-searchable={searchable || undefined}>
+            {searchable && (
+                <label className="ui-choice-search" data-workspace-filter>
+                    <Search size={17} aria-hidden="true" />
+                    <input
+                        ref={searchRef}
+                        type="search"
+                        autoComplete="off"
+                        aria-label={t.owned("Search")}
+                        aria-controls={menuId}
+                        aria-activedescendant={activeDescendant}
+                        placeholder={t.owned("Search")}
+                        value={filter}
+                        onKeyDown={handleKeyDown}
+                        onChange={event => {
+                            pointerHighlight.current = false;
+                            setFilter(event.target.value);
+                            setHighlightedIndex(-1);
+                            if (listRef.current) listRef.current.scrollTop = 0;
+                        }}
+                    />
+                </label>
+            )}
             <div
-                ref={menuRef}
+                ref={listRef}
                 id={menuId}
                 role="listbox"
                 aria-labelledby={ariaLabelledBy ?? labelId}
                 aria-label={!ariaLabelledBy && !labelId ? ariaLabel : undefined}
-                style={menuStyle}
-                className={cn(
-                    "z-[130] overflow-y-auto rounded-[var(--ui-menu-radius)] border border-[color:var(--ui-menu-border)] bg-[color:var(--ui-menu-bg)] py-1 shadow-[var(--ui-menu-shadow)] ui-dialog-enter",
-                    menuClassName
-                )}
+                className={cn("ui-choice-list", menuClassName)}
             >
-                {options.map((item, itemIndex) => {
-                    const group = isGroup(item) ? item : null;
-                    const groupOptions: readonly AppSelectOption[] = group
-                        ? group.options
-                        : [item as AppSelectOption];
-                    const indexes = groupOptions.map(groupOption => flatOptions.findIndex(option => (
-                        option === groupOption ||
-                        (option.value === groupOption.value && option.label === groupOption.label && option.group === group?.label)
-                    )));
-
-                    const content = groupOptions.map((option, optionIndex) => {
-                        const flatIndex = indexes[optionIndex];
-                        const flatOption = flatOptions[flatIndex];
-                        if (!flatOption) return null;
-                        const selected = flatOption.value === value;
-                        const highlighted = flatOption.index === highlightedIndex;
-
-                        return (
-                            <button
-                                key={`${flatOption.value}-${flatOption.index}`}
-                                ref={element => { optionRefs.current[flatOption.index] = element; }}
-                                id={`${controlId}-option-${flatOption.index}`}
-                                type="button"
-                                role="option"
-                                aria-selected={selected}
-                                aria-disabled={flatOption.disabled || undefined}
-                                disabled={flatOption.disabled}
-                                tabIndex={-1}
-                                onMouseDown={event => event.preventDefault()}
-                                onMouseEnter={() => {
-                                    if (!flatOption.disabled) setHighlightedIndex(flatOption.index);
-                                }}
-                                onClick={() => selectOption(flatOption)}
-                                className={cn(
-                                    "flex min-h-11 w-full items-center gap-3 px-3 py-2.5 text-left text-sm text-[color:var(--ui-menu-item-text)] transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
-                                    !flatOption.disabled && "cursor-pointer hover:bg-[color:var(--ui-menu-item-hover-bg)] hover:text-[color:var(--ui-menu-item-hover-text)]",
-                                    highlighted && !flatOption.disabled && "bg-[color:var(--ui-menu-item-hover-bg)] text-[color:var(--ui-menu-item-hover-text)]",
-                                    selected && "text-[color:var(--ui-form-accent)]"
-                                )}
-                            >
-                                <span className="min-w-0 flex-1">
-                                    <span className="block truncate font-medium">{flatOption.label}</span>
-                                    {flatOption.description ? (
-                                        <span className="mt-0.5 block text-xs leading-4 text-[color:var(--text-muted)]">
-                                            {flatOption.description}
-                                        </span>
-                                    ) : null}
-                                </span>
-                                <Check
-                                    size={15}
-                                    aria-hidden="true"
-                                    className={cn("shrink-0", selected ? "opacity-100" : "opacity-0")}
-                                />
-                            </button>
-                        );
-                    });
-
-                    if (!group) return <div key={`option-${itemIndex}`}>{content}</div>;
+                {sections.map(({ group, items }) => {
+                    if (!items.length) return null;
+                    if (!group) return renderOption(items[0]);
                     return (
-                        <div key={`${group.label}-${itemIndex}`} role="group" aria-label={group.label}>
-                            <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--text-muted)]">
-                                {group.label}
-                            </div>
-                            {content}
+                        <div key={items[0].index} role="group" aria-label={group.label}>
+                            <div className="ui-choice-group" aria-hidden="true">{group.label}</div>
+                            {items.map(renderOption)}
                         </div>
                     );
                 })}
-            </div>,
-            portalHost
-        )
-        : null;
+            </div>
+            {!visibleOptions.length && (
+                <p role="status" className="ui-choice-empty">
+                    {t.owned("No matches for “{query}”.", { query: filter.trim() })}
+                </p>
+            )}
+        </div>,
+        portalHost
+    ) : null;
 
     return (
         <div className={cn("min-w-0", containerClassName)}>
@@ -445,16 +469,16 @@ export function AppSelect({
                 onClick={() => open ? close(false) : openMenu()}
                 onKeyDown={handleKeyDown}
                 className={cn(
-                    "flex min-h-11 w-full min-w-0 items-center gap-2 rounded-[var(--ui-radius-control)] border border-[color:var(--ui-form-input-border)] bg-[color:var(--ui-form-input-bg)] px-3 py-2 text-left text-sm text-[color:var(--ui-form-input-text)] outline-none transition-colors hover:border-[color:var(--ui-form-input-focus-border)] focus-visible:border-[color:var(--ui-form-input-focus-border)] focus-visible:ring-2 focus-visible:ring-[color:var(--ui-form-input-focus-ring)] disabled:cursor-not-allowed disabled:opacity-[var(--ui-control-disabled-opacity)]",
+                    "ui-choice-trigger flex min-h-11 w-full min-w-0 items-center gap-2 rounded-[var(--ui-radius-control)] border border-[color:var(--ui-form-input-border)] bg-[color:var(--ui-form-input-bg)] px-3 py-2 text-left text-sm text-[color:var(--ui-form-input-text)] outline-none transition-colors hover:border-[color:var(--ui-form-input-focus-border)] focus-visible:border-[color:var(--ui-form-input-focus-border)] focus-visible:ring-2 focus-visible:ring-[color:var(--ui-form-input-focus-ring)] disabled:cursor-not-allowed disabled:opacity-[var(--ui-control-disabled-opacity)]",
                     invalid && "border-[color:var(--ui-form-error-border)] focus-visible:border-[color:var(--ui-form-error-focus-border)]",
                     className
                 )}
             >
-                <span className={cn("min-w-0 flex-1 truncate", !selectedOption && "text-[color:var(--ui-form-input-placeholder)]")}>
-                    {selectedOption?.label ?? placeholder}
+                <span className={cn("ui-choice-value min-w-0 flex-1", !selectedOption && "text-[color:var(--ui-form-input-placeholder)]")}>
+                    {selectedOption?.label ?? placeholder ?? t.owned("Select an option")}
                 </span>
                 <ChevronDown
-                    size={16}
+                    size={17}
                     aria-hidden="true"
                     className={cn("shrink-0 text-[color:var(--ui-form-icon)] transition-transform", open && "rotate-180")}
                 />

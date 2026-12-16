@@ -1,0 +1,71 @@
+/* Read records from the identity to the context and then to the figures.
+   Leave attendance's check-in grid and the layout of table rows intact. */
+.ui-record-card {
+  min-width: 0;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+:is(.ui-student-grid, .ui-payment-grid) .ui-record-card,
+[data-staff-record-card], [data-task-record-card] {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  height: 100%;
+}
+.ui-record-card-identity > .ui-avatar--quiet {
+  margin-top: 2px;
+  background: var(--ui-form-muted-surface-bg);
+  font-weight: 600;
+}
+.ui-record-card-name, :is(.capacity-seat, .capacity-shift, .capacity-allocation) h2 {
+  font-family: var(--ui-font-body);
+  font-size: 17px;
+  line-height: 1.38;
+  font-weight: 650;
+}
+.ui-record-card-name > .ui-record-card-details { padding-block: 0; }
+.ui-record-card-identity > div { min-width: 0; }
+.ui-record-card-meta, .ui-record-card-context, .ui-record-card-summary {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ui-record-card-meta { gap: 4px 8px; }
+.ui-record-card-context { margin-block: 8px; }
+.ui-record-card-summary { padding-top: 10px; }
+.ui-record-card :is(.ui-phone, .tabular-nums),
+:is(.ui-payment-history, .ui-student-roster) .ui-table .tabular-nums {
+  font-family: var(--ui-font-number);
+  font-variant-numeric: tabular-nums;
+}
+:is(.ui-payment-history, .ui-student-roster) .ui-table :is(th, td) {
+  font-size: 14px;
+  line-height: 1.45;
+}
+:is(.ui-payment-history, .ui-student-roster) .ui-table tbody th[scope="row"] {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+@media (max-width: 639px) {
+  .ui-record-card { padding: 13px; }
+  :is(.ui-student-roster, .ui-payment-history, .ui-staff-page) .ui-record-results > :is(.grid, .lg\:hidden) {
+    padding: 8px;
+    background: var(--ui-form-muted-surface-bg);
+  }
+  :is(.ui-student-grid, .ui-payment-grid, .ui-staff-grid) { gap: 10px; }
+  :is(.ui-student-grid, .ui-payment-grid, .ui-staff-grid) .ui-record-card {
+    background: var(--ui-panel-bg);
+    border: 1px solid var(--ui-panel-compact-border);
+    border-radius: calc(var(--ui-radius-panel) + 4px);
+    box-shadow: none;
+  }
+  .ui-student-grid .ui-record-card-details { width: 100%; }
+  .ui-student-grid .ui-record-card-meta p { white-space: normal; overflow-wrap: anywhere; }
+  .ui-student-grid .ui-record-card-identity .ui-record-card-meta > span {
+    padding: 2px 7px;
+    font-size: 12px;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+}

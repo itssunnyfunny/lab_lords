@@ -10,6 +10,7 @@ interface DataTableProps<T> {
     columns: { header: string; accessor: keyof T | ((item: T) => ReactNode); className?: string; rowHeader?: boolean }[];
     data: T[];
     caption: string;
+    fitWidth?: boolean;
     actions?: (item: T) => ReactNode;
     viewMode?: DataViewMode;
     renderGridCard?: (item: T, actions?: (item: T) => ReactNode) => ReactNode;
@@ -23,6 +24,7 @@ export function DataTable<T extends { id: string | number }>({
     columns,
     data,
     caption,
+    fitWidth = false,
     actions,
     viewMode = "table",
     renderGridCard,
@@ -62,7 +64,7 @@ export function DataTable<T extends { id: string | number }>({
             tabIndex={0}
             className={cn("w-full overflow-x-auto overflow-y-hidden rounded-[var(--ui-table-radius)] border border-[color:var(--ui-table-border)] bg-[color:var(--ui-table-bg)] shadow-[var(--ui-table-shadow)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ui-focus-ring)]", density === "compact" && "ui-table--compact")}
         >
-            <table className="w-full text-left text-sm" style={{ minWidth: tableMinWidth }}>
+            <table className="w-full text-left text-sm" style={fitWidth ? undefined : { minWidth: tableMinWidth }}>
                 <caption className="sr-only">{t.owned(caption)}</caption>
                 <thead className="bg-[color:var(--ui-table-head-bg)]">
                     <tr>

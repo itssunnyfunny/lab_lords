@@ -1,0 +1,275 @@
+/* Keep the active shift visible and resets reachable even when no rows match. */
+.ui-student-controls { min-width: 0; max-width: 100%; }
+.ui-student-shift { min-width: 0; max-width: 100%; }
+.ui-student-controls .ui-student-shift-active { border-color: var(--ui-form-accent); color: var(--ui-form-accent); }
+.ui-student-controls .ui-student-reset {
+  min-height: 44px;
+  padding: 6px 8px;
+  color: var(--ui-form-accent);
+  white-space: normal;
+}
+.ui-student-controls .ui-student-reset:hover { background: var(--ui-form-surface-hover-bg); }
+@media (max-width: 639px) {
+  .ui-student-controls:has(.ui-student-reset) .ui-student-status { flex-basis: 100%; }
+  .ui-student-controls:has(.ui-student-reset) .ui-student-shift { flex: 1 1 0; }
+}
+@media (min-width: 640px) {
+  .ui-student-roster .ui-student-search { flex: 1 1 15rem; }
+  .ui-student-controls .ui-student-shift { width: 11rem; }
+  .ui-student-controls .ui-student-shift button { min-height: 44px; }
+}
+
+/* The reset fills the month cell, keeping both arrows stationary across months. */
+.ui-fee-month > button { flex: none; }
+.ui-fee-month-label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(22px, auto));
+  flex: 1 1 148px;
+  min-width: 0;
+  width: 148px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.ui-fee-month-label > div:first-child {
+  grid-area: 1 / 1;
+  z-index: 1;
+  pointer-events: none;
+  align-self: center;
+}
+.ui-fee-month-label > div + div { grid-area: 2 / 1; align-self: center; }
+.ui-fee-month-label > button {
+  grid-area: 1 / 1 / 3 / 2;
+  align-items: flex-end;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--ui-form-accent);
+  line-height: 21px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ui-fee-month-label > button:hover { background: var(--ui-form-surface-hover-bg); }
+.ui-fee-month-label > div:first-child:focus-visible { outline: 2px solid var(--ui-focus-ring); }
+
+/* Student and payment records use the same hierarchy in the responsive list
+   and the optional grid. Tables and receipt history keep their own layouts. */
+[data-student-record-card] .ui-student-context {
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-block: 10px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.ui-student-seats {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ui-student-seats > svg { flex: none; margin-top: 2px; }
+.ui-student-context .ui-student-seats ul { display: grid; gap: 3px; }
+.ui-student-seats strong { color: var(--text-primary); font-weight: 600; }
+.ui-student-context .ui-record-card-joined {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+  color: var(--text-secondary);
+}
+.ui-student-context .ui-record-card-joined span { white-space: nowrap; }
+[data-student-record-card] .ui-record-card-summary {
+  display: block;
+  margin-top: auto;
+  padding-top: 10px;
+  font-size: 13px;
+}
+
+/* Each figure moves together with its label when an unusually large amount
+   or a longer translation needs a second row. */
+.ui-student-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+  margin: 0;
+}
+.ui-student-amounts > div {
+  flex: 1 1 0;
+  max-width: 100%;
+  overflow-wrap: normal;
+}
+.ui-student-amounts:has(> :nth-child(4)) > div {
+  flex-basis: calc(50% - 6px);
+}
+.ui-student-amounts > div:nth-child(3):last-child { flex-grow: 1.25; }
+.ui-student-amounts dt, .ui-fee-facts dt {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.ui-student-amounts dd, .ui-fee-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.ui-student-amounts dd { font-size: 16px; line-height: 26px; font-weight: 600; white-space: nowrap; }
+.ui-student-amounts .ui-record-card-due { margin: 0; }
+.ui-student-amounts .ui-record-card-due dd { font-size: 20px; font-weight: 650; }
+.ui-student-amounts [data-outstanding="true"] dd { color: var(--ui-tone-danger-text); }
+
+/* A partial collection is a value, separate from the fee's current status. */
+.ui-payment-grid .ui-fee-reference {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  flex: none;
+}
+.ui-payment-grid .ui-record-card-meta > .ui-phone { white-space: normal; overflow-wrap: anywhere; }
+.ui-payment-grid .ui-fee-state {
+  max-width: 100%;
+  margin-block: 9px;
+  gap: 5px 9px;
+}
+.ui-payment-grid .ui-fee-state > span {
+  font-size: 12px;
+  line-height: 18px;
+  letter-spacing: normal;
+  text-transform: none;
+  font-weight: 600;
+  padding: 2px 8px;
+}
+.ui-payment-grid .ui-fee-state .ui-fee-partial {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+  padding: 0;
+}
+.ui-fee-partial strong { color: var(--text-primary); font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.ui-fee-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  justify-content: space-between;
+  margin: 0 0 10px;
+}
+.ui-fee-amount dd { font-size: 21px; font-weight: 650; line-height: 28px; }
+[data-fee-status="DUE"] .ui-fee-amount dd { color: var(--ui-tone-warning-text); }
+[data-fee-status="PAID"] .ui-fee-amount dd { color: var(--ui-tone-success-text); }
+[data-fee-status="WAIVED"] .ui-fee-amount dd { color: var(--ui-badge-purple-text); }
+.ui-fee-date { margin-inline-start: auto; text-align: end; }
+.ui-fee-date dd { font-size: 15px; line-height: 28px; font-weight: 600; }
+.ui-fee-line {
+  flex-basis: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.ui-fee-line dd, .ui-fee-line dd > span { font-size: 13px; line-height: 19px; }
+.ui-fee-line dd { margin-inline-start: auto; text-align: end; text-wrap: balance; }
+
+.ui-payment-grid .ui-fee-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+.ui-fee-controls > details { flex: 1 1 0; min-width: min(88px, 100%); }
+.ui-fee-controls > details[open], .ui-fee-controls > p { flex-basis: 100%; }
+.ui-payment-grid .ui-fee-controls summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  overflow-wrap: break-word;
+  min-height: 44px;
+  padding: 4px 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ui-form-accent);
+  font-weight: 600;
+}
+.ui-fee-controls summary::-webkit-details-marker { display: none; }
+.ui-fee-controls summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.ui-fee-controls details[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.ui-fee-controls summary:focus-visible { outline: 2px solid var(--ui-focus-ring); outline-offset: 2px; border-radius: var(--ui-radius-control); }
+.ui-fee-controls .ui-fee-breakdown { min-width: 0; margin: 0 0 4px; font-size: 14px; line-height: 20px; }
+.ui-fee-controls .ui-fee-breakdown > div { flex-wrap: wrap; gap: 2px 8px; }
+.ui-fee-controls .ui-fee-breakdown dd { color: var(--text-primary); margin-inline-start: auto; }
+.ui-fee-controls .ui-fee-breakdown > div:last-child { font-weight: 600; }
+.ui-payment-grid .ui-fee-controls .ui-record-card-actions {
+  margin-inline-start: auto;
+  flex-shrink: 1;
+  max-width: 100%;
+}
+.ui-fee-controls .ui-record-card-actions > div { gap: 6px; }
+.ui-fee-controls .ui-record-card-actions button {
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 19px;
+  white-space: normal;
+}
+.ui-fee-controls .ui-record-card-actions .ui-action--compact { padding-inline: 10px; }
+.ui-fee-controls .ui-record-card-actions .ui-action--compact > svg { display: none; }
+
+.ui-renewal-card h2 {
+  font-family: var(--ui-font-body, inherit);
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.ui-renewal-facts > div { min-width: 0; overflow-wrap: anywhere; }
+.ui-renewal-facts > div > p:first-child { font-size: 13px; color: var(--text-secondary); }
+.ui-renewal-facts > div > p + p { font-variant-numeric: tabular-nums; }
+.ui-renewal-facts > div:nth-child(3) > p + p,
+.ui-overdue-results .ui-record-card-summary .font-medium {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 28px;
+}
+.ui-renewal-facts .tabular-nums, .ui-overdue-results .ui-record-card-due {
+  font-family: var(--ui-font-body, inherit);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.ui-overdue-results .ui-record-card-due { color: var(--ui-tone-danger-text); }
+.ui-collection-history .ui-record-card-due {
+  font-size: 19px;
+  line-height: 26px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+.ui-overdue-results .ui-record-card:has(input:checked) {
+  border-color: var(--ui-form-accent);
+  background: var(--ui-tone-success-bg);
+}
+@media (max-width: 639px) {
+  .ui-renewal-facts > div:nth-child(-n+2) {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    gap: 3px 8px;
+  }
+  .ui-renewal-facts > div:nth-child(4) { text-align: end; }
+}

@@ -59,7 +59,7 @@ export default async function ExpenseRegister({ params, searchParams }: {
         return deskMutation(branchId, "expenses", actor => BranchExpenseService.reverse(actor, branchId, Object.fromEntries(form)));
     }
 
-    return <RecordListPage eyebrow={t("Fees")} title={t("Branch expenses")}
+    return <RecordListPage className="ui-expense-register" eyebrow={t("Fees")} title={t("Branch expenses")}
         description={t("Compare fees received with bills paid in the selected month. Reversed entries are excluded.")}
         actions={<>
             {canRecord && <DeskAction label="Add expense" key={result.month}
@@ -72,7 +72,7 @@ export default async function ExpenseRegister({ params, searchParams }: {
                 <div className="grid gap-4 sm:grid-cols-2">
                     <DeskField name="amount" label="Paid amount (₹)" type="number" min="1" max={String(FORM_LIMITS.moneyMax)} required />
                     <DeskField name="paidOn" label="Paid on" type="date"
-                        defaultValue={result.month === current ? result.today : ""} max={result.today} required />
+                        today={result.today} defaultValue={result.month === current ? result.today : ""} max={result.today} required />
                 </div>
                 <DeskField name="note" label="Note" maxLength={240} />
             </DeskAction>}
@@ -81,8 +81,8 @@ export default async function ExpenseRegister({ params, searchParams }: {
             </a>
             <Link className={appActionClassName("quiet")} href={"/branch/" + branchId + "/payments"}>{t("Payments")}</Link>
         </>}>
-        <AppPanel density="compact" contentClassName="grid gap-4" title={
-            <span className="flex flex-wrap items-center gap-2">
+        <AppPanel className="ui-expense-summary" density="compact" contentClassName="grid gap-4" title={
+            <span className="ui-expense-period flex flex-wrap items-center gap-2">
                 <Link className={appActionClassName()} href={"?month=" + result.previousMonth} aria-label={t("Previous month")}>
                     <ChevronLeft size={16} aria-hidden />
                 </Link>
@@ -93,12 +93,12 @@ export default async function ExpenseRegister({ params, searchParams }: {
                 {result.month !== current && <Link className={appActionClassName("quiet")} href={"?month=" + current}>{t("This month")}</Link>}
             </span>
         } action={
-            <form className="flex flex-wrap items-center gap-2">
-                <input type="month" name="month" key={result.month} aria-label={t("Month")} defaultValue={result.month} max={current}
-                    className="min-h-11 max-w-full rounded-lg border border-borderSubtle bg-surface px-3 text-sm" required />
+            <form className="ui-expense-month">
+                <DeskField type="month" name="month" label="Month" hideLabel key={result.month} defaultValue={result.month}
+                    today={result.today} max={current} required />
                 <AppButton type="submit" density="compact">{t("Show month")}</AppButton>
             </form>}>
-            <dl className="grid gap-2 sm:grid-cols-3">
+            <dl className="ui-expense-metrics">
                 {metrics.map(({ label, amount }, index) => <div key={label}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-app p-4 sm:grid sm:content-between">
                     <dt className="text-sm text-textSecondary">{t(label)}</dt>
@@ -107,7 +107,7 @@ export default async function ExpenseRegister({ params, searchParams }: {
                     </dd>
                 </div>)}
             </dl>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="ui-expense-sources flex flex-wrap items-center gap-1.5">
                 {(["receipts", "legacy"] as const).map(kind => <Link key={kind}
                     className={appActionClassName(source === kind ? "primary" : "secondary")}
                     href={source === kind ? url + "&page=" + page : details + kind} aria-expanded={source === kind}>
@@ -118,7 +118,7 @@ export default async function ExpenseRegister({ params, searchParams }: {
                 <h2 className="font-semibold">{t(source === "receipts" ? "Fee receipts" : "Dated historical payments")}</h2>
                 {!result.cashRows.length && <p>{t("No payments in this view.")}</p>}
                 <ul className="divide-y divide-borderSubtle">{result.cashRows.map((row, index) =>
-                    <li key={index} className="flex flex-wrap justify-between gap-2 py-2">
+                    <li key={index} className="ui-expense-payment">
                         <span>{financialCalendarDate(row.at, result.interfaceLanguage, result.timezone)} · {row.reference}</span>
                         <strong>{money.format(row.amount)}</strong>
                     </li>)}</ul>
@@ -139,7 +139,7 @@ export default async function ExpenseRegister({ params, searchParams }: {
             {result.bills.map(bill => {
                 const paid = bill.recorded;
                 const warning = !paid && bill.similar;
-                return <article key={bill.id} className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-3 py-3 text-sm sm:grid-cols-[1fr_auto_auto]">
+                return <article key={bill.id} className="ui-expense-row">
                     <div className="grid min-w-0 gap-1">
                         <h3 className="font-semibold">{t(bill.category)}</h3>
                         <p className="break-words text-xs text-textSecondary">{dateLabel(bill.paidOn)}{bill.note && " · " + bill.note}</p>
@@ -158,7 +158,7 @@ export default async function ExpenseRegister({ params, searchParams }: {
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <DeskField name="amount" label="Paid amount (₹)" type="number" min="1" max={String(FORM_LIMITS.moneyMax)}
                                         defaultValue={String(bill.amount)} required />
-                                    <DeskField name="paidOn" label="Paid on" type="date" min={result.month + "-01"} max={lastPaidDate}
+                                    <DeskField name="paidOn" label="Paid on" type="date" today={result.today} min={result.month + "-01"} max={lastPaidDate}
                                         defaultValue={result.month === current ? result.today : ""} required />
                                 </div>
                                 <DeskField name="note" label="Note" maxLength={240} defaultValue={bill.note} />
@@ -180,7 +180,7 @@ export default async function ExpenseRegister({ params, searchParams }: {
             <div className="divide-y divide-borderSubtle">
                 {result.rows.map(row => {
                     const date = dateLabel(row.paidOn);
-                    return <article key={row.id} className="grid items-center gap-3 px-2 py-4 sm:grid-cols-[1fr_auto_9rem]">
+                    return <article key={row.id} className="ui-expense-row">
                         <div className="grid min-w-0 gap-1 text-sm">
                             <h3 className="flex flex-wrap items-center gap-2 font-semibold">{t(row.category)}
                                 {row.reversedAt && <Badge>{t("Reversed")}</Badge>}

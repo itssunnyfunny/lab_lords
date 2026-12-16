@@ -1,4 +1,5 @@
 "use client";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 import { LocalizedError } from "@/components/settings/LocalizedText";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
@@ -7,7 +8,7 @@ import { CheckCircle2, Lock, Check, Layers, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SkeletonBlock } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
-import { formErrorBannerClass } from "@/components/ui/formSurface";
+import { formControlClass, formErrorBannerClass } from "@/components/ui/formSurface";
 import {
     pickerCheckBoxClass,
     pickerChoiceCardBaseClass,
@@ -55,6 +56,15 @@ export interface SeatCell {
     occupied: boolean;
     occupiedBy: string | null;
     repairReason?: string | null;
+}
+
+// Use the same choices as the picker. A bundle expands to primary IDs, some
+// of which can stay selected when the user switches back to individual shifts.
+export function shiftSelectionLabel(shifts: ShiftCapacity[], ids: string[], multiId: string | null) {
+    const bundle = multiId && shifts.find(s => s.type === "MULTISHIFT" && s.shiftId === multiId);
+    if (bundle) return bundle.name;
+    const names = new Map(shifts.filter(s => s.type === "PRIMARY").map(s => [s.shiftId, s.name]));
+    return ids.map(id => names.get(id)).filter(Boolean).join(", ");
 }
 
 export interface SeatMapData {
@@ -132,6 +142,7 @@ interface SeatPickerProps {
     selectedMultiShiftId?: string | null;
     selectedSeatId: string | null;
     onToggleShift: (shift: ShiftCapacity) => void;
+    onShiftsLoaded?: (shifts: ShiftCapacity[]) => void;
     onSelectSeat: (seatId: string | null) => void;
     /** Allocation IDs to exclude from occupancy checks — used for update/change flows */
     excludeAllocationIds?: string[];
@@ -150,6 +161,7 @@ export function SeatPicker({
     selectedMultiShiftId,
     selectedSeatId,
     onToggleShift,
+    onShiftsLoaded,
     onSelectSeat,
     excludeAllocationIds,
     currentSeatId,
@@ -169,12 +181,13 @@ export function SeatPicker({
     const [seatMap, setSeatMap] = useState<SeatMapData | null>(null);
     const [seatMapLoading, setSeatMapLoading] = useState(false);
     const [seatMapError, setSeatMapError] = useState<string | null>(null);
-    const [hoveredSeat, setHoveredSeat] = useState<string | null>(null);
 
     // 1. Fetch capacity cards (includes multi-shifts)
     useEffect(() => {
         if (seatOnly) return;
+        let active = true;
         queueMicrotask(() => {
+            if (!active) return;
             setShiftsLoading(true);
             setShiftsError(null);
         });
@@ -190,10 +203,15 @@ export function SeatPicker({
                 if (!r.ok) throw new Error("Failed to load shifts");
                 return r.json();
             })
-            .then(setShifts)
-            .catch(e => setShiftsError(e.message))
-            .finally(() => setShiftsLoading(false));
-    }, [branchId, studentId, excludeAllocationIdsKey, seatOnly]);
+            .then((choices: ShiftCapacity[]) => {
+                if (!active) return;
+                setShifts(choices);
+                onShiftsLoaded?.(choices);
+            })
+            .catch(e => { if (active) setShiftsError(e.message); })
+            .finally(() => { if (active) setShiftsLoading(false); });
+        return () => { active = false; };
+    }, [branchId, studentId, excludeAllocationIdsKey, seatOnly, onShiftsLoaded]);
 
     // 2. Fetch seat grid when shift selection changes.
     //
@@ -209,7 +227,10 @@ export function SeatPicker({
             queueMicrotask(() => setSeatMap(null));
             return;
         }
+        let current = true;
         queueMicrotask(() => {
+            if (!current) return;
+            setSeatMap(null);
             setSeatMapLoading(true);
             setSeatMapError(null);
         });
@@ -225,9 +246,10 @@ export function SeatPicker({
                 if (!r.ok) throw new Error("Failed to load seat map");
                 return r.json();
             })
-            .then(setSeatMap)
-            .catch(e => setSeatMapError(e.message))
-            .finally(() => setSeatMapLoading(false));
+            .then(data => { if (current) setSeatMap(data); })
+            .catch(e => { if (current) setSeatMapError(e.message); })
+            .finally(() => { if (current) setSeatMapLoading(false); });
+        return () => { current = false; };
     }, [branchId, primaryShiftId, selectedMultiShiftId, excludeAllocationIdsKey]);
 
     useEffect(() => {
@@ -246,10 +268,10 @@ export function SeatPicker({
     const multiShifts = shifts.filter(s => s.type === "MULTISHIFT");
 
     return (
-        <div className="space-y-6">
+        <div className="ui-seat-picker space-y-6">
             {/* Step 1: Shifts */}
             {!seatOnly && <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="ui-seat-step flex items-center justify-between">
                     <p className={pickerSectionLabelClass}>
                         {t("Select shift(s)")}</p>
                     {selectedCount > 0 && (
@@ -272,7 +294,7 @@ export function SeatPicker({
                         {/* Primary Shifts */}
                         {primaryShifts.length > 0 && (
                             <div className="space-y-2">
-                                <p className={pickerGroupLabelClass}>
+                                <p className={cn("ui-shift-kind", pickerGroupLabelClass)}>
                                     <span className="inline-block h-2 w-2 rounded-full bg-[color:var(--ui-badge-cyan-text)]" />
                                     {t("Primary shifts")}</p>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -292,7 +314,7 @@ export function SeatPicker({
                         {/* Multi-Shifts */}
                         {multiShifts.length > 0 && (
                             <div className="space-y-2">
-                                <p className={pickerGroupLabelClass}>
+                                <p className={cn("ui-shift-kind", pickerGroupLabelClass)}>
                                     <span className="inline-block h-2 w-2 rounded-full bg-[color:var(--ui-badge-purple-text)]" />
                                     {t("Multi-shifts")}</p>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -300,13 +322,7 @@ export function SeatPicker({
                                         <ShiftCard
                                             key={shift.shiftId}
                                             shift={shift}
-                                            isSelected={
-                                                // A MULTISHIFT card is selected when its component IDs are in selectedShiftIds
-                                                shift.type === "MULTISHIFT"
-                                                    ? (shift.componentShiftIds?.length ?? 0) > 0 &&
-                                                      shift.componentShiftIds!.every(id => selectedShiftIds.includes(id))
-                                                    : selectedShiftIds.includes(shift.shiftId)
-                                            }
+                                            isSelected={selectedMultiShiftId === shift.shiftId}
                                             onToggle={onToggleShift}
                                             locked={shiftsLocked}
                                         />
@@ -332,7 +348,7 @@ export function SeatPicker({
             {/* Step 2: Seats (only if at least one shift is selected) */}
             {primaryShiftId && (
                 <div className={cn("space-y-4 pt-2 ui-dialog-enter", pickerDividerClass)}>
-                    <div className="flex items-center justify-between">
+                    <div className="ui-seat-step flex items-center justify-between">
                         <p className={pickerSectionLabelClass}>
                             {t("Select a seat")}</p>
                         {seatMap && (
@@ -357,63 +373,115 @@ export function SeatPicker({
                     )}
 
                     {!seatMapLoading && !seatMapError && seatMap && (
-                        <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-7">
-                            {seatMap.seats.map(seat => {
-                                const isSelected = selectedSeatId === seat.seatId;
-                                const isHovered = hoveredSeat === seat.seatId;
-                                const isCurrent = currentSeatId === seat.seatId;
-
-                                return (
-                                    <div key={seat.seatId} className="relative group">
-                                        <button
-                                            type="button"
-                                            disabled={seat.occupied || Boolean(seat.repairReason)}
-                                            title={seat.repairReason ? `${t("Under repair")} · ${seat.repairReason}` : undefined}
-                                            aria-pressed={isSelected}
-                                            aria-label={seat.repairReason ? `${seat.label}, ${t("Under repair")}` : seat.label}
-                                            onClick={() => onSelectSeat(isSelected ? null : seat.seatId)}
-                                            onMouseEnter={() => setHoveredSeat(seat.seatId)}
-                                            onMouseLeave={() => setHoveredSeat(null)}
-                                            className={cn(
-                                                pickerSeatButtonBaseClass,
-                                                (seat.occupied || seat.repairReason)
-                                                    ? pickerSeatOccupiedClass
-                                                    : isSelected
-                                                        ? pickerSeatSelectedClass
-                                                        : isCurrent
-                                                            ? pickerSeatCurrentClass
-                                                            : pickerSeatAvailableClass
-                                            )}
-                                        >
-                                            {isSelected && <CheckCircle2 size={14} aria-hidden="true" />}
-                                            {(!isSelected || seatOnly) && <span className="truncate px-1 leading-none">{seat.label}</span>}
-                                            {seat.repairReason && <Wrench size={12} aria-hidden="true" />}
-                                            {isCurrent && !isSelected && (
-                                                <span className="text-[8px] font-bold uppercase leading-none tracking-wide">
-                                                    {t("current")}</span>
-                                            )}
-                                        </button>
-
-                                        {/* Tooltip */}
-                                        {seat.occupied && isHovered && seat.occupiedBy && (
-                                            <div className={pickerTooltipClass}>
-                                                {seat.occupiedBy}
-                                            </div>
-                                        )}
-                                        {/* Current seat tooltip */}
-                                        {isCurrent && !isSelected && isHovered && (
-                                            <div className={pickerTooltipClass}>
-                                                {t("Currently assigned")}</div>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                        </div>
+                        <SeatChoices
+                            key={JSON.stringify([branchId, studentId, selectedShiftIds, selectedMultiShiftId])}
+                            seatOnly={seatOnly}
+                            seats={seatMap.seats}
+                            currentSeatId={currentSeatId}
+                            selectedSeatId={selectedSeatId}
+                            onSelectSeat={onSelectSeat}
+                        />
                     )}
                 </div>
             )}
         </div>
     );
+}
+
+// A large map needs a quick way to find a label. Keep the complete map in
+// SeatPicker for availability checks, even if a filter hides a seat.
+function SeatChoices({
+    seats, selectedSeatId, currentSeatId, onSelectSeat, seatOnly,
+}: Pick<SeatPickerProps, "selectedSeatId" | "currentSeatId" | "onSelectSeat" | "seatOnly"> & { seats: SeatCell[] }) {
+    const t = useTranslation();
+    const [hoveredSeat, setHoveredSeat] = useState<string | null>(null);
+    const [query, setQuery] = useState("");
+    const [availableOnly, setAvailableOnly] = useState(false);
+    const searchable = seats.length > 15;
+    const term = query.trim().toLowerCase();
+    const selected = seats.find(seat => seat.seatId === selectedSeatId);
+    const matches = searchable ? seats.filter(seat =>
+        (!availableOnly || (!seat.occupied && !seat.repairReason)) && seat.label.toLowerCase().includes(term)
+    ) : seats;
+
+    return <>
+        {searchable && <div className="ui-seat-find" data-workspace-filter>
+            <input type="search" aria-label={t("Search seats")} placeholder={t("Search seats")}
+                className={formControlClass} value={query} autoComplete="off"
+                onChange={event => setQuery(event.target.value)}
+                onKeyDown={event => {
+                    if (event.key === "Enter") event.preventDefault();
+                    if (event.key === "Escape" && query) {
+                        event.preventDefault();
+                        setQuery("");
+                    }
+                }} />
+            <button type="button" aria-pressed={availableOnly} onClick={() => setAvailableOnly(value => !value)}>
+                {t("Available only")}
+            </button>
+            {selected && <strong role="status">{t("Seat {label}", { label: selected.label })} · {t("Selected")}</strong>}
+            {!matches.length && <p role="status">{t("No seats match this view")}</p>}
+        </div>}
+        <div className="ui-seat-choices grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-7" role="group" aria-label={t("Select a seat")}>
+            {matches.map(seat => {
+                const isSelected = selectedSeatId === seat.seatId;
+                const isHovered = hoveredSeat === seat.seatId;
+                const isCurrent = currentSeatId === seat.seatId;
+
+                return (
+                    <div key={seat.seatId} className="relative group">
+                        <button
+                            type="button"
+                            disabled={seat.occupied || Boolean(seat.repairReason)}
+                            title={seat.repairReason ? `${t("Under repair")} · ${seat.repairReason}` : undefined}
+                            aria-pressed={isSelected}
+                            aria-label={[
+                                seatOnly ? seat.label : t("Seat {label}", { label: seat.label }),
+                                isCurrent && t("current"),
+                                seat.repairReason ? t("Under repair") : seat.occupied && t("Occupied"),
+                            ].filter(Boolean).join(", ")}
+                            onClick={event => {
+                                onSelectSeat(isSelected ? null : seat.seatId);
+                                notifyWorkspaceEdit(event.currentTarget);
+                            }}
+                            onMouseEnter={() => setHoveredSeat(seat.seatId)}
+                            onMouseLeave={() => setHoveredSeat(null)}
+                            className={cn(
+                                pickerSeatButtonBaseClass,
+                                (seat.occupied || seat.repairReason)
+                                    ? pickerSeatOccupiedClass
+                                    : isSelected
+                                        ? pickerSeatSelectedClass
+                                        : isCurrent
+                                            ? pickerSeatCurrentClass
+                                            : pickerSeatAvailableClass
+                            )}
+                        >
+                            {isSelected && <CheckCircle2 size={14} aria-hidden="true" />}
+                            <span className={cn("ui-seat-choice-label truncate px-1 leading-none", isSelected && !seatOnly && "sm:hidden")}>{seat.label}</span>
+                            {seat.repairReason && <Wrench size={12} aria-hidden="true" />}
+                            {isCurrent && !isSelected && (
+                                <span className="text-[8px] font-bold uppercase leading-none tracking-wide">
+                                    {t("current")}</span>
+                            )}
+                        </button>
+
+                        {/* Tooltip */}
+                        {seat.occupied && isHovered && seat.occupiedBy && (
+                            <div className={pickerTooltipClass}>
+                                {seat.occupiedBy}
+                            </div>
+                        )}
+                        {/* Current seat tooltip */}
+                        {isCurrent && !isSelected && isHovered && (
+                            <div className={pickerTooltipClass}>
+                                {t("Currently assigned")}</div>
+                        )}
+                    </div>
+                );
+            })}
+        </div>
+    </>;
 }
 
 // ─── Shift Card ────────────────────────────────────────────────────────────────
@@ -439,6 +507,7 @@ function ShiftCard({
             type="button"
             disabled={blocked}
             className={cn(
+                "ui-shift-choice",
                 pickerChoiceCardBaseClass,
                 blocked
                     ? pickerChoiceCardDisabledClass
@@ -449,7 +518,11 @@ function ShiftCard({
                         : pickerChoiceCardIdleClass
             )}
             aria-pressed={isSelected}
-            onClick={() => !blocked && onToggle(shift)}
+            onClick={event => {
+                if (blocked) return;
+                onToggle(shift);
+                notifyWorkspaceEdit(event.currentTarget);
+            }}
         >
             {/* Checkmark */}
             {!blocked && (
@@ -467,7 +540,7 @@ function ShiftCard({
 
             {/* Type badge */}
             <div className="mb-1 pr-6">
-                <div className="flex items-center gap-1.5 mb-0.5">
+                <div className="ui-shift-choice-badge flex items-center gap-1.5 mb-0.5">
                     {isMulti ? (
                         <Badge variant="purple" className="gap-1">
                             <Layers size={11} aria-hidden="true" /> {t("MULTI-SHIFT")}</Badge>
@@ -476,7 +549,7 @@ function ShiftCard({
                     )}
                 </div>
 
-                <div className="flex items-start justify-between">
+                <div className="ui-shift-choice-info flex items-start justify-between">
                     <div>
                         <p className={cn("text-sm font-medium", isSelected ? undefined : "text-[color:var(--text-primary)]")}>
                             {shift.name}

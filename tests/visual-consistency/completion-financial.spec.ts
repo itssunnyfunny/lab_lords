@@ -7,7 +7,8 @@ test.beforeEach(async({context})=>{
 test("fee states share one home and amounts remain explicit and formatted",async({page},info)=>{
     await page.route("**/api/branches/pilot/payments?*",async route=>{
         const response=await route.fetch(),data=await response.json();
-        data.items=data.items.map((row:Record<string,unknown>,index:number)=>index?row:{...row,status:"DUE",dueDate:"2020-01-01T00:00:00.000Z",periodStart:"2020-01-01T00:00:00.000Z",periodEnd:"2020-01-31T00:00:00.000Z",amount:10000,collectedAmount:2500,waivedAmount:1000,ledgerBacked:true});
+        // The payment list service supplies overdue status using the branch calendar.
+        data.items=data.items.map((row:Record<string,unknown>,index:number)=>index?row:{...row,status:"DUE",isOverdue:true,dueDate:"2020-01-01T00:00:00.000Z",periodStart:"2020-01-01T00:00:00.000Z",periodEnd:"2020-01-31T00:00:00.000Z",amount:10000,collectedAmount:2500,waivedAmount:1000,ledgerBacked:true});
         await route.fulfill({json:data});
     });
     await page.goto("/branch/pilot/payments?mode=after&lang=en");

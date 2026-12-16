@@ -65,7 +65,7 @@ export default function OrgSelectionPage() {
     return (
         <AppShell designPilot sidebar={<EntrySidebar />}>
 
-            <div className="mx-auto w-full max-w-4xl py-10">
+            <div className="ui-org-chooser mx-auto w-full max-w-4xl py-10">
                 <div className="mb-6 text-center sm:mb-8">
                     <AppLogo className="mb-5 justify-center" subtitle={t("Workspace")} markVariant="botanical" />
                     <h1 className={cn(entryTitleClass, "mb-2")}>{t("Select workspace")}</h1>

@@ -3,6 +3,7 @@ export const seatWorkflowMessages = {
     "New applicant": ["नया आवेदक", "Naya applicant"],
     "Registered student": ["पंजीकृत छात्र", "Registered student"],
     "No matching students.": ["कोई छात्र नहीं मिला।", "Koi matching student nahi mila."],
+    "Add a mobile number in Students, then search again.": ["छात्रों की सूची में मोबाइल नंबर जोड़ें, फिर दोबारा खोजें।", "Students mein mobile number jodein, phir dobara khojein."],
     "Failed to load students": ["छात्रों की सूची नहीं खुल सकी।", "Students ki list load nahi hui."],
     "Seat assigned": ["सीट आवंटित कर दी गई है।", "Seat assign ho gayi."],
     "Check the active shift and this student's existing allocations before confirming.": ["पुष्टि करने से पहले शिफ्ट और छात्र की पहले से आवंटित सीटें जाँचें।", "Confirm karne se pehle active shift aur is student ki existing seats check karein."],

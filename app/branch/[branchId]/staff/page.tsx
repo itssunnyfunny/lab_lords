@@ -2,7 +2,7 @@
 import { LocalizedError } from "@/components/settings/LocalizedText";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
-import { useCallback, useEffect, useState, use } from "react";
+import { useCallback, useEffect, useRef, useState, use } from "react";
 import { RecordListPage, RecordListSurface, RecordListState } from "@/components/ui/RecordList";
 import { DataTable } from "@/components/tables/DataTable";
 import { Badge } from "@/components/ui/Badge";
@@ -37,6 +37,7 @@ import {
 import { FieldError, fieldErrorClass, fieldErrorProps, useInlineFieldErrors } from "@/components/ui/InlineFieldError";
 import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
 import { cn } from "@/lib/utils";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 import type { CapabilityDecision, OverridableStaffAction, StaffPermissionUpdate } from "@/types";
 import { BRANCH_PAGE_ACCESS } from "@/lib/branchPageAccess";
 import { getBranchCapabilityDecision } from "@/lib/branchCapabilities";
@@ -232,7 +233,11 @@ function PermissionModeButton({
     return (
         <button
             type="button"
-            onClick={onClick}
+            onClick={event => {
+                if (active) return;
+                onClick();
+                notifyWorkspaceEdit(event.currentTarget);
+            }}
             aria-pressed={active}
             className={cn(
                 "inline-flex h-11 min-w-0 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition-colors lg:h-8 lg:text-[11px]",
@@ -271,7 +276,7 @@ function PermissionControls({
                             key={option.action}
                             role="group"
                             aria-label={t.owned(option.label)}
-                            className={cn("grid gap-3 p-3 md:grid-cols-[minmax(0,1fr)_260px]", formSurfaceClass)}
+                            className={cn("ui-staff-permission grid gap-3 p-3 md:grid-cols-[minmax(0,1fr)_260px]", formSurfaceClass)}
                         >
                             <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
@@ -376,7 +381,7 @@ function EditRoleDialog({ isOpen, member, branchId, onClose, onSuccess, capabili
             description={member.user?.name || member.user?.email}
             closeLabel={t("Close staff access dialog")}
             closeDisabled={loading}
-            className="max-w-3xl"
+            className="ui-mobile-form ui-staff-access max-w-3xl"
             footer={(
                 <>
                     <Button variant="secondary" onClick={onClose} disabled={loading} className="min-h-11 px-3 text-sm">
@@ -390,13 +395,17 @@ function EditRoleDialog({ isOpen, member, branchId, onClose, onSuccess, capabili
                 </>
             )}
         >
-            <div className="space-y-5">
-                <div className="grid gap-3 md:grid-cols-2" role="group" aria-label={t("Staff role")}>
+            <div className="space-y-5" data-workspace-editor data-workspace-dirty={hasChanges}>
+                <div className="ui-staff-role grid gap-3 md:grid-cols-2" role="group" aria-label={t("Staff role")}>
                     {(["MANAGER", "STAFF"] as const).map(r => (
                         <button
                             key={r}
                             type="button"
-                            onClick={() => setRole(r)}
+                            onClick={event => {
+                                if (role === r) return;
+                                setRole(r);
+                                notifyWorkspaceEdit(event.currentTarget);
+                            }}
                             aria-pressed={role === r}
                             className={cn(
                                 "flex min-h-11 w-full items-start gap-4 rounded-xl border p-4 text-left transition-all",
@@ -415,13 +424,17 @@ function EditRoleDialog({ isOpen, member, branchId, onClose, onSuccess, capabili
                             </div>
                             <div className="flex-1">
                                 <p className={cn("text-sm font-semibold", role === r ? "text-[color:var(--ui-form-label-strong)]" : "text-[color:var(--ui-form-label)]")}>{t.owned(ROLE_DETAILS[r].label)}</p>
-                                <RolePermissionSummary role={r} />
+                                <div className="hidden sm:block"><RolePermissionSummary role={r} /></div>
                             </div>
                             {role === r ? <div className="mt-1 h-4 w-4 flex-shrink-0 rounded-full border-2 border-[color:var(--ui-form-accent)] bg-[color:var(--ui-tone-info-bg)]" aria-hidden="true" /> : null}
                         </button>
                     ))}
                 </div>
 
+                <details className="ui-role-guide sm:hidden">
+                    <summary>{t("Staff role")} · {t.owned(ROLE_DETAILS[role].label)}</summary>
+                    <RolePermissionSummary role={role} />
+                </details>
                 <PermissionControls
                     role={role}
                     draft={permissionDraft}
@@ -512,7 +525,7 @@ function AddStaffDialog({ isOpen, branchId, onClose, onSuccess, capability }: Ad
             description={t("Grant branch access to someone who already has a Lab Lords account.")}
             closeLabel={t("Close add staff dialog")}
             closeDisabled={loading}
-            className="max-w-md"
+            className="ui-mobile-form max-w-md"
             footer={(
                 <>
                     <Button variant="secondary" onClick={onClose} disabled={loading} className="min-h-11 px-3 text-sm">
@@ -526,7 +539,7 @@ function AddStaffDialog({ isOpen, branchId, onClose, onSuccess, capability }: Ad
                 </>
             )}
         >
-            <div className="space-y-4">
+            <div className="space-y-4" data-workspace-editor data-workspace-dirty={!!email || role !== "STAFF"}>
                 <div className="space-y-1.5">
                     <label htmlFor="add-staff-email" className={formCompactLabelClass}>{t("Email *")}</label>
                     <div className="relative">
@@ -554,7 +567,11 @@ function AddStaffDialog({ isOpen, branchId, onClose, onSuccess, capability }: Ad
                             <button
                                 key={r}
                                 type="button"
-                                onClick={() => setRole(r)}
+                                onClick={event => {
+                                    if (role === r) return;
+                                    setRole(r);
+                                    notifyWorkspaceEdit(event.currentTarget);
+                                }}
                                 aria-pressed={role === r}
                                 className={cn(
                                     "min-h-11 rounded-[var(--ui-radius-control)] border p-3 text-left transition-all",
@@ -590,6 +607,7 @@ function AddStaffDialog({ isOpen, branchId, onClose, onSuccess, capability }: Ad
 function InviteLinkPanel({
     inviteRole,
     inviteEmail,
+    hasChanges,
     invite,
     activeInvites,
     loading,
@@ -608,6 +626,7 @@ function InviteLinkPanel({
 }: {
     inviteRole: StaffRoleOption;
     inviteEmail: string;
+    hasChanges: boolean;
     invite: StaffInviteResponse | null;
     activeInvites: StaffInviteResponse[];
     loading: boolean;
@@ -627,9 +646,14 @@ function InviteLinkPanel({
     const t = useTranslation();
     const { formatDateTime } = useUserPreferences();
     const olderInvites = activeInvites.filter(item => item.id !== invite?.id);
+    // Closing the drawer unmounts the controls but keeps the draft in the page.
+    const editor = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (hasChanges && editor.current) notifyWorkspaceEdit(editor.current);
+    }, [hasChanges]);
 
     return (
-        <AppPanel density="compact">
+        <AppPanel className="ui-staff-invites" density="compact">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="min-w-0">
                     <div className="flex items-center gap-2 text-sm font-semibold text-[color:var(--text-primary)]">
@@ -639,7 +663,7 @@ function InviteLinkPanel({
                         {t("Create a one-use, account-restricted link. Links expire in 7 days.")}</p>
                 </div>
 
-                <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-end lg:w-auto">
+                <div ref={editor} className="flex w-full flex-col gap-3 sm:flex-row sm:items-end lg:w-auto" data-workspace-editor data-workspace-dirty={hasChanges}>
                     <label htmlFor="staff-invite-email" className="min-w-0 flex-1 sm:w-64">
                         <span className={cn("mb-1.5 block", formCompactLabelClass)}>{t("Invite email")}</span>
                         <span className="relative block">
@@ -654,7 +678,7 @@ function InviteLinkPanel({
                                 autoComplete="email"
                                 value={inviteEmail}
                                 onChange={event => onEmailChange(event.target.value)}
-                                disabled={!capability.allowed}
+                                disabled={loading || !capability.allowed}
                                 placeholder="staff@example.com"
                                 className={cn(formControlClass, "h-11 w-full pl-9 pr-3 text-base lg:h-10 lg:text-sm")}
                             />
@@ -665,8 +689,8 @@ function InviteLinkPanel({
                             <button
                                 key={role}
                                 type="button"
-                                onClick={() => onRoleChange(role)}
-                                disabled={!capability.allowed}
+                                onClick={() => { if (role !== inviteRole) onRoleChange(role); }}
+                                disabled={loading || !capability.allowed}
                                 aria-pressed={inviteRole === role}
                                 className={cn(
                                     "min-h-11 rounded-[var(--ui-radius-control)] px-3 text-xs font-semibold transition-colors",
@@ -724,7 +748,7 @@ function InviteLinkPanel({
             <div className="mt-4 border-t border-[color:var(--ui-form-section-divider)] pt-4">
                 <div className="mb-3 flex items-center justify-between gap-3">
                     <div>
-                        <h3 className="text-sm font-semibold text-[color:var(--text-primary)]">{t("Active invite links")}</h3>
+                        <h3 id="active-invites-title" tabIndex={-1} className="text-base font-semibold text-[color:var(--text-primary)]">{t("Active invite links")}</h3>
                         <p className={cn("text-xs", formHelpTextClass)}>{t("Copy an existing link or revoke it when it should no longer be used.")}</p>
                     </div>
                     {invitesLoading && <Loader2 size={14} className={cn("animate-spin", formHelpTextClass)} />}
@@ -732,7 +756,7 @@ function InviteLinkPanel({
 
                 {invitesListError && (
                     <div className={cn("flex flex-wrap items-center gap-2 px-3 py-2 text-sm", formErrorBannerClass)} role="alert">
-                        <LocalizedError error={invitesListError} />
+                        {t.error(invitesListError, "Could not load active invite links.")}
                         <Button variant="outline" size="sm" onClick={retryInvites} disabled={invitesLoading}>{t("Retry")}</Button>
                     </div>
                 )}
@@ -744,15 +768,18 @@ function InviteLinkPanel({
                 {olderInvites.length > 0 && (
                     <div className="space-y-2">
                         {olderInvites.map(item => (
-                            <div key={item.id} className={cn("flex flex-col gap-3 p-3 md:flex-row md:items-center", formSurfaceClass)}>
+                            <div key={item.id} className={cn("ui-staff-invite p-3", formSurfaceClass)}>
                                 <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <Badge variant={item.role === "MANAGER" ? "cyan" : "default"}>
                                             {t.owned(ROLE_DETAILS[item.role].label)}
                                         </Badge>
-                                        <span className={cn("text-xs", formHelpTextClass)}>{t("Expires")} {formatDateTime(item.expiresAt)}</span>
                                     </div>
-                                    <p className={cn("mt-1 truncate font-mono text-xs", formHelpTextClass)}>{item.inviteUrl}</p>
+                                    <div className="ui-invite-dates">
+                                        <span>{t("Created")} <time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time></span>
+                                        <span>{t("Expires")} <time dateTime={item.expiresAt}>{formatDateTime(item.expiresAt)}</time></span>
+                                    </div>
+                                    <p className={cn("mt-1 truncate select-all text-xs", formHelpTextClass)}>{item.inviteUrl}</p>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <Button variant="outline" size="sm" onClick={() => onCopyInvite(item)}>
@@ -857,6 +884,7 @@ function StaffContent({
     const [addOpen, setAddOpen] = useState(false);
     const [inviteOpen, setInviteOpen] = useState(false);
     const [inviteRole, setInviteRole] = useState<StaffRoleOption>("STAFF");
+    const [savedInviteRole, setSavedInviteRole] = useState<StaffRoleOption>("STAFF");
     const [inviteEmail, setInviteEmail] = useState("");
     const [invite, setInvite] = useState<StaffInviteResponse | null>(null);
     const [activeInvites, setActiveInvites] = useState<StaffInviteResponse[]>([]);
@@ -867,6 +895,15 @@ function StaffContent({
     const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
     const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null);
     const [revokeTarget, setRevokeTarget] = useState<StaffInviteResponse | null>(null);
+    const [revokeError, setRevokeError] = useState<string | null>(null);
+    const focusAfterRevoke = useRef(false);
+
+    useEffect(() => {
+        // Wait for the nested confirmation to release the drawer's inert lock.
+        if (revokeTarget || !focusAfterRevoke.current) return;
+        focusAfterRevoke.current = false;
+        document.getElementById("active-invites-title")?.focus();
+    }, [revokeTarget]);
 
     const [removeTarget, setRemoveTarget] = useState<StaffMember | null>(null);
     const [removeLoading, setRemoveLoading] = useState(false);
@@ -999,6 +1036,7 @@ function StaffContent({
                 email: emailResult.value.toLowerCase(),
             });
             setInvite(created);
+            setSavedInviteRole(inviteRole);
             setInviteEmail("");
             setActiveInvites(prev => [created, ...prev.filter(item => item.id !== created.id)]);
             showToast("Invite link created.");
@@ -1023,21 +1061,23 @@ function StaffContent({
         if (!revokeTarget || revokingInviteId) return;
         const inviteId = revokeTarget.id;
         if (!staffManageDecision.allowed) {
-            setInviteError(staffManageDecision.reason);
+            setRevokeError(staffManageDecision.reason);
             return;
         }
         setRevokingInviteId(inviteId);
+        setRevokeError(null);
         setInviteError(null);
         try {
             await staff.revokeInvite(branchId, inviteId);
             setActiveInvites(prev => prev.filter(item => item.id !== inviteId));
             if (invite?.id === inviteId) setInvite(null);
             showToast("Invite revoked.");
+            focusAfterRevoke.current = true;
+            setRevokeTarget(null);
         } catch (err: unknown) {
-            setInviteError(getErrorMessage(err, "Failed to revoke invite."));
+            setRevokeError(getErrorMessage(err, "Failed to revoke invite."));
         } finally {
             setRevokingInviteId(null);
-            setRevokeTarget(null);
         }
     };
 
@@ -1094,7 +1134,7 @@ function StaffContent({
     const memberName = (member: StaffMember) => member.user?.name || member.user?.email || t("No name");
 
     return (
-        <RecordListPage title={t("Staff")} description={t("Invite someone to join, or add an existing Lab Lords account directly.")}
+        <RecordListPage className="ui-staff-page" title={t("Staff")} description={t("Invite someone to join, or add an existing Lab Lords account directly.")}
             actions={showMutationControls ? <><Button density="compact" variant="primary" icon={UserPlus} onClick={() => setInviteOpen(true)} disabled={!canMutateStaff}>{t.owned("Invite staff")}</Button><Button density="compact" variant="secondary" icon={UserPlus}
                 onClick={() => setAddOpen(true)} disabled={!canMutateStaff}
                 aria-describedby={!canMutateStaff ? "staff-manage-blocker" : undefined}>{t("Add existing account")}</Button></> : undefined}
@@ -1103,6 +1143,7 @@ function StaffContent({
                 <Drawer open={inviteOpen} onClose={() => setInviteOpen(false)} closeDisabled={inviteLoading || Boolean(revokingInviteId)} title={t.owned("Invite staff")}><InviteLinkPanel
                     inviteRole={inviteRole}
                     inviteEmail={inviteEmail}
+                    hasChanges={!!inviteEmail || inviteRole !== savedInviteRole}
                     invite={invite}
                     activeInvites={activeInvites}
                     loading={inviteLoading}
@@ -1124,7 +1165,7 @@ function StaffContent({
                     }}
                     onCreateInvite={handleCreateInvite}
                     onCopyInvite={handleCopyInvite}
-                    onRevokeInvite={setRevokeTarget}
+                    onRevokeInvite={target => { setRevokeError(null); setRevokeTarget(target); }}
                     capability={staffManageDecision}
                 /></Drawer>
             )}
@@ -1172,6 +1213,7 @@ function StaffContent({
                             { header: "Access", accessor: member => <AccessSummary member={member} /> },
                             { header: "Added", accessor: member => formatDate(member.createdAt) },
                         ]}
+                        gridClassName="ui-staff-grid"
                         renderGridCard={(member, actions) => <article data-staff-record-card className={cn(pageGridCardClass, pageGridCardHoverClass, "ui-record-card")}>
                             <div className="ui-record-card-identity"><Avatar name={memberName(member)} size="sm" tone="quiet" />
                                 <div className="min-w-0 flex-1"><p className="ui-record-card-name">{canMutateStaff ? <button className="ui-record-card-details" type="button" aria-label={t("Set Access") + " · " + memberName(member)} onClick={() => setEditTarget(member)}>{memberName(member)}</button> : memberName(member)}</p>
@@ -1220,10 +1262,14 @@ function StaffContent({
                     onClose={() => setRevokeTarget(null)}
                     onConfirm={handleRevokeInvite}
                     title="Revoke invite link?"
-                    description={<span>{t("The {role} invite that expires {date} will stop working immediately.", {
-                        role: t.owned(ROLE_DETAILS[revokeTarget.role].label),
-                        date: formatDateTime(revokeTarget.expiresAt),
-                    })}</span>}
+                    description={<>
+                        <span className="block">{t("The {role} invite that expires {date} will stop working immediately.", {
+                            role: t.owned(ROLE_DETAILS[revokeTarget.role].label),
+                            date: formatDateTime(revokeTarget.expiresAt),
+                        })}</span>
+                        <span className="mt-2 block text-sm">{t("Created")} <time dateTime={revokeTarget.createdAt}>{formatDateTime(revokeTarget.createdAt)}</time></span>
+                        {revokeError && <span role="alert" className="mt-2 block text-sm text-[color:var(--ui-tone-danger-text)]">{t.error(revokeError, "Could not revoke the invite link. Try again.")}</span>}
+                    </>}
                     confirmText="Revoke link"
                     variant="danger"
                     loading={Boolean(revokingInviteId)}

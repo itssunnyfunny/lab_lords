@@ -1,5 +1,28 @@
 # Selected application presentation
 
+## Desk workflows · 14 December 2026
+
+For short desk forms use `DeskAction` and `DeskField` from
+`components/operations`. `DeskSelect` reads translated option labels from the
+underlying form control. Keep its name, required state and original selection
+intact for submission and draft checks. Date and month fields use `DateField`,
+with an explicit initial value and the branch day where available. Preserve
+the hidden identifiers and the original request on retry. GET filters should
+remain outside mutation forms.
+
+Lead an enquiry with the person and callback status. Lead a waiting-list
+entry with its shift and offer state. Keep a selected seat visible even if
+filtering removes it from the grid. When a seat becomes unavailable, refresh
+the map and ask for another selection. Show the holder, charge and date
+before key handover. Show the affected student before removing access.
+Keep history, return and failure states readable at phone widths. Keep
+the public join form independent of signed-in providers.
+
+See the [local workflow checks](../redesign/page-family-migration.md#library-desk-and-member-workflows)
+for verification and rollout status.
+
+## Application presentation principles
+
 The owner's 10 November 2026 comprehensive refinement brief supersedes the frozen
 `3d58864` dashboard composition and serif control rule. Keep the earlier
 Standard/Pro sidebar palette, wordmark and filled active state, while using
@@ -16,6 +39,129 @@ from the checkout. [Font declarations](../../styles/application-fonts.css) retai
 the script coverage, variable weights and fallback metrics used by the design.
 When updating a font, update its versioned filenames and any preload hints in
 the root layout or public display shell.
+
+## Maintaining signed-in screens
+
+The repository [agent instructions](../../AGENTS.md) apply the
+[Lab Lords UI skill](../../.agents/skills/lab-lords-ui/SKILL.md) automatically
+to signed-in application work. Use the copy in the assigned checkout when
+available. Run `node .agents/skills/lab-lords-ui/scripts/review.mjs`
+from the repository root for a list of suggested fixture checks. With
+`--base <commit>` it includes changes brought in since that revision.
+Pass individual paths before editing, for example
+`node .agents/skills/lab-lords-ui/scripts/review.mjs 'app/branch/[branchId]/staff/page.tsx'`.
+The helper reads paths only. Trace affected callers even if no path matches.
+When a workflow changes, update the skill's test map alongside its fixture.
+
+On a new search, immediately discard the previous keyboard target. When
+removing a link or expanding a list, give focus a stable place to return.
+Show the failed action in its dialog and leave a way to retry. Preserve the
+current page when returning from a detail drawer. NavigationDrawer handles
+same-page links in Basic and the full workspace alongside the draft guards.
+
+## Records and form controls at every width — local, 12 December 2026
+
+Start a record with the person or seat. Give the decision its own labeled
+value and group supporting facts by meaning. Keep phone grids and desktop
+grid mode on the same owners. Preserve table mode and separate opt-in actions.
+`styles/record-foundation.css` covers the shared record hierarchy.
+`styles/roster-fee-records.css` handles student balances, dated fees and
+follow-ups. `styles/capacity-records.css` covers seats, allocations and shifts.
+Basic keeps its own components and styling.
+
+Use `components/ui/AppSelect.tsx` and `styles/choice-controls.css` for
+application listboxes. A list with more than ten choices offers search.
+Opening it leaves the keyboard closed on touch until a user enters the
+search field. Selection, keyboard focus and hover have distinct cues.
+The branch switcher retains its native control.
+For a changed selection, `AppSelect` sends one bubbling input event from
+the trigger after the controlled value commits. Highlighting an option,
+searching the popup or choosing the current value leaves drafts alone.
+When a saved settings panel remounts inside an open dialog, mark its
+keyed root with `data-workspace-editor` so a completed edit expires with
+the old panel. Keep read-only history filters separate from corrections.
+
+Use `components/ui/DateField.tsx` and `styles/date-fields.css` for civil days
+and months. Keep the input value in YYYY-MM-DD or YYYY-MM. Supply the
+authoritative day and bounds when available. The picker opens in the shared
+Dialog, including inside other editors. Date actions are local to that field.
+Commit a changed picker value through the field's bubbling input event so
+the workspace can retain the draft when access changes. Browsing, cancelling
+and choosing the same date must leave the draft alone. Keep filters outside
+mutation forms. Mark a read-only filter group inside a drawer with
+`data-workspace-filter` so the dialog guard ignores those fields.
+Scope that marker to temporary searches, previews and controls that save
+immediately. Keep the resulting student, seat or shift selection outside
+that scope. Use `notifyWorkspaceEdit` on the owning control when a genuine
+button choice changes the draft. Automatic data loads stay silent.
+
+Each mounted editor on the current route owns its draft. Use a stable
+`data-workspace-editor` across review and Back, and `data-workspace-dirty`
+on the nearest editor or form when its current values can be compared
+with the saved values. Clearing or saving one editor must leave others
+protected. For desk forms use `data-desk-initial` for controlled inputs
+and mount `data-desk-dirty` only while a picker has an unsaved selection.
+Shared dialogs in Basic report their dirty state through `useBasicDraft`.
+Basic setup tracks changed fields separately for each save target.
+
+When a confirmed departure closes a shared Basic editor, wait for its
+draft to unregister before resuming the requested navigation once. Cancel
+preserves the editor. Verify Back and Forward with a fresh edit.
+Compare seating choices with their initial values independently of fee,
+shift and student edits. Reselecting a dashboard student keeps the draft.
+Ask before changing students or setup sections when a draft would be lost.
+After a dashboard save, retain the acknowledged values if the refresh
+fails. Disable further writes until Retry reads a fresh baseline. Keep
+pending QR and repair editors open, including on Back, and retain the
+entered values when a write fails.
+
+Use `shiftFeeSelection` to keep admission and seat changes consistent.
+Staff can link the monthly fee to a single shift or a priced bundle.
+For independent shifts, keep the authorized manual amount visible and
+editable. A blank amount leaves the current fee alone on a move and uses
+the branch default on admission. Zero is an explicit fee. A linked price
+replaces manual input and its validation until staff unlink it. Disabling
+optional seating before admission clears the link. Once the profile has
+saved, a seat retry must preserve the saved fee source.
+
+Test navigation and a plan change after closing a preview, after clearing
+a search, after a button-only choice and after saving a second editor.
+Cancel the transition and check the actual retained values. Permission
+and feature checks stay live throughout. A denial removes private records
+even if an editor was dirty.
+
+Native time and local date-time fields keep their existing timezone semantics.
+Short editor actions may share a row. Leave destructive confirmations enough
+space for separate, fully labeled targets.
+
+## Branch phones — local, 12 December 2026
+
+The [mobile plan](../redesign/mobile-workspace.md) covers the authenticated branch
+screens. Below 640px the full workspace uses BranchMobileNav for primary pages
+and the existing Drawer and BranchSidebar for direct secondary links. Keep one
+menu trigger, the native WorkspaceSwitcher and the separate Account footer.
+BranchTopSearch keeps its field near the top. The dashboard prioritizes work
+before totals. RecordListPage accepts a scoped class for the roster and payment
+history. Shared record spacing, seat filters and payment tabs live in
+`shared-ui.css`. Basic retains its own plan-specific navigation, forms and
+680px phone layout in `basic-product.css`. Preserve the existing consent,
+selection, authorization, draft and command owners in both presentations.
+
+The second phone pass uses `mobile-forms.css` for portal fields, paired
+actions, administration, setup and import. The existing Dialog owns focus and
+scroll locking. Its `ui-mobile-form` opt-in keeps the body scrollable above
+the actions on taller phones. Short viewports scroll the entire dialog.
+`mobile-allocations.css`, `mobile-student-forms.css` and
+`mobile-operations.css` contain the feature-specific layouts. DataTable's
+`fitWidth` is opt-in for the short, two-column utilization table. Report
+previews keep their independent scroll region.
+
+For [record actions](../redesign/mobile-workspace.md#check-the-actions-behind-the-menus),
+keep the target, consequences and any failure in the dialog that owns the
+decision. ConfirmDialog uses the full content width for the description.
+Dialog excludes collapsed and hidden controls from keyboard navigation.
+The shift impact review separates the choice of action from confirmation.
+Use the mobile action specs alongside the list and editor checks.
 
 ## Branch setup forms — local, 16 November 2026
 
@@ -68,6 +214,7 @@ feature owners rather than changing other completed screens.
 | Record header, notices, toolbar, results and pagination | existing UI layer, record pattern | Students supplies real data/actions; no API or business logic in the pattern |
 | Field validation, menus, nested overlays and focus recovery | existing FormField, RowActionsMenu, Dialog/Drawer | Keep body portals and request/component identity; no parallel overlay owner |
 | Compact Students identity / allocation / financial card | feature-owned `students/StudentRecordCard.tsx`, `.ui-record-card*` in `shared-ui.css` | Students and gallery import the same card; fee arithmetic, permissions and commands stay in the feature |
+| Student identity | `StudentMark` | Use the decorative reader beside the full name in student cards, tables, payments and Basic. Keep status and amount labels separate. |
 | Quiet initials and focused modal headers | `Avatar tone="quiet"`, `Dialog` | The workspace sidebar and mobile menu link directly to language settings in Account Preferences. Receipts and reports retain their document language controls. |
 | Staff roster and access/invitation overlays | `staff/page.tsx` composing RecordList, compact DataTable, AppPanel and Dialog | Feature-owned role, override, invitation and removal workflows; mobile context is role, important state is access, secondary detail is added date |
 | Tasks list, related work and activity | `TasksContent.tsx`, `TaskRecordCard.tsx` and `ActivityContent.tsx` composing the same RecordList, compact DataTable, AppPanel and Dialog | Feature-owned assignment, due date, state and evidence links; mobile context is assignee, important values are due date/state, secondary detail is update time |

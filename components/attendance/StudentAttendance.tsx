@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppButton, AppPanel } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
 import { RecordListState } from "@/components/ui/RecordList";
-import { formControlClass, formLabelClass } from "@/components/ui/formSurface";
+import { DateField } from "@/components/ui/DateField";
 import { attendance } from "@/lib/api/attendance";
 import { attendanceLabels, attendanceTime, recordedMinutes, type AttendanceCommand, type AttendanceHistory, type AttendanceVisitView } from "@/lib/attendance";
 import { getBranchCapabilityDecision } from "@/lib/branchCapabilities";
@@ -49,12 +49,12 @@ export function StudentAttendance({ branchId, studentId, access }: { branchId: s
         } catch (err) { setError(err instanceof Error ? err.message : "Unable to read the selected day"); }
         finally { setLoading(false); }
     }
-    return <section className="space-y-4" aria-label={t("Student attendance history")}>
+    return <section className="space-y-4 ui-attendance-history" aria-label={t("Student attendance history")}>
         <div className="space-y-2"><h2 className="text-lg font-semibold text-[color:var(--text-primary)]">{t("Attendance history & QR")}</h2>
             <p className="text-sm leading-6 text-[color:var(--text-secondary)]">{t("Recorded facts only. No historical absence or attendance percentage is inferred from the current roster. Times shown in {timezone}.", { timezone: data?.timezone ?? "Asia/Kolkata" })}</p></div>
         <AppPanel density="compact" contentClassName="space-y-3">
-            <div className="grid grid-cols-2 gap-2"><label className={formLabelClass}>{t("From")}<input className={`${formControlClass} mt-1 min-h-11 p-2`} type="date" value={from || data?.from || ""} onChange={e => setFrom(e.target.value)} /></label>
-                <label className={formLabelClass}>{t("Through")}<input className={`${formControlClass} mt-1 min-h-11 p-2`} type="date" value={to || data?.to || ""} onChange={e => setTo(e.target.value)} /></label></div>
+            <div data-workspace-filter className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2"><DateField label={t("From")} value={from || data?.from || ""} today={data?.today} onValueChange={setFrom} />
+                <DateField label={t("Through")} value={to || data?.to || ""} today={data?.today} onValueChange={setTo} /></div>
             <p className="text-xs leading-5 text-[color:var(--text-muted)]">{t("Maximum range: 93 days. Visits are paginated in groups of 50.")}</p>
         </AppPanel>
         {error && <p role="alert" className="text-sm text-[color:var(--ui-form-error-text)]">{t.error(error)} <AppButton density="compact" variant="secondary" onClick={() => void load()}>{t("Retry history")}</AppButton></p>}{notice && <p role="status" className="text-sm text-[color:var(--ui-tone-success-text)]">{t.owned(notice)}</p>}
@@ -88,13 +88,13 @@ export function StudentAttendance({ branchId, studentId, access }: { branchId: s
             {data.auditNextCursor && <AppButton density="compact" variant="secondary" onClick={() => void load(undefined, data.auditNextCursor!)}>{t("Older changes")}</AppButton>}
         </AppPanel>}
         {correct.allowed && <AppPanel density="compact" title={t("Correct a daily mark")} contentClassName="space-y-3">
-            <label className={`block ${formLabelClass}`}>{t("Attendance date")}<input className={`${formControlClass} mt-1 min-h-11 p-2`} type="date" value={markDay || data?.today || ""} max={data?.today} onChange={e => setMarkDay(e.target.value)} /></label>
+            <DateField label={t("Attendance date")} value={markDay || data?.today || ""} max={data?.today} today={data?.today} onValueChange={setMarkDay} />
             <div className="flex flex-wrap gap-2">{(["PRESENT", "ABSENT", "NOT_MARKED"] as const).map(status => <AppButton key={status} density="compact" variant="secondary" disabled={loading || !data} onClick={() => void mark(status)}>{status === "NOT_MARKED" ? t("Clear mark") : t(status === "PRESENT" ? "Mark Present" : "Mark Absent")}</AppButton>)}</div>
         </AppPanel>}
         {data?.qr ? <AttendanceQr code={data.qr} name={data.student.name} /> : <AppPanel density="compact"><AppButton density="compact" variant="secondary" disabled={!record.allowed || loading} onClick={() => setCommand({ key: crypto.randomUUID(), kind: "ISSUE_QR", studentId })}>{t("Generate attendance QR")}</AppButton></AppPanel>}
         {correct.allowed && data?.student.id === studentId && <MemberInvite key={branchId + ":" + studentId}
-            branchId={branchId} studentId={studentId} active={data.student.status === "ACTIVE"} />}
+            branchId={branchId} studentId={studentId} studentName={data.student.name} active={data.student.status === "ACTIVE"} />}
         {command && <AttendanceActionDialog branchId={branchId} title={command.kind === "ISSUE_QR" ? t("Generate student QR") : command.kind === "MARK" ? t("Correct mark · {date}", { date: command.date }) : command.kind === "VOID_VISIT" ? t("Void mistaken visit") : t("Correct visit times")}
-            command={command} correction={command.kind !== "ISSUE_QR"} onClose={() => setCommand(null)} onSaved={r => { setNotice(r.message); void load(); }} />}
+            description={data?.student.name} command={command} correction={command.kind !== "ISSUE_QR"} onClose={() => setCommand(null)} onSaved={r => { setNotice(r.message); void load(); }} />}
     </section>;
 }

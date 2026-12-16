@@ -1,0 +1,172 @@
+/* Phone-only presentation for student profiles, admission, collections and receipts. */
+@media (max-width: 639px) {
+  .ui-student-editor, .ui-student-deactivate, .ui-student-fees,
+  .ui-collection-picker, .ui-collect-dialog, .ui-fee-receipt, .ui-collection-history {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Keep the profile fields together, with room for inline validation. */
+  .ui-admission-fields { gap: 12px; }
+  .ui-admission-fields > div { min-width: 0; }
+  .ui-admission-fields > div > label, .ui-student-editor label[for^="edit-student"] {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  .ui-student-editor :is(input, [role="alert"]) { scroll-margin-block: 30px; }
+  .ui-student-editor :is([role="alert"], #edit-student-monthly-fee-help) { font-size: 13px; line-height: 19px; }
+  .ui-student-editor label[for="edit-student-monthly-fee"] + span { font-size: 12px; letter-spacing: normal; }
+  .ui-student-editor form[id="add-student-form"] > * { margin-bottom: 12px; }
+  .ui-student-editor form[id="add-student-form"] > :last-child { margin-bottom: 0; }
+  .ui-student-editor form[id="add-student-form"] label.w-max { width: 100%; min-height: 44px; gap: 10px; }
+  .ui-student-editor form[id="add-student-form"] label.w-max > input, .ui-student-deactivate input[type="radio"], .ui-collect-dues input {
+    width: 22px;
+    height: 22px;
+    flex: none;
+  }
+  .ui-deactivation-review { padding: 10px; margin-bottom: 12px; }
+  .ui-deactivation-review > p, .ui-deactivation-review legend { font-size: 15px; font-weight: 600; line-height: 21px; }
+  .ui-deactivation-review ul { padding-bottom: 8px; border-bottom: 1px solid var(--ui-form-warning-border); }
+  .ui-deactivation-review li { flex-wrap: wrap; row-gap: 2px; }
+  .ui-deactivation-review li > span:last-child { margin-inline-start: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ui-deactivation-review label { min-height: 44px; padding: 10px; gap: 8px; }
+  .ui-deactivation-review label:has(input:checked) {
+    border-color: var(--ui-form-input-focus-border);
+    background: var(--ui-form-info-bg);
+  }
+  .ui-deactivation-review label svg { flex: none; }
+  .ui-student-deactivate .text-xs:not(legend) { font-size: 13px; line-height: 19px; }
+  .ui-student-deactivate .ui-dialog-body > div > p:last-child { margin-block-end: 0; }
+
+  /* Keep the affected record legible before a correction is confirmed. */
+  .ui-fee-review {
+    padding: 12px;
+    background: var(--ui-form-muted-surface-bg);
+    border: 1px solid var(--ui-form-surface-border);
+    border-radius: var(--ui-radius-control);
+    color: var(--ui-form-label-strong);
+    line-height: 20px;
+    overflow-wrap: anywhere;
+  }
+  .ui-fee-review > p:first-child { font-size: 16px; line-height: 22px; }
+  .ui-fee-review > p:last-child { font-size: 17px; line-height: 24px; }
+  .ui-void-collection textarea { display: block; min-height: 88px; }
+  .ui-waive-payment > div:first-child {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-inline-end: 0;
+    align-items: center;
+  }
+  .ui-waive-payment > div:first-child > div:has(> h2) { display: contents; }
+  .ui-waive-payment h2 { padding-inline-end: 40px; }
+  .ui-waive-payment h2 + div { grid-column: 1 / -1; margin-top: 0; }
+  .ui-student-enrollments li > p:first-child { font-weight: 600; }
+  .ui-student-enrollments li > p + p { margin-top: 4px; }
+  .ui-student-enrollments .ui-current-enrollment { border-inline-start: 4px solid var(--ui-form-accent); }
+  .ui-student-enrollments > button { width: 100%; }
+
+  /* Show the balance before receipt filters. Keep the drawer as the single scroll surface. */
+  .ui-student-fees { display: flex; flex-direction: column; gap: 12px; }
+  .ui-student-fees > :first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    order: -2;
+  }
+  .ui-student-fees > :first-child > * { margin: 0; }
+  .ui-student-fees > *, .ui-student-ledger > * { margin-block: 0; min-width: 0; }
+  .ui-student-ledger { display: contents; }
+  .ui-student-totals, .ui-student-waived { order: -1; gap: 8px; font-variant-numeric: tabular-nums; }
+  .ui-student-totals > div { padding: 10px 6px; }
+  .ui-student-fees > button { width: 100%; }
+  .ui-student-ledger > h3 { font-size: 16px; letter-spacing: normal; text-transform: none; }
+  .ui-student-ledger .text-xs, .ui-student-payments span { font-size: 13px; line-height: 19px; }
+  .ui-student-payments { max-height: none; overflow: visible; padding-right: 0; }
+  .ui-student-payments > div { display: grid; gap: 8px; }
+  .ui-student-payments > div > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    text-align: start;
+    gap: 4px 8px;
+  }
+  .ui-student-payments > div > div > p { flex-basis: 100%; }
+  .ui-student-payments .font-bold { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .ui-payment-audit { overflow-wrap: anywhere; }
+  .ui-payment-audit :is(.text-xs, .ui-audit-changes) { font-size: 13px; line-height: 19px; }
+  .ui-audit-author { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .ui-audit-author .truncate { white-space: normal; overflow: visible; }
+  .ui-audit-author > span:nth-child(2) { display: none; }
+
+  .ui-collection-picker li > button { gap: 4px 8px; padding-inline: 4px; }
+  .ui-collection-picker li > button > span:first-child { flex: 1 1 150px; }
+  .ui-collection-picker li > button > span:last-child { font-size: 17px; margin-left: auto; }
+  .ui-collection-picker li .text-xs { font-size: 13px; }
+  .ui-collection-history > div:first-child, .ui-collection-history .ui-record-results > .grid { padding: 12px; }
+  .ui-collection-history > div:first-child h2 { font-size: 17px; }
+  .ui-collection-history > div:first-child p { font-size: 13px; line-height: 19px; }
+  .ui-collection-history .ui-record-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; }
+  .ui-collection-history .ui-record-toolbar :is(label, input) { min-width: 0; width: 100%; }
+  .ui-collection-history .ui-record-results p.py-10 { padding-block: 12px; }
+  .ui-collection-history .ui-record-card-summary {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    font-size: 14px;
+  }
+  .ui-collection-history .ui-record-card-summary > :nth-child(n + 3) { flex-basis: 100%; margin-top: 2px; }
+  .ui-collection-history .ui-record-card-summary button { flex: 1 1 auto; }
+
+  /* Put the live breakdown next to the amount without changing field tab order. */
+  .ui-collect-dialog fieldset { min-width: 0; }
+  .ui-collect-dialog fieldset > .grid { gap: 12px; }
+  .ui-collect-dues { max-height: clamp(10rem, 34dvh, 16rem); }
+  .ui-collect-dues label { gap: 10px; min-height: 44px; padding: 10px; }
+  .ui-collect-dues label:focus-within { border-color: var(--ui-focus-ring); }
+  .ui-collect-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .ui-collect-fields > * { min-width: 0; margin: 0; grid-column: 1 / -1; }
+  .ui-collect-fields > label:nth-of-type(-n+2), .ui-collect-preview { order: -1; }
+  .ui-collect-fields > label { align-self: end; font-size: 14px; }
+  .ui-collect-fields input[inputmode="numeric"] { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ui-collect-fields textarea { min-height: 68px; padding: 8px 12px; }
+  .ui-collect-preview { padding: 10px; font-variant-numeric: tabular-nums; }
+  .ui-collect-actions { flex-flow: row wrap; gap: 8px; }
+  .ui-collect-actions button { min-height: 44px; flex: 1 1 auto; }
+
+  .ui-fee-receipt > div:first-child > div { width: 100%; padding: 10px; }
+  .ui-fee-receipt article > div { gap: 10px; padding: 12px; }
+  .ui-fee-receipt article .truncate { white-space: normal; overflow: visible; }
+  .ui-fee-receipt .text-xs { font-size: 13px; line-height: 19px; }
+  .ui-receipt-body { display: flex; flex-direction: column; }
+  .ui-receipt-body > * { margin-block: 0; min-width: 0; }
+  .ui-receipt-body summary { min-height: 44px; padding-block: 12px; color: var(--ui-form-accent); }
+  .ui-receipt-void { order: -2; }
+  .ui-receipt-amount { order: -1; padding: 12px; font-variant-numeric: tabular-nums; }
+  .ui-receipt-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ui-receipt-actions button { min-height: 44px; height: auto; white-space: normal; line-height: 19px; }
+
+  .bp-prototype .bp-receipt dl { margin-block: 16px; }
+  .bp-prototype .bp-receipt dl > div { flex-wrap: wrap; gap: 4px 12px; font-size: 14px; }
+  .bp-prototype .bp-receipt dd { margin-left: auto; overflow-wrap: anywhere; font-weight: 600; }
+  .bp-prototype .bp-receipt dt small { font-size: 13px; }
+  .bp-prototype .bp-receipt-amount { font-size: clamp(26px, 8vw, 36px); }
+  .bp-prototype .bp-student-heading-actions .bp-button { flex: 1 1 auto; }
+  .bp-prototype .bp-form-fields small { font-size: 13px; line-height: 19px; }
+}
+
+@media (min-width: 390px) and (max-width: 639px) {
+  .ui-admission-fields:not(:has([id="add-student-monthly-fee"]:disabled)), .ui-collect-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ui-admission-fields > :nth-child(-n+2) { grid-column: 1 / -1; }
+  .ui-admission-fields input[type="number"], .ui-collect-fields select { padding-inline: 8px; }
+  .ui-collect-fields > label:nth-of-type(-n+2) { grid-column: auto; }
+}

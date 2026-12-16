@@ -1,0 +1,202 @@
+/* Records share the branch language and theme, including numeric typography. */
+.capacity-allocations, .capacity-shifts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 308px), 1fr));
+    gap: 12px;
+}
+:is(.capacity-seat, .capacity-shift, .capacity-allocation, .capacity-table) {
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+:is(.capacity-seat, .capacity-shift, .capacity-allocation)[aria-current="true"],
+.capacity-shifts-table tr[aria-current="true"],
+.capacity-seat:has(.ui-seat-select[aria-pressed="true"]) {
+    outline: 2px solid var(--ui-focus-ring);
+    outline-offset: -2px;
+    background: var(--ui-tone-info-bg);
+}
+.capacity-kind, .capacity-tally, .capacity-period, .capacity-plan-price span {
+    font-size: 13px;
+    line-height: 1.45;
+    font-weight: 400;
+    color: var(--text-secondary);
+}
+.capacity-identity, .capacity-shift header, .capacity-shift-details {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+}
+.capacity-identity { flex-wrap: wrap; }
+.capacity-identity h2, .capacity-shift h2 {
+    color: var(--text-primary);
+    font-size: 17px;
+    line-height: 1.35;
+    font-weight: 650;
+    text-align: start;
+}
+.capacity-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+    font-size: 13px;
+    font-weight: 500;
+}
+.capacity-state::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.capacity-state:is([data-status="Available"], [data-status="active"]) { color: var(--ui-tone-success-text); }
+.capacity-state[data-status="Blocked"] { color: var(--ui-tone-danger-text); }
+
+/* Seat tiles have a single inspection surface and a separate assignment action. */
+.capacity-seats .capacity-seat { display: flex; flex-direction: column; }
+.capacity-seat .ui-seat-select { min-height: 66px; gap: 5px; padding: 12px; }
+.capacity-seat .ui-seat-tile-heading > strong, .capacity-seat-label strong {
+    font-size: 21px;
+    line-height: 1.25;
+    font-weight: 650;
+    color: var(--text-primary);
+}
+.capacity-seat .ui-seat-occupant { font-size: 14px; }
+.capacity-seat :is(.ui-seat-timing, .ui-seat-conflict) { font-size: 13px; }
+.capacity-seat .ui-seat-tile-actions { padding: 0; border-top: 1px solid var(--ui-panel-border); }
+.capacity-seat .ui-seat-tile-actions button {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+.capacity-seat[data-status="Available"] .ui-seat-tile-actions button {
+    background: var(--ui-tone-success-bg);
+    color: var(--ui-tone-success-text);
+}
+.capacity-seat .ui-seat-tile-actions button:focus-visible { outline-offset: -3px; }
+.capacity-seat .ui-seat-tile-actions button:hover:enabled,
+.capacity-seat .ui-seat-select:hover { background: var(--ui-form-surface-hover-bg); }
+
+/* Place the seat beside its student and keep the actions away from the dates. */
+.capacity-allocations .capacity-allocation {
+    display: flex;
+    flex-direction: column;
+    padding: 15px;
+    gap: 12px;
+}
+.capacity-allocation-main {
+    display: grid;
+    grid-template-columns: minmax(56px, 20%) minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+}
+.capacity-seat-label {
+    display: grid;
+    text-align: center;
+    padding: 7px 4px;
+    color: var(--text-secondary);
+    background: var(--ui-form-muted-surface-bg);
+    border-radius: var(--ui-radius-control);
+    font-size: 13px;
+}
+.capacity-allocation-identity, .capacity-shift-lines { display: grid; gap: 5px; }
+.capacity-shift-window, .capacity-period, .capacity-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px 12px;
+}
+.capacity-shift-window {
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+.capacity-shift-window > span:first-child { color: var(--text-primary); font-weight: 500; }
+.capacity-period { justify-content: space-between; margin-top: auto; }
+.capacity-allocation .capacity-actions {
+    padding-top: 10px;
+    border-top: 1px solid var(--ui-panel-border);
+    justify-content: space-between;
+}
+.capacity-actions button {
+    font-size: 14px;
+    padding: 8px 14px;
+    white-space: normal;
+    min-height: 44px;
+    box-shadow: none;
+}
+.capacity-actions .capacity-change { background: var(--ui-tone-success-bg); color: var(--ui-tone-success-text); border-color: var(--ui-tone-success-border); }
+.capacity-actions .capacity-change:hover:enabled { border-color: currentColor; }
+.capacity-actions .capacity-end {
+    color: var(--ui-button-danger-text);
+    background: transparent;
+    border-color: transparent;
+}
+.capacity-actions .capacity-end:hover:enabled { background: var(--ui-button-danger-hover-bg); }
+
+/* Each component keeps its own time range, including gaps between shifts. */
+.capacity-shift {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+}
+.capacity-shift header { align-items: start; }
+.capacity-shift header > div:first-child, .capacity-shift-details > * { min-width: 0; }
+.capacity-shift header button[aria-haspopup="menu"] { min-height: 44px; min-width: 44px; }
+.capacity-shift-details {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--ui-panel-border);
+}
+.capacity-time { font-size: 16px; font-weight: 500; }
+.capacity-plan-price { display: grid; text-align: end; flex: none; max-width: 42%; }
+.capacity-plan-price strong { font-weight: 650; font-size: 16px; }
+.capacity-shift .capacity-shift-window { justify-content: space-between; }
+.capacity-shift .capacity-shift-lines { flex: 1; }
+
+/* The drawer keeps release separate from viewing the assignment. */
+.ui-seat-inspector .ui-seat-assignment button { flex: 0 1 auto; padding-inline: 12px; box-shadow: none; }
+.ui-seat-inspector .ui-seat-assignment button + button {
+    margin-inline-start: auto;
+    background: transparent;
+    border-color: transparent;
+    color: var(--ui-button-danger-text);
+}
+.ui-seat-inspector .ui-seat-assignment button + button:hover:enabled { background: var(--ui-button-danger-hover-bg); }
+
+/* Desktop and user-selected tables use the same hierarchy as their cards. */
+.capacity-table.ui-table--compact :is(th, td) {
+    font-size: 14px;
+    padding: 12px;
+    vertical-align: middle;
+}
+.capacity-table.ui-table--compact tbody th[scope="row"] {
+    font-weight: 600;
+    text-align: start;
+    font-size: 15px;
+}
+.capacity-table-seat { color: var(--text-primary); font-weight: 650; font-size: 17px; }
+.capacity-table td time { display: block; color: var(--text-secondary); }
+.capacity-table .capacity-actions { gap: 4px; }
+.capacity-table .capacity-actions button { padding-inline: 9px; }
+.capacity-table :is(.capacity-shift-lines, .capacity-kind) { text-align: start; }
+
+@media screen and (min-width: 1024px) {
+    .capacity-table .capacity-actions button { min-height: 36px; }
+    .capacity-shifts-table .capacity-shift-window { justify-content: space-between; max-width: 260px; }
+}
+
+@media screen and (max-width: 639px) {
+    .capacity-seat .ui-seat-select { padding: 10px; }
+    .capacity-allocations .capacity-allocation { padding: 13px; gap: 10px; }
+    .capacity-allocations, .capacity-shifts { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .capacity-allocation-main { gap: 10px; }
+    .ui-allocations-page, .ui-shifts-page { --ui-page-gap: 12px; }
+}

@@ -2,7 +2,7 @@
 import { LocalizedError } from "@/components/settings/LocalizedText";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
-import { Suspense, type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { BranchAccessGuard } from "@/components/auth/BranchAccessGuard";
 import { AllocationsTable } from "@/components/allocations/AllocationsTable";
@@ -18,11 +18,10 @@ import {
     pageErrorIconClass,
     pageErrorStateClass,
     pageMutedTextClass,
-    pageSubtleTextClass,
     pageTitleClass,
 } from "@/components/ui/pageSurface";
 import { cn } from "@/lib/utils";
-import { AlertCircle, ArrowRightLeft, CalendarCheck, UserPlus, Users } from "lucide-react";
+import { AlertCircle, UserPlus, Users } from "lucide-react";
 import { seats } from "@/lib/api/seats";
 import { branches } from "@/lib/api/branches";
 import type { Shift } from "@/app/generated/prisma/browser";
@@ -38,7 +37,7 @@ interface AllocationRow {
     student: { name: string; status: string; monthlyFee?: number | null };
     seat: { id: string; label: string };
     shiftId: string;
-    shift: { name: string; isReserved: boolean };
+    shift: { name: string; isReserved: boolean; startTime?: string | null; endTime?: string | null };
     startDate: string;
     endDate: string | null;
     multiShiftId: string | null;
@@ -371,11 +370,6 @@ function AllocationsContent({
         setIsDialogOpen(true);
     };
 
-    const allocationCounts = useMemo(() => {
-        const multiShift = allocations.filter(alloc => alloc.multiShiftId || alloc.multiShift).length;
-        return { active: allocationTotals.ACTIVE, ended: allocationTotals.ENDED, multiShift };
-    }, [allocationTotals, allocations]);
-
     // Keep the move dialog mounted while it recovers an optional fee update.
     // Reloading committed allocations must not discard that local progress.
     if (loading && !updateTarget) return <PageLoadingSkeleton label={t("Loading allocations")} variant="table" rows={6} />;
@@ -390,12 +384,12 @@ function AllocationsContent({
         </div>
     );
 
-    const filteredAllocations = allocations.filter(alloc => 
+    const filteredAllocations = allocations.filter(alloc =>
         activeTab === "ACTIVE" ? !alloc.endDate : !!alloc.endDate
     );
 
     return (
-        <PageShell>
+        <PageShell className="ui-allocations-page">
             <header className="ui-record-header flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 <div className="min-w-0">
                     <h1 className={cn(pageTitleClass, "mt-2 truncate")}>{t("Allocations")}</h1>
@@ -425,12 +419,6 @@ function AllocationsContent({
                 </div>
             ) : null}
 
-            <section className="ui-inline-summary">
-                <AllocationMetric icon={Users} label={t("Active")} value={allocationCounts.active} detail="Current seat assignments" tone="success" />
-                <AllocationMetric icon={CalendarCheck} label={t("Ended")} value={allocationCounts.ended} detail="Historical allocations" tone="neutral" />
-                <AllocationMetric icon={ArrowRightLeft} label={t("Combined assignments shown")} value={allocationCounts.multiShift} detail="Counts the assignments in this view" tone="info" />
-            </section>
-
             {linkedRecordError && (
                 <p role="alert" className="text-sm text-[color:var(--ui-tone-danger-text)]">
                     <LocalizedError error={linkedRecordError} />
@@ -443,11 +431,11 @@ function AllocationsContent({
                 </p>
             )}
 
-            <AppPanel density="compact" contentClassName="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <AppPanel density="compact" contentClassName="ui-allocation-filters flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                 <div role="group" className="flex max-w-full items-center gap-2 overflow-x-auto" aria-label={t("Allocation status filter")}>
                     {(["ACTIVE", "ENDED"] as const).map(tab => {
                         const active = activeTab === tab;
-                        const count = tab === "ACTIVE" ? allocationCounts.active : allocationCounts.ended;
+                        const count = allocationTotals[tab];
                         const selectedClassName = tab === "ACTIVE"
                             ? "border-[color:var(--ui-badge-success-border)] bg-[color:var(--ui-badge-success-bg)] text-[color:var(--ui-badge-success-text)]"
                             : "border-[color:var(--ui-badge-default-border)] bg-[color:var(--ui-badge-default-bg)] text-[color:var(--ui-badge-default-text)]";
@@ -477,7 +465,8 @@ function AllocationsContent({
                 <div className="flex items-center gap-2">
                     <AppSelect
                         aria-label={t("Filter allocations by shift")}
-                        containerClassName="min-w-48"
+                        containerClassName="ui-allocation-shift min-w-48"
+                        menuClassName="ui-allocation-shift-menu"
                         value={shiftScopeValue(shiftScope)}
                         options={shiftFilterOptions}
                         onValueChange={value => {
@@ -577,38 +566,5 @@ function AllocationsContent({
                 />
             )}
         </PageShell>
-    );
-}
-
-function AllocationMetric({
-    icon: Icon,
-    label,
-    value,
-    detail,
-    tone,
-}: {
-    icon: ComponentType<{ size?: number; className?: string }>;
-    label: string;
-    value: number;
-    detail: string;
-    tone: "success" | "neutral" | "info";
-}) {
-    const toneClass = tone === "success"
-        ? "text-[color:var(--ui-tone-success-text)]"
-        : tone === "info"
-            ? "text-[color:var(--ui-tone-info-text)]"
-            : "text-[color:var(--text-primary)]";
-
-    return (
-        <div className="flex items-start gap-2">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--ui-radius-control)] bg-[color:var(--ui-form-muted-surface-bg)]">
-                <Icon size={17} className={toneClass} />
-            </div>
-            <div className="min-w-0">
-                <p className={cn("text-xs font-medium uppercase tracking-wide", pageSubtleTextClass)}>{label}</p>
-                <p className={cn("mt-1 text-lg font-semibold tabular-nums", toneClass)}>{value}</p>
-                <p className={cn("mt-1 text-xs", pageMutedTextClass)}>{detail}</p>
-            </div>
-        </div>
     );
 }

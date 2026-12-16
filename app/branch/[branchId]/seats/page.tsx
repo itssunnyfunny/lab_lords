@@ -3,6 +3,7 @@ import { LocalizedError } from "@/components/settings/LocalizedText";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import Link from "next/link";
 import { appActionClassName } from "@/components/ui/AppButton";
+import { AppSelect } from "@/components/ui/AppSelect";
 import { SeatRepairButton } from "@/components/operations/SeatRepairButton";
 import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
 
@@ -232,6 +233,7 @@ export default function SeatsPage({ params }: { params: Promise<{ branchId: stri
                     <SeatsContent
                         branchId={branchId}
                         seatManageDecision={getBranchCapabilityDecision(access, "seatsManage")}
+                        canViewAllocations={getBranchCapabilityDecision(access, "allocationsView").allowed}
                         allocationDecision={getBranchCapabilityDecision(access, "allocationsManage")}
                         showWaitingList={access.permissions.students}
                         showLockers={getBranchCapabilityDecision(access, "lockersView").allowed}
@@ -245,12 +247,14 @@ export default function SeatsPage({ params }: { params: Promise<{ branchId: stri
 function SeatsContent({
     branchId,
     seatManageDecision,
+    canViewAllocations,
     allocationDecision,
     showWaitingList,
     showLockers,
 }: {
     branchId: string;
     seatManageDecision: CapabilityDecision;
+    canViewAllocations: boolean;
     allocationDecision: CapabilityDecision;
     showWaitingList: boolean;
     showLockers: boolean;
@@ -286,6 +290,7 @@ function SeatsContent({
     const [loadingMore, setLoadingMore] = useState(false);
     const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
     const [releaseLoading, setReleaseLoading] = useState(false);
+    const [releaseError, setReleaseError] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -645,13 +650,14 @@ function SeatsContent({
     };
 
     const handleReleaseAllocation = async () => {
-        if (!releaseTarget) return;
+        if (!releaseTarget || releaseLoading) return;
         if (!allocationDecision.allowed) {
-            setActionError(allocationDecision.reason ?? "Seat allocation changes are unavailable.");
+            setReleaseError(allocationDecision.reason ?? "Seat allocation changes are unavailable.");
             return;
         }
 
         setReleaseLoading(true);
+        setReleaseError(null);
         setActionError(null);
 
         try {
@@ -667,7 +673,7 @@ function SeatsContent({
             await refreshSeatView();
             setReleaseTarget(null);
         } catch (err: unknown) {
-            setActionError(err instanceof Error ? err.message : "Failed to release seat.");
+            setReleaseError(err instanceof Error ? err.message : "Failed to release seat.");
         } finally {
             setReleaseLoading(false);
         }
@@ -694,7 +700,7 @@ function SeatsContent({
             <header className="ui-record-header flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 <div className="min-w-0">
                     <h1 className={cn(pageTitleClass, "mt-2 truncate")}>{t("Seats")}</h1>
-                    {(showWaitingList || showLockers) && <div className="mt-2 flex flex-wrap gap-2">
+                    {(showWaitingList || showLockers) && <div className="ui-seat-shortcuts mt-2 flex flex-wrap gap-2">
                         {showWaitingList && <Link className={appActionClassName()} href={`/branch/${branchId}/desk/waiting-list${shiftScope.kind === "primary" ? "?shift=" + encodeURIComponent(shiftScope.id) : ""}`}>{t.owned("Shift waiting list")}</Link>}
                         {showLockers && <Link className={appActionClassName()} href={`/branch/${branchId}/lockers`}>{t("Lockers")}</Link>}
                     </div>}
@@ -704,8 +710,12 @@ function SeatsContent({
                     <div className="relative min-w-0 sm:w-72">
                         <Search className={cn("absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2", pageSubtleTextClass)} />
                         <input
-                            type="text"
+                            type={compactLayout ? "search" : "text"}
+                            enterKeyHint="search"
                             value={searchQuery}
+                            onKeyDown={event => {
+                                if (compactLayout && event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
+                            }}
                             onChange={(event) => setSearchQuery(event.target.value)}
                             placeholder={t("Search seat, student, shift...")}
                             aria-label={t("Search loaded seats")}
@@ -761,7 +771,7 @@ function SeatsContent({
                 </div>
             )}
 
-            <AppPanel density="compact" contentClassName="space-y-4">
+            <AppPanel density="compact" contentClassName="ui-seat-filters space-y-4">
                 <ShiftFilterPanel
                     selectedScope={shiftScope}
                     summaries={shiftSummaries}
@@ -782,8 +792,8 @@ function SeatsContent({
 
 
                 {!multiShiftAvailabilityPending && (
-                <div className={cn("flex flex-wrap items-center justify-between gap-2", pageSectionDividerClass)}>
-                    <div className="flex flex-wrap items-center gap-2">
+                <div className={cn("ui-seat-filter-actions flex flex-wrap items-center justify-between gap-2", pageSectionDividerClass)}>
+                    <div className="ui-seat-status flex flex-wrap items-center gap-2">
                         {statusFilters.map(filter => (
                             <StatusFilterChip
                                 key={filter.value}
@@ -800,6 +810,7 @@ function SeatsContent({
                             variant="quiet"
                             size="sm"
                             icon={seatViewRefreshing ? Loader2 : RefreshCw}
+                            aria-label={t("Refresh")}
                             onClick={() => void refreshSeatView()}
                             disabled={seatViewRefreshing}
                             className={seatViewRefreshing ? "[&_svg]:animate-spin" : undefined}
@@ -871,8 +882,12 @@ function SeatsContent({
 
             <SeatDetailsDrawer
                 seat={selectedSeat}
+                canViewAllocations={canViewAllocations}
                 repairAvailable={canManageBranch && !!selectedSeat && !selectedSeat.hasActiveAllocation}
                 onRepairChanged={refreshSeatView}
+                blockedSeatAllocations={selectedSeat?.status === "Blocked"
+                    ? allSeats.find(seat => seat.id === selectedSeat.id)?.allocations
+                    : undefined}
                 activeShiftName={activeScopeName}
                 selectedShiftId={selectedScopeId}
                 canAllocateSeats={canAllocateSeats && allocationReady}
@@ -880,7 +895,11 @@ function SeatsContent({
                 allocationDisabledReason={allocationDecision.reason ?? undefined}
                 onClose={() => setSelectedSeatId(null)}
                 onAllocate={openAllocation}
-                onRelease={setReleaseTarget}
+                onViewAllocation={id => router.push(`/branch/${branchId}/allocations?allocationId=${encodeURIComponent(id)}`)}
+                onRelease={target => {
+                    setReleaseError(null);
+                    setReleaseTarget(target);
+                }}
             />
             </div>
 
@@ -945,10 +964,19 @@ function SeatsContent({
                 title={releaseTarget?.multiShiftId ? t("Release multi-shift allocation?") : t("Release allocation?")}
                 description={
                     releaseTarget ? (
-                        <span>
-                            {releaseTarget.multiShiftId
-                                ? `End ${releaseTarget.studentName}'s complete ${releaseTarget.multiShiftName ?? "multi-shift"} allocation on seat ${releaseTarget.seatLabel}, including every component shift.`
-                                : `End ${releaseTarget.studentName}'s allocation for ${releaseTarget.shiftName} on seat ${releaseTarget.seatLabel}.`}
+                        <span className="ui-seat-release-summary grid gap-2">
+                            <strong>{releaseTarget.studentName}</strong>
+                            <span>
+                                {t("Seat {label}", { label: releaseTarget.seatLabel })} · {releaseTarget.multiShiftName ?? releaseTarget.shiftName}
+                            </span>
+                            <span>{releaseTarget.multiShiftId
+                                ? t("This seat will be freed for every shift in the bundle.")
+                                : t("This seat will be freed for this shift.")}</span>
+                            {releaseError && (
+                                <span role="alert" className={cn("block p-3", formErrorBannerClass)}>
+                                    <LocalizedError error={releaseError} />
+                                </span>
+                            )}
                         </span>
                     ) : null
                 }
@@ -995,16 +1023,26 @@ function ShiftFilterPanel({
             : t("In this view: {used} assignments · {total} seat-shift places", { used: formatNumber(totalAllocatedSlots), total: formatNumber(totalSlots) });
 
     return <div className="ui-seat-shift-picker">
-        <label className="text-sm font-medium">{t("Shift scope")}
-            <select className={`${formControlClass} mt-1 min-h-11 px-3`} value={selectedScope.kind === "all" ? "all" : `${selectedScope.kind}:${selectedScope.id}`} onChange={event => {
-                const [kind, id] = event.target.value.split(":");
+        <AppSelect
+            label={t("Shift scope")}
+            containerClassName="ui-seat-scope"
+            value={selectedScope.kind === "all" ? "all" : `${selectedScope.kind}:${selectedScope.id}`}
+            options={[
+                { value: "all", label: t("All shifts") },
+                ...summaries.map(shift => ({
+                    value: `primary:${shift.id}`, label: shift.name,
+                    description: `${shift.timeLabel} · ${t("{count} free", { count: formatNumber(shift.available) })}`,
+                })),
+                ...multiShifts.map(shift => ({
+                    value: `multi:${shift.id}`, label: shift.name,
+                    description: shift.components.map(component => component.shiftName).join(" + "),
+                })),
+            ]}
+            onValueChange={value => {
+                const [kind, id] = value.split(":");
                 onSelect(kind === "all" ? { kind: "all" } : kind === "multi" ? { kind: "multi", id } : { kind: "primary", id });
-            }}>
-                <option value="all">{t("All shifts")}</option>
-                {summaries.map(shift => <option key={shift.id} value={`primary:${shift.id}`}>{shift.name} · {shift.timeLabel} · {t("{count} free", { count: formatNumber(shift.available) })}</option>)}
-                {multiShifts.map(shift => <option key={shift.id} value={`multi:${shift.id}`}>{shift.name} · {shift.components.map(component => component.shiftName).join(" + ")}</option>)}
-            </select>
-        </label>
+            }}
+        />
         <div className="text-xs text-[color:var(--text-secondary)]"><p>{selectedLabel}</p>
             {totalSeats < branchTotalSeats && <p role="status" className="mt-1 text-[color:var(--ui-tone-warning-text)]">{t("Showing {count} of {totalSeatCount} seats", { count: totalSeats, totalSeatCount: branchTotalSeats })}. {t("Counts cover only the seats currently shown.")}</p>}
             {selectedScope.kind === "multi" && <details className="ui-context-help"><summary>{t.owned("Combined-shift availability")}</summary><p>{t("Assigned, overlapping and repair blocks are excluded from availability.")}</p></details>}
@@ -1175,7 +1213,7 @@ function SeatGrid({
 }) {
     const t = useTranslation();
     return (
-        <div className="ui-seat-grid">
+        <div className="ui-seat-grid capacity-seats">
             {seats.map(seat => {
                 const allocated = seat.status === "Allocated" || seat.status === "Assigned";
                 const blocked = seat.status === "Blocked";
@@ -1190,15 +1228,8 @@ function SeatGrid({
                         tabIndex={-1}
                         aria-label={t("Seat {label}", { label: seat.label })}
                         aria-current={focusedSeatId === seat.id ? "true" : undefined}
-                        className={cn(
-                            "ui-panel--compact ui-seat-tile flex flex-col border-l-[3px] transition-colors hover:border-[color:var(--ui-card-hover-border)]",
-                            selectedSeatId === seat.id || focusedSeatId === seat.id ? "bg-[color:var(--ui-tone-info-bg)] outline outline-2 outline-[color:var(--ui-focus-ring)]" : undefined,
-                            allocated
-                                ? "border-l-[color:var(--ui-tone-success-border)]"
-                                : blocked
-                                    ? "border-l-[color:var(--ui-tone-danger-border)]"
-                                    : "border-dashed border-l-[color:var(--ui-tone-warning-border)]"
-                        )}
+                        data-status={seat.status}
+                        className="ui-panel--compact ui-seat-tile capacity-seat"
                     >
                         <button type="button" className="ui-seat-select" aria-label={t("View seat {label}", { label: seat.label })}
                             aria-pressed={selectedSeatId === seat.id} onClick={() => onInspect(seat.id)}>
@@ -1208,8 +1239,8 @@ function SeatGrid({
                             {seat.repairReason && <span className="ui-seat-conflict">{seat.repairReason}</span>}
                             {shiftText && <span className="ui-seat-timing">{shiftText}</span>}
                         </button>
-                        <div className="ui-seat-tile-actions flex items-stretch gap-2 empty:hidden [&>div:only-child]:w-full">
-                            {showAllocationActions && allocationEligible && <AppButton type="button" variant="secondary" density="compact" icon={UserPlus} onClick={() => onAllocate(seat)}
+                        <div className="ui-seat-tile-actions">
+                            {showAllocationActions && allocationEligible && <AppButton type="button" variant="secondary" density="compact" onClick={() => onAllocate(seat)}
                                 disabled={!canAllocateSeats} title={canAllocateSeats ? undefined : allocationDisabledReason}>
                                 {allocated ? t("Add shift") : t("Assign")}
                             </AppButton>}
@@ -1248,7 +1279,7 @@ function SeatList({
     return (
         <AppPanel density="compact" padding="none">
             <div className="overflow-x-auto" role="region" aria-label={t("Seats currently shown")} tabIndex={0}>
-                <table className="ui-table--compact w-full min-w-[760px] text-left text-sm">
+                <table className="ui-table--compact capacity-table capacity-seats-table w-full text-left">
                     <caption className="sr-only">{t("Seats shown and current assignments")}</caption>
                     <thead className={pageTableHeadClass}>
                         <tr>
@@ -1273,16 +1304,9 @@ function SeatList({
                                     aria-current={focusedSeatId === seat.id ? "true" : undefined}
                                     className={cn(pageTableRowClass, focusedSeatId === seat.id && "bg-[color:var(--ui-tone-info-bg)] outline outline-2 outline-[color:var(--ui-focus-ring)]")}
                                 >
-                                    <th scope="row" className="px-5 py-4 text-left font-normal">
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex h-9 w-9 items-center justify-center rounded-[var(--ui-radius-control)] border border-[color:var(--ui-badge-cyan-border)] bg-[color:var(--ui-badge-cyan-bg)] text-[color:var(--ui-badge-cyan-text)]">
-                                                <Armchair size={16} />
-                                            </div>
-                                            <div>
-                                                <p className="font-medium text-[color:var(--text-primary)]">{seat.label}</p>
-                                                <p className="text-xs text-textMuted">{t("{count} allocation(s)", { count: seat.allocations.length })}</p>
-                                            </div>
-                                        </div>
+                                    <th scope="row">
+                                        <strong className="capacity-table-seat">{seat.label}</strong>
+                                        <p className="capacity-kind">{t("{count} allocation(s)", { count: seat.allocations.length })}</p>
                                     </th>
                                     <td className="px-5 py-4">
                                         <SeatStatusBadge status={seat.status} />
@@ -1303,7 +1327,6 @@ function SeatList({
                                                     type="button"
                                                     variant="secondary"
                                                     size="sm"
-                                                    icon={UserPlus}
                                                     onClick={() => onAllocate(seat)}
                                                     disabled={!canAllocateSeats}
                                                     title={canAllocateSeats ? undefined : allocationDisabledReason}
@@ -1325,9 +1348,9 @@ function SeatList({
 function SeatStatusBadge({ status }: { status: SeatStatus }) {
     const t = useTranslation();
     return (
-        <Badge variant={status === "Allocated" || status === "Assigned" ? "success" : (status === "Blocked" || status === "Under repair") ? "danger" : "warning"}>
+        <span className="capacity-state" data-status={status}>
             {t(status)}
-        </Badge>
+        </span>
     );
 }
 
@@ -1376,8 +1399,10 @@ function SeatEmptyState({
 
 function SeatDetailsDrawer({
     seat,
+    canViewAllocations,
     repairAvailable,
     onRepairChanged,
+    blockedSeatAllocations,
     activeShiftName,
     selectedShiftId,
     canAllocateSeats,
@@ -1385,11 +1410,14 @@ function SeatDetailsDrawer({
     allocationDisabledReason,
     onClose,
     onAllocate,
+    onViewAllocation,
     onRelease,
 }: {
     seat: SeatWithStatus | null;
+    canViewAllocations: boolean;
     repairAvailable: boolean;
     onRepairChanged: () => Promise<void>;
+    blockedSeatAllocations?: SeatAllocationSummary[];
     activeShiftName?: string;
     selectedShiftId: string;
     canAllocateSeats: boolean;
@@ -1397,6 +1425,7 @@ function SeatDetailsDrawer({
     allocationDisabledReason?: string;
     onClose: () => void;
     onAllocate: (seat: SeatWithStatus) => void;
+    onViewAllocation: (id: string) => void;
     onRelease: (target: ReleaseTarget) => void;
 }) {
     const t = useTranslation();
@@ -1408,6 +1437,9 @@ function SeatDetailsDrawer({
     const blocked = seat.status === "Blocked";
     const studentNames = getUniqueStudentNames(seat.allocations);
     const allocationEligible = !seat.repairReason && (!selectedShiftId || seat.status === "Available");
+    const allocations = compact && blocked && blockedSeatAllocations ? blockedSeatAllocations : seat.allocations;
+    const inspectBlocked = compact && blocked && allocations.length > 0;
+    const AllocationList = inspectBlocked ? "details" : "div";
 
     return (
         <DetailFrame
@@ -1415,12 +1447,12 @@ function SeatDetailsDrawer({
             onClose={onClose}
             title={t("Seat {label}", { label: seat.label })}
             description={seat.repairReason || (allocated
-                ? studentNames.join(", ") || t("Assigned")
+                ? compact ? undefined : studentNames.join(", ") || t("Assigned")
                 : blocked
                     ? t("Unavailable because {name} occupies a component or overlapping shift", { name: seat.blockedBy ?? t("Another allocation") })
                     : t("Available for assignment"))}
             closeLabel={t("Close seat details")}
-            className="max-w-lg"
+            className="max-w-lg ui-mobile-form ui-seat-inspector"
             footer={
                 showAllocationActions && allocationEligible ? (
                     <AppButton
@@ -1434,7 +1466,7 @@ function SeatDetailsDrawer({
                     >
                         {allocated ? t("Add another shift allocation") : t("Assign this seat")}
                     </AppButton>
-                ) : allocationEligible ? null : (
+                ) : allocationEligible || (compact && blocked) ? null : (
                     <div className={cn("w-full px-4 py-3 text-sm", formWarningBannerClass)}>
                         {seat.repairReason ? t("Seats under repair cannot be assigned.") : blocked
                             ? t("This seat is blocked by a component or overlapping shift.")
@@ -1444,16 +1476,16 @@ function SeatDetailsDrawer({
             }
         >
             <div className="space-y-5">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="ui-seat-inspector-status flex flex-wrap items-center gap-2">
                     <SeatStatusBadge status={seat.status} />
-                    {activeShiftName ? (
+                    {activeShiftName || compact ? (
                         <span className="rounded-full border border-[color:var(--ui-form-surface-border)] bg-[color:var(--ui-form-surface-bg)] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-textSecondary">
-                            {activeShiftName}
+                            {activeShiftName ?? t("All shifts")}
                         </span>
                     ) : null}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="ui-seat-inspector-metrics grid grid-cols-2 gap-3">
                     <div className={cn("p-3", formSurfaceClass)}>
                         <p className="text-xs uppercase tracking-wide text-textMuted">{t("Allocations")}</p>
                         <p className="mt-2 text-xl font-semibold text-[color:var(--text-primary)]">{seat.allocations.length}</p>
@@ -1464,31 +1496,32 @@ function SeatDetailsDrawer({
                     </div>
                 </div>
 
-                <div>
-                    {repairAvailable && seat.repairRevision !== undefined && <div className="mb-4">
-                        <SeatRepairButton key={seat.id} seatId={seat.id} branchId={seat.branchId} label={seat.label} reason={seat.repairReason}
-                            revision={seat.repairRevision} onChanged={onRepairChanged} />
-                    </div>}
+                {repairAvailable && seat.repairRevision !== undefined && <div className="mb-4">
+                    <SeatRepairButton key={seat.id} seatId={seat.id} branchId={seat.branchId} label={seat.label} reason={seat.repairReason}
+                        revision={seat.repairRevision} onChanged={onRepairChanged} />
+                </div>}
+                <AllocationList className="ui-seat-assignment-list" hidden={compact && !allocated && !inspectBlocked}>
+                    {inspectBlocked && <summary>{t("View this seat across all shifts")}</summary>}
                     <div className="mb-3 flex items-center justify-between">
                         <h3 className="text-sm font-semibold text-[color:var(--text-primary)]">{t("Active allocations")}</h3>
-                        {allocated ? <Badge variant="purple">{seat.allocations.length}</Badge> : null}
+                        {allocations.length > 0 ? <Badge variant="purple">{allocations.length}</Badge> : null}
                     </div>
 
-                    {seat.allocations.length === 0 ? (
+                    {allocations.length === 0 ? (
                         <div className={cn("rounded-[var(--ui-radius-control)] border border-dashed border-[color:var(--ui-form-surface-border)] bg-[color:var(--ui-form-muted-surface-bg)] p-4 text-sm", formHelpTextClass)}>
                             {t("No active allocation in this view.")}</div>
                     ) : (
                         <div className="space-y-3">
-                            {seat.allocations.map((allocation, index) => {
-                                const showReleaseAction = !allocation.multiShiftId || seat.allocations.findIndex(candidate =>
+                            {allocations.map((allocation, index) => {
+                                const showActions = !allocation.multiShiftId || allocations.findIndex(candidate =>
                                     candidate.multiShiftId === allocation.multiShiftId
                                     && candidate.studentId === allocation.studentId
                                 ) === index;
 
                                 return (
-                                <div key={allocation.id} className={cn("p-4", formSurfaceClass)}>
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div className="min-w-0">
+                                <div key={allocation.id} className={cn("ui-seat-assignment p-4", formSurfaceClass)}>
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div className="min-w-0 basis-full">
                                             <div className="flex min-w-0 items-center gap-2">
                                                 <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-[color:var(--ui-tone-success-border)] bg-[color:var(--ui-tone-success-bg)] text-[color:var(--ui-tone-success-text)]">
                                                     <User size={15} />
@@ -1509,7 +1542,17 @@ function SeatDetailsDrawer({
                                                 </div>
                                             </div>
                                         </div>
-                                        {showAllocationActions && showReleaseAction ? (
+                                        {canViewAllocations && showActions && (
+                                            <AppButton
+                                                type="button"
+                                                variant="secondary"
+                                                size="sm"
+                                                onClick={() => onViewAllocation(allocation.id)}
+                                            >
+                                                {t("View allocation")}
+                                            </AppButton>
+                                        )}
+                                        {showAllocationActions && showActions && !blocked ? (
                                             <AppButton
                                                 type="button"
                                                 variant="danger"
@@ -1535,7 +1578,7 @@ function SeatDetailsDrawer({
                             })}
                         </div>
                     )}
-                </div>
+                </AllocationList>
             </div>
         </DetailFrame>
     );

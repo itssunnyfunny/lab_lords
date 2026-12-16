@@ -45,6 +45,13 @@ Apply `20261201070000_locker_rentals` before deploying readers that join locker 
 
 ## Student self check-in
 
+Deploy the invitation controls and desk handler together. A desk `REVOKE`
+request must include `expectedStatus` from the confirmation. Use `pending`
+to cancel an invitation or `linked` to remove member access. Older tabs
+without this field receive HTTP 400 and must reload. If a student accepts
+while cancellation is open, expect HTTP 409 and a refreshed linked status.
+Check the account still works. Never retry a cancellation as an unlink.
+
 Apply `20261201100000_student_self_attendance` before deploying the matching generated client and app. It adds two initially empty tables and a default-false member check-in marker on visits. Existing check-in and audit history stay valid. Deployment uses the existing Clerk configuration and no new provider, credential, cron or environment key.
 
 Pilot with a writable Standard or Pro branch and a library web address reachable from the test phone. In Attendance, have a manager choose **Link a student**, verify the student at the desk and issue a private invitation. On the phone, sign in and claim the invitation. Open **Show reception QR**, scan it and confirm entry. Verify the arrival time on the phone, then scan again and confirm departure. Review the recording method and both times in the student's recorded visits. Rotate the code, revoke the link and check the previous code and account cannot start a new visit. Retain staff-assisted attendance throughout. To roll back, deploy the prior app and retain the additive migration and evidence. Previously closed visits and received command receipts remain valid. Never log, copy to diagnostics, or publish invitation or reception fragments.

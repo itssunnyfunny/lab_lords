@@ -7,7 +7,7 @@ import { DataTable } from "@/components/tables/DataTable";
 import { ViewToggle } from "@/components/tables/ViewToggle";
 import { Badge } from "@/components/ui/Badge";
 import { AppButton, useToast } from "@/components/ui";
-import { Avatar } from "@/components/ui/Avatar";
+import { StudentMark } from "@/components/ui/StudentMark";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { RecordListPage, RecordListSurface, RecordListState } from "@/components/ui/RecordList";
 import { RowActionsMenu } from "@/components/ui/RowActionsMenu";
@@ -26,9 +26,10 @@ import { CollectFeeDialog } from "@/components/payments/CollectFeeDialog";
 import { PaymentCollectionPicker } from "@/components/payments/PaymentCollectionPicker";
 import { CollectionHistory } from "@/components/payments/CollectionHistory";
 import { remainingFee } from "@/lib/feeBalance";
+import { receiptFeeLabel } from "@/lib/studentFeeLabel";
 import { PaymentAuditLog } from "@/components/payments/PaymentAuditLog";
 import { BranchAccessGuard } from "@/components/auth/BranchAccessGuard";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, History, Ban, MoreHorizontal } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, History, Ban, MoreHorizontal } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, use } from "react";
 import { payments, type PaymentListItem } from "@/lib/api/payments";
 import { dashboardToday } from "@/lib/dashboardMath";
@@ -115,6 +116,7 @@ function PaymentsContent({
 
     const requestedMonth = targetMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(targetMonth) ? targetMonth : null;
     const [selectedMonth, setSelectedMonth] = useState(requestedMonth);
+    const monthHeading = useRef<HTMLDivElement>(null);
     const currentMonth = dashboardToday(new Date(), timezone).slice(0, 7);
     const monthStr = selectedMonth ?? currentMonth;
     const monthLabel = formatDate(`${monthStr}-01T00:00:00Z`, { month: "long", year: "numeric", timeZone: "UTC" });
@@ -138,6 +140,7 @@ function PaymentsContent({
     const [collectStudentId, setCollectStudentId] = useState<string | null>(null);
 
     const [paymentToWaive, setPaymentToWaive] = useState<string | null>(null);
+    const waiverRow = canWaivePayments && paymentToWaive ? data.find(row => row.id === paymentToWaive) : undefined;
     const [waiving, setWaiving] = useState(false);
 
     const [auditLog, setAuditLog] = useState<{ paymentId: string; studentName: string } | null>(null);
@@ -341,24 +344,42 @@ function PaymentsContent({
             maximumFractionDigits: 0,
         });
 
+    const renderLockerRent = (item: PaymentRow) => item.type === "LOCKER_RENT" && (
+        <p className="text-sm font-medium [overflow-wrap:anywhere]">
+            {receiptFeeLabel(item.type, item.lockerRental?.locker.label, t.owned)}
+        </p>
+    );
+
     const renderDueDate = (item: PaymentRow) => <div className="space-y-1 text-sm">
-        {item.type === "LOCKER_RENT" && <p>{t("Locker rent")} · {item.lockerRental?.locker.label}</p>}
+        {renderLockerRent(item)}
         <p>{financialCalendarDate(item.dueDate, interfaceLanguage, timezone)}</p>
         {item.periodStart && item.periodEnd && <p className={cn("text-xs", pageMutedTextClass)}>{t("Fee period")}: {financialCalendarDate(item.periodStart, interfaceLanguage, timezone)} – {financialCalendarDate(item.periodEnd, interfaceLanguage, timezone)}</p>}
     </div>;
 
-    const renderPaymentStatus = (item: PaymentRow) => <div className="ui-fee-state" aria-label={t("Fee status")}>
+    const renderPaymentStatus = (item: PaymentRow, showCollected = false) => <div className="ui-fee-state" role="group" aria-label={t("Fee status")}>
         <Badge variant={item.status === "PAID" ? "success" : item.status === "DUE" ? "warning" : "purple"}>{t.owned({ DUE: "Due", PAID: "Paid", WAIVED: "Waived" }[item.status])}</Badge>
-        {item.collectedAmount > 0 && item.status === "DUE" && <Badge variant="warning">{t("Partially paid")}</Badge>}
+        {item.collectedAmount > 0 && item.status === "DUE" && (showCollected
+            ? <span className="ui-fee-partial">{t("Partially paid")} · <strong>{formatPaymentAmount(item.collectedAmount)}</strong></span>
+            : <Badge variant="warning">{t("Partially paid")}</Badge>)}
         {item.isOverdue && <Badge variant="danger">{t("OVERDUE")}</Badge>}
     </div>;
+
+    const renderFeeBreakdown = (item: PaymentRow) => item.ledgerBacked ? (
+        <details className="text-xs">
+            <summary className="cursor-pointer py-1">{t("Fee breakdown")}</summary>
+            <dl className="ui-fee-breakdown">
+                <div><dt>{t("Fee amount")}</dt><dd>{formatPaymentAmount(item.amount)}</dd></div>
+                <div><dt>{t("Collected amount")}</dt><dd>{formatPaymentAmount(item.collectedAmount)}</dd></div>
+                <div><dt>{t("Waived amount")}</dt><dd>{formatPaymentAmount(item.waivedAmount)}</dd></div>
+                <div><dt>{t("Remaining due")}</dt><dd>{formatPaymentAmount(remainingFee(item))}</dd></div>
+            </dl>
+        </details>
+    ) : item.status !== "DUE" ? <p className={cn("text-xs", pageMutedTextClass)}>{t("Historical record · no generated receipt")}</p> : null;
 
     const renderFeeAmounts = (item: PaymentRow) => <div className="space-y-1">
         <p className={cn("text-xs", pageMutedTextClass)}>{t(item.status === "DUE" ? "Remaining due" : "Fee amount")}</p>
         <p className="whitespace-nowrap font-semibold tabular-nums">{formatPaymentAmount(item.status === "DUE" ? remainingFee(item) : item.amount)}</p>
-        {item.ledgerBacked ? <details className="text-xs"><summary className="cursor-pointer py-1">{t("Fee breakdown")}</summary><dl className="ui-fee-breakdown">
-            {[["Fee amount",item.amount],["Collected amount",item.collectedAmount],["Waived amount",item.waivedAmount],["Remaining due",remainingFee(item)]].map(([label,amount])=><div key={label}><dt>{t.owned(String(label))}</dt><dd>{formatPaymentAmount(Number(amount))}</dd></div>)}
-        </dl></details> : item.status !== "DUE" ? <p className={cn("text-xs", pageMutedTextClass)}>{t("Historical record · no generated receipt")}</p> : null}
+        {renderFeeBreakdown(item)}
     </div>;
 
     const renderPaymentMethod = (item: PaymentRow) => {
@@ -423,13 +444,16 @@ function PaymentsContent({
 
     return (
         <RecordListPage
+            className="ui-payment-history"
             title={t("Payment history")}
             description={t("Recorded fees by due month. Collections and receipts stay in payment history.")}
             actions={<>
                 {showRecordAction && <AppButton density="compact" variant="primary" disabled={!recordDecision.allowed} title={recordDecision.reason ?? undefined} onClick={() => { setPickerClosed(false); setPickerRequested(true); }}>{t("Record payment")}</AppButton>}
-                <Link className={appActionClassName()} href={`/branch/${branchId}/desk/expenses`}>{t.owned("Branch expenses")}</Link>
+                <Link className={cn(appActionClassName(), showGenerateAction && "ui-expenses-direct")} href={`/branch/${branchId}/desk/expenses`}>{t.owned("Branch expenses")}</Link>
                 {showGenerateAction && (
-                    <details className="ui-secondary-tools" open={generationRequested || undefined}><summary>{t.owned("Fee tools")}</summary><div><AppButton
+                    <details className="ui-secondary-tools" open={generationRequested || undefined}><summary>{t.owned("Fee tools")}</summary><div>
+                    <Link className={cn(appActionClassName(), "ui-expenses-in-tools")} href={`/branch/${branchId}/desk/expenses`}>{t.owned("Branch expenses")}</Link>
+                    <AppButton
                         variant="secondary"
                         density="compact"
                         isLoading={generating}
@@ -440,16 +464,19 @@ function PaymentsContent({
                     >
                         {t("Generate missing dues")}</AppButton></div></details>
                 )}
-                <div className={cn("flex items-center justify-between gap-2 p-1.5 sm:gap-3", pageFilterShellClass)}>
+                <div className={cn("ui-fee-month flex items-center justify-between gap-2 p-1.5 sm:gap-3", pageFilterShellClass)}>
                     <AppButton variant="quiet" size="icon" onClick={() => handleMonthChange("prev")} aria-label={t("Previous month")}>
                         <ChevronLeft className="h-4 w-4" />
                     </AppButton>
-                    <div className="min-w-[132px] text-center">
-                        <div className="font-semibold text-[color:var(--text-primary)]">{monthLabel}</div>
+                    <div className="ui-fee-month-label text-center">
+                        <div ref={monthHeading} tabIndex={-1} aria-live="polite" className="font-semibold text-[color:var(--text-primary)]">{monthLabel}</div>
                         {monthStr === currentMonth ? (
                             <div className="text-xs font-medium text-[color:var(--ui-form-accent)]">{t("Current month")}</div>
                         ) : (
-                            <AppButton density="compact" variant="quiet" onClick={() => setSelectedMonth(null)}>{t("This month")}</AppButton>
+                            <AppButton density="compact" variant="quiet" onClick={() => {
+                                setSelectedMonth(null);
+                                monthHeading.current?.focus({ preventScroll: true });
+                            }}>{t("This month")}</AppButton>
                         )}
                     </div>
                     <AppButton variant="quiet" size="icon" onClick={() => handleMonthChange("next")} aria-label={t("Next month")}>
@@ -480,7 +507,7 @@ function PaymentsContent({
         >
             <RecordListSurface label={t("Payments")} busy={loading}
                 toolbar={<>
-                <div className="flex max-w-full items-center gap-2 overflow-x-auto">
+                <div className="ui-fee-tabs flex max-w-full items-center gap-2 overflow-x-auto">
                     <PaymentTabButton
                         label={t("Due")}
                         count={dueCount}
@@ -523,6 +550,7 @@ function PaymentsContent({
                 <DataTable
                     density="compact"
                     caption="Payments"
+                    gridClassName="ui-payment-grid"
                     data={filteredData}
                     getRowAttributes={(item, view) => ({
                         id: `payment-${view}-${item.id}`,
@@ -537,26 +565,41 @@ function PaymentsContent({
                     })}
                     viewMode={viewMode}
                     renderGridCard={(item, actions) => (
-                        <article data-payment-record-card className={cn(pageGridCardClass, pageGridCardHoverClass, "ui-record-card")}>
+                        <article data-payment-record-card data-fee-status={item.status} className={cn(pageGridCardClass, pageGridCardHoverClass, "ui-record-card")}>
                             <div className="ui-record-card-identity">
-                                <Avatar name={item.student?.name || "Unknown"} size="sm" tone="quiet" />
+                                <StudentMark name={item.student?.name ?? ""} />
                                 <div className="min-w-0 flex-1">
-                                    <p className="ui-record-card-name">{item.student?.name || "Unknown"}</p>
-                                    <p className="ui-record-card-meta">
-                                        <span className="ui-phone">{item.student?.phone || t("No phone")}</span>
-                                        <span className="font-mono">#{item.id.slice(-6)}</span>
-                                    </p>
+                                    <p className="ui-record-card-name">{item.student?.name || t("Student")}</p>
+                                    <p className="ui-record-card-meta"><span className="ui-phone">{item.student?.phone || t("No phone")}</span></p>
                                 </div>
+                                <span className="ui-fee-reference font-mono">#{item.id.slice(-6)}</span>
                             </div>
-                            {renderPaymentStatus(item)}
-                            <div className="ui-record-card-context">
-                                <CalendarDays size={14} aria-hidden="true" />
-                                <div className="flex flex-wrap items-center gap-1">{t("Due date")}: {renderDueDate(item)}</div>
-                            </div>
-                            <div className="ui-record-card-summary">
-                                {renderFeeAmounts(item)}
-                                <p className="ui-record-card-joined">{t("Method")}: {renderPaymentMethod(item)}</p>
-                                <div className="ui-record-card-actions mt-3 flex flex-wrap items-center gap-2">{actions?.(item)}</div>
+                            {renderPaymentStatus(item, true)}
+                            {renderLockerRent(item)}
+                            <dl className="ui-fee-facts">
+                                <div className="ui-fee-amount">
+                                    <dt>{t(item.status === "DUE" ? "Remaining due" : "Fee amount")}</dt>
+                                    <dd>{formatPaymentAmount(item.status === "DUE" ? remainingFee(item) : item.amount)}</dd>
+                                </div>
+                                <div className="ui-fee-date">
+                                    <dt>{t("Due date")}</dt>
+                                    <dd>{financialCalendarDate(item.dueDate, interfaceLanguage, timezone)}</dd>
+                                </div>
+                                {item.ledgerBacked && item.status === "WAIVED" && item.collectedAmount > 0 && <>
+                                    <div className="ui-fee-line"><dt>{t("Collected amount")}</dt><dd>{formatPaymentAmount(item.collectedAmount)}</dd></div>
+                                    <div className="ui-fee-line"><dt>{t("Waived amount")}</dt><dd>{formatPaymentAmount(item.waivedAmount)}</dd></div>
+                                </>}
+                                {item.periodStart && item.periodEnd && (
+                                    <div className="ui-fee-line">
+                                        <dt>{t("Fee period")}</dt>
+                                        <dd>{financialCalendarDate(item.periodStart, interfaceLanguage, timezone)} – {financialCalendarDate(item.periodEnd, interfaceLanguage, timezone)}</dd>
+                                    </div>
+                                )}
+                                {item.paymentMethod && <div className="ui-fee-line"><dt>{t("Method")}</dt><dd>{renderPaymentMethod(item)}</dd></div>}
+                            </dl>
+                            <div className="ui-record-card-summary ui-fee-controls">
+                                {renderFeeBreakdown(item)}
+                                <div className="ui-record-card-actions">{actions?.(item)}</div>
                             </div>
                         </article>
                     )}
@@ -607,7 +650,16 @@ function PaymentsContent({
                 onClose={() => setPaymentToWaive(null)}
                 onConfirm={confirmWaive}
                 title={t("Waive Payment")}
-                description={t("Forgive the remaining debt. Existing collections and receipts remain in history. A fully collected fee has no remaining debt to waive.")}
+                className="ui-waive-payment"
+                description={<>
+                    {waiverRow && <div className="ui-fee-review mb-3 space-y-1 [overflow-wrap:anywhere]">
+                        {waiverRow.student?.name && <p className="font-semibold">{waiverRow.student.name}</p>}
+                        {renderLockerRent(waiverRow)}
+                        <p>{t("Due: {formatDate}", { formatDate: financialCalendarDate(waiverRow.dueDate, interfaceLanguage, timezone) })}</p>
+                        <p className="font-semibold tabular-nums">{t("Remaining due")} · {formatPaymentAmount(remainingFee(waiverRow))}</p>
+                    </div>}
+                    <p>{t("Forgive the remaining debt. Existing collections and receipts remain in history. A fully collected fee has no remaining debt to waive.")}</p>
+                </>}
                 confirmText="Yes, Waive"
                 loading={waiving}
                 variant="warning"

@@ -1,9 +1,10 @@
 "use client";
+import { DateField } from "@/components/ui/DateField";
 
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
 import { FormField } from "@/components/ui/FormField";
-import { formControlClass, formHelpTextClass } from "@/components/ui/formSurface";
+import { formHelpTextClass } from "@/components/ui/formSurface";
 import { financialCalendarDate } from "@/lib/feeReceiptDates";
 import { cn } from "@/lib/utils";
 import { firstStudentRejoiningDueDate, studentRejoiningToday } from "@/utils/studentRejoiningDate";
@@ -21,14 +22,8 @@ export function StudentRejoiningField({ value, onChange, disabled }: {
     return (
         <div className="space-y-2">
             <FormField label="Rejoining date" required>
-                <input
-                    type="date"
-                    max={today}
-                    value={value}
-                    onChange={event => onChange(event.target.value)}
-                    disabled={disabled}
-                    className={cn(formControlClass, "min-h-11 px-3 text-base")}
-                />
+                <DateField aria-label={t("Rejoining date")} value={value} max={today} today={today}
+                    onValueChange={onChange} disabled={disabled} />
             </FormField>
             <p className={cn(formHelpTextClass, "text-sm")} aria-live="polite">
                 {firstDue

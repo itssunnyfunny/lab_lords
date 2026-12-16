@@ -27,5 +27,4 @@ export async function loadBasicData(access: BranchAccess): Promise<BasicData> {
     return { branch, students: roster, allocationStudents, shifts, payments: fees, summary };
 }
 export const activeAllocations = (student?: {seatAllocations?: StudentSeatAllocation[]}) => student?.seatAllocations?.filter(a => !a.endDate) ?? [];
-export const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("");
 export const seatLabel = (label: string) => /^\d$/.test(label) ? label.padStart(2, "0") : label;

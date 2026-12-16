@@ -18,9 +18,11 @@ import {
     formSurfaceHoverClass,
 } from "@/components/ui/formSurface";
 import { FieldError, useInlineFieldErrors } from "@/components/ui/InlineFieldError";
-import { SeatPicker, ShiftCapacity } from "./SeatPicker";
+import { SeatPicker, shiftSelectionLabel, type ShiftCapacity } from "./SeatPicker";
+import { shiftFeeSelection } from "./shiftFeeSelection";
 import { cn } from "@/lib/utils";
 import { getStudentDisplayName } from "@/lib/studentRoster";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 
 interface StudentOption {
     id: string;
@@ -62,14 +64,25 @@ export function AllocateSeatDialog({
     const [studentId, setStudentId] = useState(preselectedStudentId ?? "");
     const [studentName, setStudentName] = useState("");
     const [studentSearch, setStudentSearch] = useState("");
+    const searchField = useRef<HTMLInputElement>(null);
+    const selectionGroup = useRef<HTMLFieldSetElement>(null);
+    const choosingStudent = useRef(false);
+
+    useEffect(() => {
+        if (!choosingStudent.current || !isOpen) return;
+        choosingStudent.current = false;
+        if (studentId && selectionGroup.current) {
+            selectionGroup.current.focus();
+            notifyWorkspaceEdit(selectionGroup.current);
+        } else searchField.current?.focus();
+    }, [studentId, isOpen]);
 
     // Shift selection state
     const [selectedShiftIds, setSelectedShiftIds] = useState<string[]>(preselectedShiftIds ?? []);
-    const [selectedShiftNames, setSelectedShiftNames] = useState<string[]>(preselectedShiftNames ?? []);
+    const [shiftChoices, setShiftChoices] = useState<ShiftCapacity[] | null>(null);
     const [selectedSeatId, setSelectedSeatId] = useState<string | null>(preselectedSeatId ?? null);
     // Multi-shift tracking
     const [selectedMultiShiftId, setSelectedMultiShiftId] = useState<string | null>(preselectedMultiShiftId ?? null);
-    const [selectedMultiShiftName, setSelectedMultiShiftName] = useState<string | null>(preselectedMultiShiftName ?? null);
     const [linkFeeToSelection, setLinkFeeToSelection] = useState(false);
 
     // Submission
@@ -91,12 +104,13 @@ export function AllocateSeatDialog({
     } = useInlineFieldErrors<"student" | "selection">();
 
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen) {
+            setShiftChoices(null);
+            return;
+        }
         setSelectedShiftIds(preselectedShiftIds ?? []);
-        setSelectedShiftNames(preselectedShiftNames ?? []);
         setSelectedSeatId(preselectedSeatId ?? null);
         setSelectedMultiShiftId(preselectedMultiShiftId ?? null);
-        setSelectedMultiShiftName(preselectedMultiShiftName ?? null);
         setLinkFeeToSelection(false);
         setSubmitError(null);
         setStudentId(preselectedStudentId ?? "");
@@ -107,18 +121,14 @@ export function AllocateSeatDialog({
         isOpen,
         preselectedSeatId,
         preselectedShiftIds,
-        preselectedShiftNames,
         preselectedMultiShiftId,
-        preselectedMultiShiftName,
         preselectedStudentId,
         resetFieldErrors,
     ]);
 
-    const feeLinkLabel = selectedMultiShiftId
-        ? "selected multi-shift"
-        : selectedShiftIds.length === 1
-            ? "selected shift"
-            : null;
+    const { feeLinkLabel, feeLink } = shiftFeeSelection(
+        selectedShiftIds, selectedMultiShiftId, canLinkFee && linkFeeToSelection,
+    );
 
     useEffect(() => {
         if (!feeLinkLabel) setLinkFeeToSelection(false);
@@ -169,30 +179,20 @@ export function AllocateSeatDialog({
             if (selectedMultiShiftId === shift.shiftId) {
                 // deselect
                 setSelectedMultiShiftId(null);
-                setSelectedMultiShiftName(null);
                 setSelectedShiftIds([]);
-                setSelectedShiftNames([]);
             } else {
                 // select multishift - store component IDs for the submission payload
                 setSelectedMultiShiftId(shift.shiftId);
-                setSelectedMultiShiftName(shift.name);
                 setSelectedShiftIds(shift.componentShiftIds ?? []);
-                setSelectedShiftNames([shift.name]);
             }
         } else {
             // Primary shift toggle - clear any active multi-shift selection first
             setSelectedMultiShiftId(null);
-            setSelectedMultiShiftName(null);
-            setSelectedShiftIds(prev => {
-                const exists = prev.includes(shift.shiftId);
-                if (exists) {
-                    setSelectedShiftNames(names => names.filter(n => n !== shift.name));
-                    return prev.filter(id => id !== shift.shiftId);
-                } else {
-                    setSelectedShiftNames(names => [...names, shift.name]);
-                    return [...prev, shift.shiftId];
-                }
-            });
+            if (selectedShiftIds.includes(shift.shiftId)) {
+                setSelectedShiftIds(selectedShiftIds.filter(id => id !== shift.shiftId));
+            } else {
+                setSelectedShiftIds([...selectedShiftIds, shift.shiftId]);
+            }
         }
     };
 
@@ -211,6 +211,23 @@ export function AllocateSeatDialog({
         if (pendingFeeBody) onSuccess();
         onClose();
     };
+
+    function changeStudent() {
+        if (preselectedStudentId || submission.current?.busy || pendingFeeBody) return;
+        // Carry forward only the original seat/shift context from the launch
+        // point. A fee choice or draft made for a student never follows them.
+        choosingStudent.current = true;
+        setStudentId("");
+        setStudentName("");
+        setStudentSearch("");
+        setSelectedSeatId(preselectedSeatId ?? null);
+        setSelectedShiftIds(preselectedShiftIds ?? []);
+        setShiftChoices(null);
+        setSelectedMultiShiftId(preselectedMultiShiftId ?? null);
+        setLinkFeeToSelection(false);
+        setSubmitError(null);
+        resetFieldErrors();
+    }
 
     const handleConfirm = async () => {
         const session = submission.current;
@@ -241,12 +258,8 @@ export function AllocateSeatDialog({
                     const data = await res.json().catch(() => ({}));
                     throw new Error(data.error || "Failed to allocate seat");
                 }
-                if (canLinkFee && linkFeeToSelection) {
-                    feeBody = JSON.stringify({
-                        id: sid,
-                        feeLinkedShiftId: selectedMultiShiftId ? null : selectedShiftIds[0],
-                        feeLinkedMultiShiftId: selectedMultiShiftId,
-                    });
+                if (feeLink) {
+                    feeBody = JSON.stringify({ id: sid, ...feeLink });
                     setPendingFeeBody(feeBody);
                 }
             }
@@ -281,6 +294,12 @@ export function AllocateSeatDialog({
     const effectiveStudentId = preselectedStudentId ?? studentId;
     const effectiveStudentName = studentName;
     const hasStudent = !!effectiveStudentId;
+    const hasChanges = submitting || !!pendingFeeBody || !!feeLink ||
+        effectiveStudentId !== (preselectedStudentId ?? "") ||
+        selectedSeatId !== (preselectedSeatId ?? null) ||
+        selectedMultiShiftId !== (preselectedMultiShiftId ?? null) ||
+        selectedShiftIds.length !== (preselectedShiftIds?.length ?? 0) ||
+        selectedShiftIds.some(id => !preselectedShiftIds?.includes(id));
     const validation = validateForm();
     const studentError = visibleError("student", validation.errors);
     const selectionError = visibleError("selection", validation.errors);
@@ -289,39 +308,44 @@ export function AllocateSeatDialog({
         s.name.toLowerCase().includes(studentSearch.toLowerCase())
     );
 
-    const confirmLabel = selectedMultiShiftName
-        ? `Confirm (${selectedMultiShiftName})`
-        : selectedShiftIds.length > 1
-            ? `Confirm (${selectedShiftIds.length} shifts)`
-            : "Confirm";
+    const shiftSummary = shiftChoices
+        ? shiftSelectionLabel(shiftChoices, selectedShiftIds, selectedMultiShiftId)
+        : preselectedMultiShiftName || preselectedShiftNames?.join(", ");
 
     return (
         <Dialog
             open={isOpen}
             onClose={handleClose}
             title={t("Allocate seat")}
-            description={effectiveStudentName
-                ? `Allocate a seat for ${effectiveStudentName}${selectedShiftNames.length > 0 ? ` / ${selectedShiftNames.join(", ")}` : ""}.`
-                : t("Select an active student, shifts, and an available seat.")}
+            description={effectiveStudentName ? (
+                <span className="ui-allocation-student">
+                    <span><strong>{effectiveStudentName}</strong>{shiftSummary && <> · {shiftSummary}</>}</span>
+                    {!preselectedStudentId && !pendingFeeBody && (
+                        <Button density="compact" variant="ghost" disabled={submitting} onClick={changeStudent}>
+                            {t("Change")}
+                        </Button>
+                    )}
+                </span>
+            ) : t("Select an active student, shifts, and an available seat.")}
             closeLabel={t("Close allocate seat dialog")}
             closeDisabled={submitting}
-            className="max-w-2xl"
+            className="max-w-2xl ui-mobile-form ui-seat-flow"
             density="compact"
             languagePlacement="header"
             footer={(
                 <>
                     <Button density="compact" variant="ghost" onClick={handleClose} disabled={submitting}>
                         {pendingFeeBody ? t("Close") : t("Cancel")}</Button>
-                    <Button density="compact" variant="primary" onClick={handleConfirm} disabled={submitting || (!pendingFeeBody && !students?.length)}>
+                    <Button density="compact" variant="primary" onClick={handleConfirm} disabled={submitting || (!pendingFeeBody && (!hasStudent || !students?.length))}>
                         {submitting
                             ? <><Loader2 size={12} className="mr-1.5 animate-spin" aria-hidden="true" />  {pendingFeeBody ? t("Saving...") : t("Allocating...")}</>
-                            : pendingFeeBody ? t("Retry fee update") : confirmLabel
+                            : pendingFeeBody ? t("Retry fee update") : t("Confirm")
                         }
                     </Button>
                 </>
             )}
         >
-                <div>
+                <div key={effectiveStudentId} data-workspace-editor data-workspace-dirty={hasChanges}>
                     {students === null && <p role="status" className={formHelpTextClass}>{t("Loading students")}</p>}
                     {studentOptionsError && (
                         <div role="alert" className={cn("flex items-center justify-between gap-3 p-3 text-sm", formErrorBannerClass)}>
@@ -339,20 +363,23 @@ export function AllocateSeatDialog({
                             <p id="allocate-seat-student-label" className={formLabelClass}>{t("Select an active student:")}</p>
                             <label htmlFor="allocate-seat-student-search" className="sr-only">{t("Search active students")}</label>
                             <input
+                                ref={searchField}
                                 id="allocate-seat-student-search"
+                                data-workspace-filter
                                 type="text"
+                                enterKeyHint="search"
                                 placeholder={t("Search active students")}
                                 value={studentSearch}
                                 onChange={e => setStudentSearch(e.target.value)}
                                 className={cn(formControlClass, "px-3 py-2 text-sm")}
                                 data-dialog-initial-focus
                             />
-                            <div className="max-h-48 space-y-1.5 overflow-y-auto pr-2" role="group" aria-label={t("Active students")}>
+                            <div className="ui-allocation-students max-h-48 space-y-1.5 overflow-y-auto pr-2" role="group" aria-label={t("Active students")}>
                                 {filteredStudents.map(s => (
                                     <button
                                         key={s.id}
                                         type="button"
-                                        onClick={() => { markTouched("student"); setStudentId(s.id); setStudentName(s.name); }}
+                                        onClick={() => { choosingStudent.current = true; markTouched("student"); setStudentId(s.id); setStudentName(s.name); }}
                                         className={cn("w-full cursor-pointer px-3 py-2.5 text-left", formSurfaceClass, formSurfaceHoverClass)}
                                         aria-pressed={studentId === s.id}
                                     >
@@ -369,6 +396,8 @@ export function AllocateSeatDialog({
 
                     {hasStudent && students && !studentOptionsError && !pendingFeeBody && (
                         <fieldset
+                            ref={selectionGroup}
+                            tabIndex={-1}
                             disabled={submitting}
                             className="space-y-4"
                             role="group"
@@ -381,20 +410,21 @@ export function AllocateSeatDialog({
                                 selectedShiftIds={selectedShiftIds}
                                 selectedMultiShiftId={selectedMultiShiftId}
                                 selectedSeatId={selectedSeatId}
+                                onShiftsLoaded={setShiftChoices}
                                 onToggleShift={handleToggleShift}
                                 onSelectSeat={(seatId) => { markTouched("selection"); setSelectedSeatId(seatId); }}
                             />
                             <FieldError id="allocate-seat-selection-error" error={selectionError} />
 
                             {canLinkFee && feeLinkLabel && (
-                                <label className={cn("group flex w-max cursor-pointer items-center gap-3 px-4 py-3", formSurfaceClass, formSurfaceHoverClass)}>
+                                <label className={cn("ui-seat-fee-link group flex w-max cursor-pointer items-center gap-3 px-4 py-3", formSurfaceClass, formSurfaceHoverClass)}>
                                     <input
                                         type="checkbox"
-                                        checked={linkFeeToSelection}
+                                        checked={!!feeLink}
                                         onChange={(e) => setLinkFeeToSelection(e.target.checked)}
                                         className={formCheckboxClass}
                                     />
-                                    <span className="text-sm font-medium text-[color:var(--ui-form-label-strong)] transition-colors group-hover:text-[color:var(--ui-form-accent-hover)]">{t("Link monthly fee to {feeLinkLabel} price", { feeLinkLabel: feeLinkLabel })}</span>
+                                    <span className="text-sm font-medium text-[color:var(--ui-form-label-strong)] transition-colors group-hover:text-[color:var(--ui-form-accent-hover)]">{t("Link monthly fee to {feeLinkLabel} price", { feeLinkLabel: t(feeLinkLabel) })}</span>
                                 </label>
                             )}
                         </fieldset>

@@ -1,0 +1,139 @@
+/* Seats that are under repair cannot be assigned, even when a shift is free. */
+.capacity-state[data-status="Under repair"] { color: var(--ui-tone-danger-text); }
+.capacity-seat .ui-seat-tile-actions { display: flex; align-items: stretch; }
+.capacity-seat .ui-seat-tile-actions:empty { display: none; }
+.capacity-seat .ui-seat-tile-actions > button { flex: 1 1 0; min-width: 0; }
+.capacity-seat .ui-repair-control:only-child { width: 100%; }
+.capacity-seat .ui-seat-tile-actions > button + .ui-repair-control {
+    flex: none;
+    border-inline-start: 1px solid var(--ui-panel-border);
+}
+.capacity-seat[data-status="Available"] .ui-repair-control button {
+    color: var(--text-secondary);
+    background: transparent;
+}
+.capacity-seat[data-status="Available"] .ui-repair-control button:hover:enabled {
+    background: var(--ui-form-surface-hover-bg);
+}
+.ui-repair-control button, .ui-seat-shortcuts a,
+:is(.ui-repairs-page, .ui-waiting-page, .ui-waiting-seat) .ui-action--compact {
+    min-height: 44px;
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.ui-seat-shift-picker > .ui-seat-scope { max-width: 440px; }
+.ui-seat-inspector, .ui-seat-repair, .ui-waiting-seat,
+.ui-repair-control, .ui-repair-record, .ui-waiting-record { overflow-wrap: anywhere; }
+
+.ui-repair-counts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+.ui-repair-counts > div { display: flex; flex-direction: column; justify-content: space-between; }
+.ui-repair-counts > div:last-child { color: var(--ui-tone-warning-text); }
+.ui-repair-counts dd, .ui-waiting-record { font-variant-numeric: tabular-nums; }
+.ui-repair-search {
+    display: grid;
+    grid-template-columns: minmax(0, 24rem) auto;
+    align-items: end;
+    justify-content: start;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+.ui-repair-record {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-block: 14px;
+    flex-wrap: wrap;
+}
+.ui-repair-record > div:first-child { flex: 1 1 16rem; min-width: 0; }
+.ui-repair-record p { color: var(--text-secondary); margin-top: 4px; font-size: 14px; }
+.ui-repair-record h2, .ui-waiting-record h2 {
+    font: 650 17px/1.4 var(--ui-font-body);
+    color: var(--text-primary);
+}
+
+.ui-waiting-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+    gap: 14px;
+}
+.ui-waiting-record {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 16px;
+    border-radius: var(--ui-radius-control);
+    border: 1px solid var(--ui-panel-border);
+}
+.ui-waiting-phone, .ui-waiting-actions, .ui-waiting-selected {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+.ui-waiting-phone, .ui-waiting-facts dt { font-size: 13px; color: var(--text-secondary); }
+.ui-waiting-facts, .ui-waiting-selected {
+    border-radius: var(--ui-radius-control);
+    background: var(--ui-form-muted-surface-bg);
+    font-size: 14px;
+    padding: 10px 12px;
+}
+.ui-waiting-facts { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.ui-waiting-facts dd { font-weight: 600; }
+.ui-waiting-actions { margin-top: auto; }
+.ui-waiting-filters a:last-child { margin-inline-start: auto; }
+
+.ui-applicant-type {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 14px;
+    min-width: 0;
+}
+.ui-applicant-type legend { margin-bottom: 6px; font-weight: 600; }
+.ui-applicant-type label {
+    display: flex;
+    align-items: center;
+    flex: 1 1 9rem;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 10px;
+    border-radius: var(--ui-radius-control);
+    border: 1px solid var(--ui-form-input-border);
+    cursor: pointer;
+}
+.ui-applicant-type label:has(:checked) {
+    background: var(--ui-tone-success-bg);
+    border-color: var(--ui-form-accent);
+    color: var(--ui-tone-success-text);
+}
+.ui-applicant-type input { flex-shrink: 0; accent-color: var(--ui-form-accent); }
+
+@media screen and (max-width: 639px) {
+    .ui-seat-page .ui-record-header > div:first-child { display: contents; }
+    .ui-seat-page .ui-seat-shortcuts { grid-column: 1 / -1; margin-top: 0; }
+    .ui-seat-shortcuts > a { flex: 1 1 auto; justify-content: center; padding-inline: 8px; }
+    .ui-seat-filters .ui-seat-shift-picker > .ui-seat-scope {
+        display: flex;
+        grid-column: 1;
+        align-items: center;
+        gap: 8px;
+    }
+    .ui-seat-scope > label { margin: 0; font-size: 13px; }
+    .ui-seat-scope .ui-choice-trigger { flex: 1; padding-inline: 8px; }
+    .ui-waiting-record { border: 0; padding: 12px 0; }
+    .ui-waiting-record + .ui-waiting-record { border-top: 1px solid var(--ui-panel-border); border-radius: 0; }
+    .ui-waiting-facts > div:first-child { flex-basis: 100%; }
+    .ui-waiting-actions > button { flex: 1 1 auto; justify-content: center; }
+    .ui-waiting-actions > button.ui-action--primary { flex-basis: 100%; }
+    .ui-repair-record .ui-repair-control, .ui-repair-record > a { width: 100%; justify-content: center; }
+    .ui-repair-record .ui-repair-control button { justify-content: center; }
+    .ui-repair-counts dt { font-size: 13px; overflow-wrap: anywhere; }
+    .ui-seat-repair textarea, .ui-repair-search input { font-size: 16px; }
+}

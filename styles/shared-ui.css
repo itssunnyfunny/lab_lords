@@ -45,6 +45,8 @@
 .ui-record-card { padding: 14px; }
 .ui-record-card-identity { display: flex; align-items: start; gap: 10px; }
 .ui-record-card-identity > .ui-avatar--quiet { margin-top: 6px; }
+.ui-student-mark { flex: none; }
+.ui-student-grid .ui-student-mark { margin-top: 6px; }
 .ui-record-card-actions { flex-shrink: 0; }
 .ui-record-card-actions button[aria-haspopup="menu"] { width: 44px; height: 44px; }
 .ui-record-card-name { color: var(--text-primary); font-size: 14px; font-weight: 600; line-height: 20px; overflow-wrap: anywhere; }
@@ -80,6 +82,36 @@ html[lang="hi-IN"] :is(.ui-record-header h1,.ui-record-detail h2:first-child) { 
 .ui-student-filters > div { min-width:210px; padding:8px; background:var(--ui-panel-bg); border:1px solid var(--ui-panel-border); border-radius:var(--ui-radius-control); }
 @media(min-width:640px) { .ui-student-filters > div { position:absolute; z-index:10; top:100%; left:0; } }
 
+@media (max-width: 639px) {
+  :is(.ui-student-roster, .ui-payment-history) { --ui-page-gap: 10px; }
+  .ui-student-roster .ui-record-header { flex-flow: row wrap; align-items: center; gap: 6px; }
+  .ui-student-roster .ui-record-header h1 { font-size: clamp(22px, 6.4vw, 26px); }
+  .ui-student-roster .ui-record-description { margin-top: 0; }
+  .ui-student-roster .ui-record-actions { width: auto; gap: 4px; }
+  .ui-student-roster .ui-record-actions button { gap: 5px; padding-inline: 8px; font-size: 14px; }
+  .ui-student-roster .ui-record-actions [aria-haspopup="menu"] { padding-inline: 6px; }
+  .ui-student-roster .ui-record-toolbar { gap: 8px; padding: 10px; }
+
+  /* Let a long shift name or large counts take a new line without clipping. */
+  .ui-student-status { flex: 2 1 auto; gap: 4px; min-width: 0; }
+  .ui-student-status button { flex: 1; justify-content: center; gap: 4px; padding: 4px; min-height: 44px; height: auto; }
+  .ui-student-status button [aria-hidden] { display: none; }
+  .ui-student-status button > span { padding: 0; background: none; color: inherit; font-size: 13px; }
+  .ui-student-status button[aria-pressed="true"] { font-weight: 650; border-color: currentColor; }
+  .ui-student-shift { flex: 1 1 auto; }
+  .ui-student-shift button { gap: 4px; padding-inline: 8px; }
+  .ui-student-shift-active { border-color: var(--ui-form-accent); font-weight: 600; color: var(--ui-form-accent); }
+  :is(.ui-student-shift, .ui-student-shift-menu) .truncate { white-space: normal; overflow-wrap: anywhere; }
+
+}
+@media (max-width: 359px) {
+  .ui-student-roster .ui-record-actions .ui-action--primary > svg,
+  .ui-student-grid .ui-record-card-identity > .ui-student-mark { display: none; }
+  .ui-student-roster .ui-record-toolbar { padding-inline: 8px; }
+  .ui-student-controls { gap: 6px; }
+  .ui-student-status button, .ui-student-shift button { font-size: 13px; }
+}
+
 .ui-seat-page { --ui-page-gap:16px; }
 .ui-seat-shift-picker { display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; }
 .ui-seat-shift-picker > label { flex:1 1 240px; max-width:440px; }
@@ -106,10 +138,29 @@ html[lang="hi-IN"] :is(.ui-record-header h1,.ui-record-detail h2:first-child) { 
 .ui-attendance-counts { display:flex; flex-wrap:wrap; gap:8px 20px; padding:8px 0; }
 .ui-attendance-counts > div { display:flex; gap:6px; align-items:baseline; }
 @media(max-width:639px) {
- .ui-seat-page .ui-record-header > div:last-child { flex-direction:row; flex-wrap:nowrap; }
- .ui-seat-page .ui-record-header > div:last-child > div { flex:1; }
- .ui-seat-page .ui-record-header > div:last-child > button { flex:0 0 auto; }
- .ui-seat-page .ui-seat-shift-picker > div { flex-basis:100%; }
+ .ui-seat-page { --ui-page-gap:10px; }
+ .ui-seat-page .ui-record-header { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; }
+ .ui-seat-page .ui-record-header > div:last-child { display:contents; }
+ .ui-seat-page .ui-record-header > div:last-child > div { grid-column:1/-1; }
+ .ui-seat-page .ui-record-header > div:last-child > button { grid-area:1/2; font-size:14px; }
+ .ui-seat-page .ui-seat-filters { display:grid; gap:8px; grid-template-columns:minmax(0,1fr) auto; padding:10px; }
+ .ui-seat-filters .ui-seat-shift-picker, .ui-seat-filter-actions { display:contents; }
+ .ui-seat-filters .ui-seat-shift-picker > label { display:flex; align-items:center; gap:8px; font-size:13px; }
+ .ui-seat-filters .ui-seat-shift-picker select { margin:0; flex:1; min-width:0; font-size:16px; }
+ .ui-seat-filters .ui-seat-shift-picker > div { grid-column:1/-1; font-size:12px; }
+ .ui-seat-filter-actions > div:last-child { grid-area:1/2; }
+ .ui-seat-filter-actions > div:last-child > button { width:44px; min-height:44px; }
+ .ui-seat-filter-actions > div:last-child > button > span { display:none; }
+ .ui-seat-status { grid-column:1/-1; display:grid; grid-auto-columns:minmax(0,1fr); grid-auto-flow:column; gap:6px; }
+ .ui-seat-status:has(> :nth-child(4)) { grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-flow:row; }
+ .ui-seat-status button { justify-content:center; flex-wrap:wrap; gap:2px 5px; padding:5px 3px; min-height:44px; height:auto; font-size:13px; overflow-wrap:anywhere; }
+ .ui-seat-status button span { padding:0; font-size:13px; background:transparent; color:inherit; }
+ .ui-seat-status button[aria-pressed="true"] { border-color:currentColor; }
+ .ui-seat-page .ui-seat-select { gap:4px; min-height:54px; padding:10px; }
+ .ui-seat-tile-heading { gap:4px; }
+ .ui-seat-tile-heading > span { white-space:normal; overflow-wrap:anywhere; font-size:12px; letter-spacing:normal; text-transform:none; }
+ .ui-seat-tile-actions > button { font-size:14px; padding-inline:4px; }
+ .ui-seat-page .ui-context-help summary { min-height:44px; padding-block:12px; }
 }
 
 /* Import review keeps source records and corrections in one workspace. */
@@ -130,6 +181,23 @@ html[lang="hi-IN"] :is(.ui-record-header h1,.ui-record-detail h2:first-child) { 
 .ui-fee-breakdown>div{display:flex;justify-content:space-between;gap:16px}
 .ui-fee-breakdown dt{text-align:left;color:var(--text-secondary)}
 .ui-fee-breakdown dd{margin:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:639px) {
+ .ui-payment-history .ui-record-header { gap:8px; }
+ .ui-payment-history .ui-record-description { display:none; }
+ .ui-payment-history .ui-record-actions { gap:6px; }
+ .ui-payment-history .ui-record-actions > button { flex:1 1 45%; font-size:14px; }
+ .ui-payment-history .ui-secondary-tools:not([open]) { max-width:44%; }
+ .ui-payment-history .ui-secondary-tools > summary { padding-inline:6px; }
+ .ui-payment-history .ui-secondary-tools[open] { flex-basis:100%; }
+ .ui-payment-history .ui-secondary-tools[open] > div { justify-content:center; }
+ .ui-fee-month { flex:1 0 100%; padding:2px 4px; }
+ .ui-payment-history .ui-record-toolbar { padding:8px; }
+ .ui-fee-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; align-items:stretch; overflow:visible; }
+ .ui-fee-tabs button { flex-wrap:wrap; justify-content:center; white-space:normal; gap:2px 5px; padding:5px 3px; font-size:14px; line-height:1.35; overflow-wrap:anywhere; }
+ .ui-fee-tabs button > [aria-hidden] { display:none; }
+ .ui-fee-tabs button > span { padding:0; background:none; color:inherit; font-size:13px; }
+ .ui-fee-tabs button[aria-current] { border-color:currentColor; font-weight:650; }
+}
 .ui-settings-mobile-navigation{display:none}
 @media(max-width:767px){.ui-settings-mobile-navigation{display:block}.ui-settings-navigation{display:none!important}}
 

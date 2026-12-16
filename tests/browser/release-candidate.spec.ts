@@ -102,11 +102,16 @@ test.describe("Release candidate restricted staff", () => {
     const billing = await request(page, `/api/organizations/${orgId}/billing`);
     expect(billing.status).toBe(404);
     expect(Object.keys(billing.body)).toEqual(["error"]);
-    if (info.project.name === "mobile-chromium") await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    const phone = info.project.name === "mobile-chromium";
+    if (phone) {
+      const daily = page.getByRole("navigation", { name: "Daily navigation", exact: true });
+      await expect(daily.getByRole("link", { name: "Students", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(daily.getByRole("link", { name: "Fees", exact: true })).toHaveCount(0);
+      await daily.getByRole("button", { name: "More navigation", exact: true }).click();
+    }
     const navigation = page.getByRole("complementary", { name: "Branch navigation" });
     await expect(navigation).toBeVisible();
-    await expect(navigation.getByRole("link", { name: "Students", exact: true })).toBeVisible();
-    await expect(navigation.getByRole("link", { name: "Payments", exact: true })).toHaveCount(0);
-    await expect(navigation.getByRole("link", { name: "Staff", exact: true })).toHaveCount(0);
+    await expect(navigation.getByRole("link", { name: phone ? "Attendance" : "Students", exact: true })).toBeVisible();
+    await expect(navigation.locator('a[href$="/payments"], a[href$="/staff"]')).toHaveCount(0);
   });
 });

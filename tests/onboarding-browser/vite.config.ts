@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 const config = {
     root: path.resolve("tests/onboarding-browser"), publicDir: path.resolve("public"),
     resolve: { alias: [
+        { find: "@/app/branch/[branchId]/seats/repair-action", replacement: path.resolve("tests/application-design-pilot/seat-repair-action.ts") },
         { find: "@clerk/nextjs", replacement: path.resolve("tests/onboarding-browser/clerk.tsx") },
         { find: "next/navigation", replacement: path.resolve("tests/onboarding-browser/navigation.ts") },
         { find: "next/link", replacement: path.resolve("tests/localization-browser/next-link.tsx") },

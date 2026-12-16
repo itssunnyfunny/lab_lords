@@ -23,7 +23,7 @@ export function BranchBillingSummary({ organization, selectedBranchId, returnTo,
         const confirmed = branch.billing?.monthlyCommitment;
         return sum === null || confirmed == null ? null : sum + confirmed;
     }, 0);
-    return <AppPanel density="compact" title={organization.name} description={t.owned("Each branch has its own subscription, charge date and invoices.")}>
+    return <AppPanel className="ui-branch-billing-summary" density="compact" title={organization.name} description={t.owned("Each branch has its own subscription, charge date and invoices.")}>
         <p className="mb-3 text-sm">{t.owned("Confirmed monthly commitments")} <strong>{total === null ? t.owned("Awaiting confirmation") : money(total)}</strong></p>
         <ul className="divide-y divide-[color:var(--ui-panel-border)]">
             {organization.branches.map(branch => {

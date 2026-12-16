@@ -59,6 +59,10 @@ export function AddSeatDialog({ isOpen, onClose, onSuccess, branchId }: AddSeatD
 
     if (!isOpen) return null;
 
+    const numberingChanged = seatNumbering.mode === "SIMPLE"
+        ? seatNumbering.count !== 0
+        : JSON.stringify(seatNumbering) !== JSON.stringify(createRangeSeatNumbering());
+
     const validateForm = () => {
         const errors: Partial<Record<"label" | "seatNumbering", string>> = {};
         const labelResult = mode === "single"
@@ -115,7 +119,7 @@ export function AddSeatDialog({ isOpen, onClose, onSuccess, branchId }: AddSeatD
             description={t("Create one seat or generate a numbered set.")}
             closeLabel={t("Close add seats dialog")}
             closeDisabled={isLoading}
-            className="max-w-md"
+            className="max-w-md ui-mobile-form ui-seat-flow"
             density="compact"
             languagePlacement="header"
             footer={(
@@ -134,6 +138,7 @@ export function AddSeatDialog({ isOpen, onClose, onSuccess, branchId }: AddSeatD
         >
                     <form
                         id="add-seat-form"
+                        data-workspace-dirty={!!label || numberingChanged}
                         onSubmit={handleSubmit}
                         aria-describedby={error ? "add-seat-submit-error" : undefined}
                         noValidate
@@ -145,7 +150,7 @@ export function AddSeatDialog({ isOpen, onClose, onSuccess, branchId }: AddSeatD
                             </div>
                         )}
 
-                        <div className="flex flex-wrap gap-2" role="group" aria-label={t("Seat creation mode")}>
+                        <div className="ui-seat-modes flex flex-wrap gap-2" role="group" aria-label={t("Seat creation mode")}>
                             <button
                                 type="button"
                                 disabled={isLoading}
@@ -187,7 +192,11 @@ export function AddSeatDialog({ isOpen, onClose, onSuccess, branchId }: AddSeatD
                                     disabled={isLoading}
                                     value={label}
                                     onChange={(e) => { setLabel(e.target.value); setError(null); }}
-                                    onBlur={() => markTouched("label")}
+                                    onBlur={event => {
+                                        // Adding an error during the first tap moves the bottom
+                                        // sheet out from under the mode button before click.
+                                        if (label && !event.relatedTarget?.closest(".ui-seat-modes")) markTouched("label");
+                                    }}
                                     className={cn(formControlClass, "px-3 py-2", fieldErrorClass(labelError))}
                                     placeholder={t("e.g. S-01, Row A - 12")}
                                     data-dialog-initial-focus

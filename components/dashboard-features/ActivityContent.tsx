@@ -15,7 +15,7 @@ export function ActivityContent({ branchId }: { branchId: string }) {
     const t = useTranslation(); const { formatDateTime, formatNumber } = useUserPreferences();
     const resource = useDashboardResource<DashboardOverview>(`/api/branches/${branchId}/dashboard`);
     const labels = { COLLECTION: "Payment received", STUDENT: "New student added", ATTENDANCE: "Attendance recorded", FOLLOW_UP: "Follow-up updated", TASK: "Task updated", ALLOCATION: "Allocation began", CONFIGURATION: "Settings updated" };
-    return <RecordListPage title={t("Recent activity")} description={t("Recent recorded events in your authorized branch sources. This is a bounded activity feed, not a complete audit log.")}
+    return <RecordListPage className="ui-operations ui-activity-log" title={t("Recent activity")} description={t("Recent recorded events in your authorized branch sources. This is a bounded activity feed, not a complete audit log.")}
         actions={<Link className={appActionClassName("secondary")} href={`/branch/${branchId}/tasks`}><ClipboardList size={14} aria-hidden="true" />{t("Tasks")}</Link>}>
         <RecordListSurface label={t("Recent activity")} busy={resource.loading} toolbar={<><span className="inline-flex items-center gap-2 text-sm font-semibold"><History size={16} aria-hidden="true" />{t("Recent activity")}</span><AppButton density="compact" variant="secondary" icon={RefreshCw} disabled={resource.loading} onClick={() => void resource.reload()}>{t("Refresh")}</AppButton></>}>
             {resource.loading ? <RecordListState kind="loading" title="Loading…" /> : resource.error ? <RecordListState kind="error" title="Something went wrong" description={t.error(resource.error)} onRetry={() => void resource.reload()} /> : <>

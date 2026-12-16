@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test.beforeEach(async ({ context }) => {
+    await context.route("**/*", route =>
+        new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort()
+    );
+});
+
 async function openForm(page: Page) {
     await page.route("**/main.tsx*", route => route.fulfill({
         contentType: "text/javascript", body: 'import "/join-retry.tsx";',
@@ -70,4 +76,50 @@ test("the applicant can still reload a form that the owner changed before submis
     await page.getByRole("button", { name: "Submit application" }).click();
     await expect(page.getByRole("button", { name: "Reload form" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Submit application" })).toHaveCount(0);
+});
+
+test("QR review keeps the seating choice and fee when a decline is cancelled", async ({ page }, info) => {
+    let writes = 0;
+    await page.route("**/api/branches/pilot/admissions", route => {
+        if (route.request().method() === "POST") writes++;
+        return route.fulfill({ json: {
+            link: null, defaultFee: 1200, defaultAdmissionFee: 150, nextCursor: null,
+            rows: [{ id: "preview", name: "Synthetic applicant", phone: null, studentId: null,
+                preference: "Evening with weekend study sessions", status: "PENDING", possibleMatches: [] }],
+        } });
+    });
+    await page.goto("/branch/pilot/students?mode=after&lang=en");
+    await page.getByTestId("synthetic-pilot-label").evaluate(node => node.remove());
+    if (page.viewportSize()!.width < 640) {
+        await page.getByRole("button", { name: "Tools", exact: true }).click();
+        await expect(page.getByRole("menuitem", { name: "Enquiry callbacks" })).toBeVisible();
+        await page.getByRole("menuitem", { name: "QR applications" }).click();
+    } else {
+        await page.getByRole("button", { name: "QR applications" }).click();
+    }
+    const desk = page.getByRole("dialog", { name: "QR applications" });
+    const row = desk.getByRole("button", { name: /Synthetic applicant/ });
+    await expect(row).toBeVisible();
+    await page.screenshot({ path: info.outputPath("qr-inbox.png"), animations: "disabled" });
+    await row.click();
+    const fee = desk.getByLabel(/Monthly fee/);
+    await fee.fill("1350");
+    const choice = desk.getByRole("combobox", { name: "Seating decision" });
+    await choice.click();
+    await page.getByRole("option", { name: "Admit without assigning a seat" }).click();
+    const decline = desk.getByRole("button", { name: "Decline application" });
+    await decline.click();
+    const confirmation = page.getByRole("alertdialog");
+    await expect(confirmation).toContainText("Synthetic applicant");
+    const cancel = confirmation.getByRole("button", { name: "Cancel" });
+    await expect(cancel).toBeFocused();
+    await cancel.click();
+    await expect(decline).toBeFocused();
+    await expect(choice).toHaveText("Admit without assigning a seat");
+    await expect(fee).toHaveValue("1350");
+    expect(await desk.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath("qr-review.png"), animations: "disabled" });
+    await desk.getByRole("button", { name: "All applications" }).click();
+    await expect(row).toBeFocused();
+    expect(writes).toBe(0);
 });

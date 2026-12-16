@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useBasicDraft } from "@/components/basic/BasicDrafts";
 import { AppButton } from "@/components/ui/AppButton";
+import { AppSelect } from "@/components/ui/AppSelect";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { intakeFieldKeys, intakeFieldLabels, intakeFields, readApplicantFields, type IntakeFields } from "@/lib/admissionIntake";
-import { IntakeApplicantFields, intakeControl } from "./IntakeApplicantFields";
+import { IntakeApplicantFields } from "./IntakeApplicantFields";
 
 export function IntakeFormSettings({ saved, branchName, locked, onSave }: {
     saved: IntakeFields; branchName: string; locked: boolean; onSave: (fields: IntakeFields) => void;
@@ -13,24 +15,27 @@ export function IntakeFormSettings({ saved, branchName, locked, onSave }: {
     const [draft, setDraft] = useState(saved), [preview, setPreview] = useState(false);
     const [previewResult, setPreviewResult] = useState("");
     const valid = intakeFields.safeParse(draft).success;
-    return <div className="mt-3 space-y-3">
+    const changed = intakeFieldKeys.some(key => draft[key] !== saved[key]);
+    useBasicDraft(changed);
+    return <div className="mt-3 space-y-3" data-workspace-editor data-workspace-dirty={changed}>
             <p>{t("Choose what students fill in after scanning. Staff confirm the fees and seat at the desk.")}</p>
-            {intakeFieldKeys.map(key => <label key={key} className="block">{t(intakeFieldLabels[key])}
-                <select className={intakeControl} value={draft[key]} disabled={locked} onChange={e => {
-                    setDraft({ ...draft, [key]: e.target.value as IntakeFields[typeof key] }); setPreviewResult("");
-                }}>
-                    <option value="required">{t("Student must fill")}</option>
-                    <option value="optional">{t("Student may skip")}</option>
-                    <option value="desk">{t("Staff fill at the desk")}</option>
-                </select></label>)}
+            {intakeFieldKeys.map(key => <AppSelect key={key} label={t(intakeFieldLabels[key])} value={draft[key]} disabled={locked}
+                onValueChange={value => {
+                    setDraft({ ...draft, [key]: value as IntakeFields[typeof key] }); setPreviewResult("");
+                }}
+                options={[
+                    { value: "required", label: t("Student must fill") },
+                    { value: "optional", label: t("Student may skip") },
+                    { value: "desk", label: t("Staff fill at the desk") },
+                ]} />)}
             {!valid && <p role="alert">{t("Require a name or mobile number so the desk can identify the applicant.")}</p>}
-            <div className="flex flex-wrap gap-2">
-                <AppButton disabled={locked || !valid || intakeFieldKeys.every(key => draft[key] === saved[key])}
+            <div className="ui-admission-actions">
+                <AppButton disabled={locked || !valid || !changed}
                     onClick={() => onSave(draft)}>{t("Save form settings")}</AppButton>
                 <AppButton variant="secondary" aria-expanded={preview} onClick={() => { setPreview(!preview); setPreviewResult(""); }}>
                     {t(preview ? "Close form preview" : "Preview student form")}</AppButton>
             </div>
-            {preview && <form aria-label={t("Preview student form")} className="space-y-3 rounded-md border border-[var(--border-subtle)] p-3"
+            {preview && <form data-workspace-filter aria-label={t("Preview student form")} className="space-y-3 rounded-md border border-[var(--border-subtle)] p-3"
                 onSubmit={event => {
                     event.preventDefault();
                     const checked = readApplicantFields(new FormData(event.currentTarget), draft);

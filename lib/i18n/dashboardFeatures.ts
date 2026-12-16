@@ -83,6 +83,7 @@ export const dashboardFeatureMessages = {
 "No records match these filters.": ["इन फ़िल्टर से कोई रिकॉर्ड नहीं मिला।", "In filters se koi record nahi mila."],
 "Choose attendance expectations, record membership terms and set an advisory utilization threshold. These settings do not change fees or student status.": ["अपेक्षित हाजिरी, सदस्यता अवधि और उपयोग का सलाहकारी स्तर तय करें। फीस या छात्र की स्थिति नहीं बदलती।", "Attendance expectations, membership terms aur advisory threshold set karein. Fees ya student status nahi badalta."],
 "Low utilization threshold": ["कम उपयोग का स्तर", "Low utilization threshold"],
+"Saved. Retry to load the latest records.": ["बदलाव सेव हो गए। नए रिकॉर्ड लोड करने के लिए फिर कोशिश करें।", "Changes save ho gaye. Latest records load karne ke liye phir koshish karein."],
 "The dashboard compares allocated seat-shift slots with all available seat-shift slots. No automatic reallocation occurs.": ["डैशबोर्ड आवंटित सीट-शिफ्ट स्लॉट की तुलना सभी उपलब्ध स्लॉट से करता है। आवंटन अपने आप नहीं बदलता।", "Dashboard allocated seat-shift slots ko sab available slots se compare karta hai. Automatic reallocation nahi hota."],
 "Threshold (%)": ["स्तर (%)", "Threshold (%)"],
 "Save threshold": ["स्तर सेव करें", "Threshold save karein"],

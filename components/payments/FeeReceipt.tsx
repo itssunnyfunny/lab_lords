@@ -46,7 +46,7 @@ export function FeeReceipt({ branchId, collection }: { branchId: string; collect
         } catch { printWindow?.close(); setStatus("Receipt action could not be completed. Your collection remains recorded. Retry the receipt action below."); }
         finally { setBusy(false); }
     }
-    return <div className="space-y-4">
+    return <div className="ui-fee-receipt space-y-4">
         <div className="flex justify-end">
             <LanguageControls documentOnly />
         </div>
@@ -72,9 +72,9 @@ export function FeeReceipt({ branchId, collection }: { branchId: string; collect
                 </div>
             </div>
 
-            <div className="space-y-4 p-4 sm:p-5">
+            <div className="ui-receipt-body space-y-4 p-4 sm:p-5">
                 {display.voidedAt && (
-                    <p className={cn("p-3 text-base font-bold", formErrorBannerClass)}>
+                    <p className={cn("ui-receipt-void p-3 text-base font-bold", formErrorBannerClass)}>
                         {dt("VOID — {reason}", { reason: display.voidReason ?? "" })}
                     </p>
                 )}
@@ -93,7 +93,7 @@ export function FeeReceipt({ branchId, collection }: { branchId: string; collect
                     </div>
                 </div>
 
-                <div className={cn("p-4", formSuccessBannerClass)}>
+                <div className={cn("ui-receipt-amount p-4", formSuccessBannerClass)}>
                     <p className="text-xl font-semibold">
                         {dt("Received: ₹{amount} · {method}", { amount: receiptAmount(s.amount, documentLanguage), method: translateOwnedText(documentLanguage, s.method.replaceAll("_", " ")) })}
                     </p>
@@ -114,7 +114,7 @@ export function FeeReceipt({ branchId, collection }: { branchId: string; collect
                 {s.note && <p className={cn("break-words p-3", formSurfaceClass)}>{dt("Note: {note}", { note: s.note })}</p>}
             </div>
         </article>
-        <div className="flex flex-wrap gap-2">
+        <div className="ui-receipt-actions flex flex-wrap gap-2">
             {(["print", "download", "share", "copy"] as const).map(kind => (
                 <AppButton key={kind} variant="secondary" density="compact" disabled={busy} onClick={() => void action(kind)}>
                     {t.owned({ print: "Print", download: "Download PDF", share: "Share", copy: "Copy summary" }[kind])}

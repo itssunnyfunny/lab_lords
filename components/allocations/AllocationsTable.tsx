@@ -2,15 +2,10 @@
 import { useTranslation } from "@/components/settings/LocalizedText";
 
 import { useState } from "react";
-import { Badge } from "@/components/ui/Badge";
 import { AppButton, AppPanel } from "@/components/ui";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Layers, Pencil } from "lucide-react";
 import type { DataViewMode } from "@/components/tables/DataTable";
 import {
-    pageInsetMetricClass,
-    pageMutedTextClass,
-    pageSubtleTextClass,
     pageTableBodyDividerClass,
     pageTableHeadClass,
     pageTableRowClass,
@@ -24,7 +19,7 @@ interface Allocation {
     student: { name: string; status: string; monthlyFee?: number | null };
     seat: { id: string; label: string };
     shiftId: string;
-    shift: { name: string; isReserved: boolean };
+    shift: { name: string; isReserved: boolean; startTime?: string | null; endTime?: string | null };
     startDate: string;
     endDate: string | null;
     multiShiftId?: string | null;
@@ -52,11 +47,10 @@ interface GroupedAllocation {
     seat: { id: string; label: string };
     startDate: string;
     endDate: string | null;
-    shiftName: string; // for primary
+    shifts: Allocation["shift"][];
     shiftIds: string[]; // for all shifts involved
     multiShiftId?: string | null;
     multiShiftName?: string; // for multi
-    componentShiftNames?: string[]; // for multi
 }
 
 export function AllocationsTable({
@@ -97,7 +91,7 @@ export function AllocationsTable({
     allocations.forEach(alloc => {
         if (alloc.multiShiftId || alloc.multiShift) {
             const msId = alloc.multiShiftId || alloc.multiShift?.id;
-            const msName = alloc.multiShift?.name || "MULTI-SHIFT";
+            const msName = alloc.multiShift?.name || t("Multi-shift");
             // Bundle siblings share one assignment period. Names and labels
             // are not identities, and ended periods must remain separate.
             const key = JSON.stringify([
@@ -107,7 +101,7 @@ export function AllocationsTable({
                 const group = grouped.get(key)!;
                 group.ids.push(alloc.id);
                 group.shiftIds.push(alloc.shiftId);
-                group.componentShiftNames!.push(alloc.shift.name);
+                group.shifts.push(alloc.shift);
             } else {
                 const group: GroupedAllocation = {
                     isMulti: true,
@@ -118,11 +112,10 @@ export function AllocationsTable({
                     seat: alloc.seat,
                     startDate: alloc.startDate,
                     endDate: alloc.endDate,
-                    shiftName: alloc.shift.name,
+                    shifts: [alloc.shift],
                     shiftIds: [alloc.shiftId],
                     multiShiftName: msName,
                     multiShiftId: msId,
-                    componentShiftNames: [alloc.shift.name],
                 };
                 grouped.set(key, group);
                 result.push(group);
@@ -137,7 +130,7 @@ export function AllocationsTable({
                 seat: alloc.seat,
                 startDate: alloc.startDate,
                 endDate: alloc.endDate,
-                shiftName: alloc.shift.name,
+                shifts: [alloc.shift],
                 shiftIds: [alloc.shiftId],
             });
         }
@@ -152,58 +145,38 @@ export function AllocationsTable({
         return new Date(b.startDate).getTime() - new Date(a.startDate).getTime();
     });
 
-    const renderShiftSummary = (alloc: GroupedAllocation) => {
-        if (alloc.isMulti) {
-            return (
-                <div className="flex flex-col gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="purple" className="gap-1">
-                            <Layers size={11} aria-hidden="true" /> {t("MULTI-SHIFT")}</Badge>
-                        <span className="text-sm font-semibold text-[color:var(--ui-table-text)]">{alloc.multiShiftName}</span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        {alloc.componentShiftNames?.map((name, i) => (
-                            <span
-                                key={i}
-                                className="rounded-md border border-[color:var(--ui-table-border)] bg-[color:var(--ui-table-action-bg)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--ui-table-muted)] shadow-sm"
-                            >
-                                {name}
-                            </span>
-                        ))}
-                    </div>
+    const renderShiftSummary = (alloc: GroupedAllocation) => (
+        <div className="capacity-shift-lines">
+            {alloc.isMulti && <strong>{alloc.multiShiftName}</strong>}
+            <span className={alloc.isMulti ? "capacity-kind" : "sr-only"}>
+                {alloc.isMulti ? t("Multi-shift assignment") : t("Primary assignment")}
+            </span>
+            {alloc.shifts.map((shift, index) => (
+                <div key={alloc.shiftIds[index]} className="capacity-shift-window">
+                    <span>{shift.name}</span>
+                    {shift.startTime && shift.endTime && <span>{shift.startTime} – {shift.endTime}</span>}
+                    {shift.isReserved && <span>{t("Reserved shift")}</span>}
                 </div>
-            );
-        }
-
-        return (
-            <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="cyan">{t("PRIMARY")}</Badge>
-                <span className="text-sm font-medium text-[color:var(--ui-table-text)]">{alloc.shiftName}</span>
-            </div>
-        );
-    };
+            ))}
+        </div>
+    );
 
     const renderAllocationStatus = (alloc: GroupedAllocation) => (
-        !alloc.endDate ? (
-            <Badge variant="success">{t("Active")}</Badge>
-        ) : (
-            <div className="flex flex-col items-start gap-1">
-                <Badge variant="default">{t("Ended")}</Badge>
-                <span className={cn("text-[10px]", pageSubtleTextClass)}>{formatDate(alloc.endDate)}</span>
-            </div>
-        )
+        <span className="capacity-state" data-status={alloc.endDate ? "ended" : "active"}>
+            {alloc.endDate ? t("Ended") : t("Active")}
+        </span>
     );
 
     const renderAllocationActions = (alloc: GroupedAllocation) => {
         if (isEndedTab || alloc.endDate || !showActions) return null;
 
         return (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="capacity-actions">
                 {onUpdateAllocation && (
                     <AppButton
                         variant="secondary"
+                        className="capacity-change"
                         size="sm"
-                        icon={Pencil}
                         disabled={!actionsEnabled}
                         onClick={() => onUpdateAllocation(alloc.ids, alloc.studentId, alloc.student.name, alloc.seat.id, alloc.student.monthlyFee ?? null, alloc.shiftIds, alloc.multiShiftId ?? null)}
                         title={actionsEnabled ? t("Change seat / shift") : actionsDisabledReason}
@@ -212,6 +185,7 @@ export function AllocationsTable({
                 )}
                 <AppButton
                     variant="danger"
+                    className="capacity-end"
                     size="sm"
                     onClick={() => handleEndClick(alloc.ids)}
                     isLoading={endingIds?.some(id => alloc.ids.includes(id))}
@@ -224,7 +198,7 @@ export function AllocationsTable({
     };
 
     const allocationCards = (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="ui-allocation-cards capacity-allocations">
             {sorted.map((alloc) => {
                 const actions = renderAllocationActions(alloc);
 
@@ -235,39 +209,28 @@ export function AllocationsTable({
                         tabIndex={alloc.ids.includes(highlightedAllocationId ?? "") ? -1 : undefined}
                         aria-current={alloc.ids.includes(highlightedAllocationId ?? "") ? "true" : undefined}
                         className={cn(
-                            "ui-panel--compact relative flex min-h-[228px] flex-col p-4 transition-colors hover:border-[color:var(--ui-card-hover-border)]",
+                            "ui-allocation-card ui-panel--compact capacity-allocation",
                             alloc.ids.includes(highlightedAllocationId ?? "") && "bg-[color:var(--ui-tone-info-bg)] outline outline-2 outline-[color:var(--ui-focus-ring)]"
                         )}
                     >
-                        <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                                <p className="break-words font-semibold text-[color:var(--ui-table-text)]">{alloc.student.name}</p>
-                                <p className={cn("mt-1 text-xs", pageSubtleTextClass)}>{alloc.isMulti ? t("Multi-shift assignment") : t("Primary assignment")}</p>
+                        <div className="capacity-allocation-main">
+                            <div className="capacity-seat-label">
+                                <span>{t("Seat")}</span>
+                                <strong>{alloc.seat.label}</strong>
                             </div>
-                            <div className="flex-shrink-0">{renderAllocationStatus(alloc)}</div>
-                        </div>
-
-                        <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                            <div className={pageInsetMetricClass}>
-                                <div className={cn("text-xs", pageSubtleTextClass)}>{t("Seat")}</div>
-                                <div className="mt-1 break-words font-semibold text-[color:var(--ui-table-text)]">{alloc.seat.label}</div>
-                            </div>
-                            <div className={pageInsetMetricClass}>
-                                <div className={cn("text-xs", pageSubtleTextClass)}>{t("Started")}</div>
-                                <div className={cn("mt-1 truncate", pageMutedTextClass)}>{formatDate(alloc.startDate)}</div>
+                            <div className="capacity-allocation-identity">
+                                <div className="capacity-identity">
+                                    <h2>{alloc.student.name}</h2>
+                                    {renderAllocationStatus(alloc)}
+                                </div>
+                                {renderShiftSummary(alloc)}
                             </div>
                         </div>
-
-                        <div className={cn("mt-3", pageInsetMetricClass)}>
-                            <div className={cn("mb-2 text-xs font-medium uppercase tracking-wide", pageSubtleTextClass)}>{t("Shift")}</div>
-                            {renderShiftSummary(alloc)}
+                        <div className="capacity-period">
+                            <span>{t("Started")} <time dateTime={alloc.startDate}>{formatDate(alloc.startDate)}</time></span>
+                            {alloc.endDate && <span>{t("Ended")} <time dateTime={alloc.endDate}>{formatDate(alloc.endDate)}</time></span>}
                         </div>
-
-                        {actions && (
-                            <div className="mt-4">
-                                {actions}
-                            </div>
-                        )}
+                        {actions}
                     </div>
                 );
             })}
@@ -279,6 +242,10 @@ export function AllocationsTable({
         </div>
     );
 
+    const bundlesShown = sorted.filter(allocation => allocation.isMulti).length;
+    const bundleSummary = bundlesShown > 0 ? (
+        <p className="capacity-kind text-center">{t("Combined assignments shown")} <strong>{bundlesShown}</strong></p>
+    ) : null;
     const confirmDialog = (
         <ConfirmDialog
             isOpen={!!confirmIds}
@@ -296,6 +263,7 @@ export function AllocationsTable({
         return (
             <>
                 {allocationCards}
+                {bundleSummary}
                 {confirmDialog}
             </>
         );
@@ -311,7 +279,7 @@ export function AllocationsTable({
                 aria-label={t("Loaded seat allocations")}
                 tabIndex={0}
             >
-            <table className="ui-table--compact w-full min-w-[58rem] text-left text-sm">
+            <table className="ui-table--compact capacity-table capacity-allocation-table w-full text-left">
                 <caption className="sr-only">{t("Loaded seat allocations")}</caption>
                 <thead className={pageTableHeadClass}>
                     <tr className="text-[color:var(--ui-table-muted)]">
@@ -325,9 +293,6 @@ export function AllocationsTable({
                 </thead>
                 <tbody className={pageTableBodyDividerClass}>
                     {sorted.map((alloc) => {
-                        const isActive = !alloc.endDate;
-                        const isMulti = alloc.isMulti;
-
                         return (
                             <tr
                                 key={alloc.id}
@@ -343,76 +308,14 @@ export function AllocationsTable({
                                 <th scope="row" className="px-6 py-4 text-left font-medium text-[color:var(--ui-table-text)]">
                                     {alloc.student.name}
                                 </th>
-                                <td className="px-6 py-4 text-[color:var(--ui-table-muted)]">
-                                    {alloc.seat.label}
+                                <td><strong className="capacity-table-seat">{alloc.seat.label}</strong></td>
+                                <td>{renderShiftSummary(alloc)}</td>
+                                <td><time dateTime={alloc.startDate}>{formatDate(alloc.startDate)}</time></td>
+                                <td>
+                                    {renderAllocationStatus(alloc)}
+                                    {alloc.endDate && <time dateTime={alloc.endDate}>{formatDate(alloc.endDate)}</time>}
                                 </td>
-                                <td className="px-6 py-4">
-                                    {isMulti ? (
-                                        <div className="flex flex-col gap-2">
-                                            <div className="flex items-center gap-2">
-                                                <Badge variant="purple" className="gap-1">
-                                                    <Layers size={11} aria-hidden="true" /> {t("MULTI-SHIFT")}</Badge>
-                                                <span className="text-sm font-semibold text-[color:var(--ui-table-text)]">{alloc.multiShiftName}</span>
-                                            </div>
-                                            <div className="flex flex-wrap items-center gap-1.5">
-                                                {alloc.componentShiftNames?.map((name, i) => (
-                                                    <span 
-                                                        key={i} 
-                                                        className="rounded-md border border-[color:var(--ui-table-border)] bg-[color:var(--ui-table-action-bg)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--ui-table-muted)] shadow-sm"
-                                                    >
-                                                        {name}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <div className="flex items-center gap-2">
-                                            <Badge variant="cyan">{t("PRIMARY")}</Badge>
-                                            <span className="text-sm font-medium text-[color:var(--ui-table-text)]">{alloc.shiftName}</span>
-                                        </div>
-                                    )}
-                                </td>
-                                <td className="px-6 py-4 text-[color:var(--ui-table-muted)]">
-                                    {formatDate(alloc.startDate)}
-                                </td>
-                                <td className="px-6 py-4">
-                                    {isActive ? (
-                                        <Badge variant="success">{t("Active")}</Badge>
-                                    ) : (
-                                        <div className="flex flex-col gap-1">
-                                            <Badge variant="default">{t("Ended")}</Badge>
-                                            <span className="text-[10px] text-[color:var(--ui-table-subtle)]">{alloc.endDate ? formatDate(alloc.endDate) : ""}</span>
-                                        </div>
-                                    )}
-                                </td>
-                                {!isEndedTab && showActions && (
-                                    <td className="px-6 py-4">
-                                        {isActive && (
-                                            <div className="flex items-center gap-2">
-                                                {onUpdateAllocation && (
-                                                    <AppButton
-                                                        variant="secondary"
-                                                        size="sm"
-                                                        icon={Pencil}
-                                                        disabled={!actionsEnabled}
-                                                        onClick={() => onUpdateAllocation(alloc.ids, alloc.studentId, alloc.student.name, alloc.seat.id, alloc.student.monthlyFee ?? null, alloc.shiftIds, alloc.multiShiftId ?? null)}
-                                                        title={actionsEnabled ? t("Change seat / shift") : actionsDisabledReason}
-                                                    >
-                                                        {t("Change")}</AppButton>
-                                                )}
-                                                <AppButton
-                                                    variant="danger"
-                                                    size="sm"
-                                                    onClick={() => handleEndClick(alloc.ids)}
-                                                    isLoading={endingIds?.some(id => alloc.ids.includes(id))}
-                                                    disabled={!actionsEnabled}
-                                                    title={actionsEnabled ? undefined : actionsDisabledReason}
-                                                >
-                                                    {t("End")}</AppButton>
-                                            </div>
-                                        )}
-                                    </td>
-                                )}
+                                {!isEndedTab && showActions && <td>{renderAllocationActions(alloc)}</td>}
                             </tr>
                         );
                     })}
@@ -426,6 +329,7 @@ export function AllocationsTable({
             </table>
             </div>
             </AppPanel>
+            {bundleSummary}
             {confirmDialog}
         </>
     );

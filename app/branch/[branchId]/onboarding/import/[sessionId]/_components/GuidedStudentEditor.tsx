@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/ui/DateField";
 
 import { useEffect, useId, useRef, useState } from "react";
 import { AppButton, AppSelect, Dialog, type DialogProps } from "@/components/ui";
@@ -24,7 +25,7 @@ type Props = {
 
 function EditorSurface({ inline, ...props }: DialogProps & { inline?: boolean }) {
     const label = useId();
-    if (!inline) return <Dialog {...props} />;
+    if (!inline) return <Dialog {...props} className={`ui-mobile-form ui-import-dialog ${props.className ?? ""}`} />;
     return <aside className="ui-import-editor" aria-labelledby={label}>
         <header className="ui-import-editor-heading"><h2 id={label}>{props.title}</h2><p>{props.description}</p>
         </header>
@@ -86,7 +87,7 @@ export function GuidedStudentEditor(props: Props) {
                 {tab === "details" && <div className="grid gap-4 sm:grid-cols-2">
                     <label className="space-y-2"><span className="text-sm">{t("Student name")}</span><input data-editor-focus="details" value={draft.studentName} onChange={event => onChange("studentName", event.target.value)} className={`w-full ${importFieldClass}`} /></label>
                     <label className="space-y-2"><span className="text-sm">{t("Phone")}</span><input type="tel" value={draft.phone} onChange={event => onChange("phone", event.target.value)} className={`w-full ${importFieldClass}`} /></label>
-                    <label className="space-y-2"><span className="text-sm">{t("Joined date")}</span><input type="date" aria-label={t("Joined date")} data-editor-focus="joining" data-dialog-initial-focus={focus === "joining" || undefined} value={draft.joinedAt} onChange={event => onChange("joinedAt", event.target.value)} className={`w-full ${importFieldClass}`} />{source("student.joinedAt") && <small className="block text-[color:var(--text-muted)]">{t("Uploaded value: {value}", { value: source("student.joinedAt") })}</small>}</label>
+                    <div className="space-y-2"><DateField label={t("Joined date")} data-editor-focus="joining" data-dialog-initial-focus={focus === "joining" || undefined} value={draft.joinedAt} onValueChange={value => onChange("joinedAt", value)} />{source("student.joinedAt") && <small className="block text-[color:var(--text-muted)]">{t("Uploaded value: {value}", { value: source("student.joinedAt") })}</small>}</div>
                     <label className="space-y-2"><span className="text-sm">{t("Monthly fee")}</span><input inputMode="decimal" aria-label={t("Monthly fee")} data-editor-focus="fee" value={draft.fee} onChange={event => onChange("fee", event.target.value)} className={`w-full ${importFieldClass}`} /><small className="block text-[color:var(--text-muted)]">{t("The monthly fee is separate from any recorded payment.")}</small></label>
                 </div>}
                 {tab === "seating" && <div className="space-y-4" tabIndex={-1} data-editor-focus={focusTask === "seat" ? "seat" : "shift"}>

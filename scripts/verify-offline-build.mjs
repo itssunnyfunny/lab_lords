@@ -29,7 +29,11 @@ env.COREPACK_ENABLE_NETWORK = "0";
 const secrets = [...new Set([...Object.entries(local), ...Object.entries(process.env), ...Object.entries(env)]
     .filter(([key, value]) => /KEY|SECRET|TOKEN|PASSWORD|DATABASE_URL|DIRECT_URL/.test(key) && typeof value === "string" && value.length >= 8)
     .map(([, value]) => value))];
-const child = spawn(pnpm[0], [...pnpm[1], "build"], { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+// The public browser fixture must start Next with the same isolated settings as the build.
+const command = process.argv[2] === "--serve-public"
+    ? ["start", "--hostname", "localhost", "--port", "4473"]
+    : ["build"];
+const child = spawn(pnpm[0], [...pnpm[1], ...command], { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
 child.on("error", () => { process.stderr.write("Offline build process could not start\n"); process.exitCode = 1; });
 for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => {
     let output = chunk.toString();

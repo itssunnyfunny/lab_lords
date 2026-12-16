@@ -1,7 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/public-test";
 import AxeBuilder from "@axe-core/playwright";
 import { getBillingSignUpPath } from "../../lib/billingFlow";
-import marketingCopy from "../../lib/marketingCopy.json" with { type: "json" };
+import { getPublicFaqs, homeFaqIds } from "../../lib/publicFaqs";
 import { getSoftwarePagePath, softwarePageSlugs } from "../../lib/softwarePages";
 
 const homepageSections = [
@@ -14,7 +15,7 @@ const homepageSections = [
   "Give your library a simpler way to work.",
 ];
 
-const hasClerkCredentials = Boolean(
+const hasClerkCredentials = () => !test.info().project.metadata.offlinePublic && Boolean(
   process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY,
 );
 
@@ -145,7 +146,7 @@ test("botanical preview loads its headline font and finished illustration assets
 });
 
 test("botanical hero trial action preserves the signed-out keyboard journey", async ({ page }) => {
-  test.skip(!hasClerkCredentials, "Clerk credentials are required to verify the signed-out trial journey.");
+  test.skip(!hasClerkCredentials(), "Clerk credentials are required to verify the signed-out trial journey.");
   await page.goto("/");
   const trial = page.locator(".botanical-hero").getByRole("button", { name: "Start your free trial", exact: true });
   await expect(trial).toBeEnabled();
@@ -245,7 +246,7 @@ test("public landing visual regression", async ({ page }, testInfo) => {
   await expect.poll(() => page.getByRole("heading", { level: 1 }).evaluate(element =>
     getComputedStyle(element).fontFamily,
   )).toMatch(/playfair[ _]display/i);
-  if (hasClerkCredentials) {
+  if (hasClerkCredentials()) {
     await expect(page.locator(".botanical-hero").getByRole("button", { name: "Start your free trial", exact: true })).toBeEnabled();
   }
   await hideDevelopmentOverlays(page);
@@ -268,6 +269,7 @@ test("homepage shows all three monthly branch plans with direct plan actions", a
   await page.goto("/");
   const pricing = page.locator("main #pricing");
   await expect(page.locator("#pricing")).toHaveCount(1);
+  await expect(pricing).toContainText("Choose Basic, Standard or Pro for each branch.");
   for (const [name, amount] of [["Basic", "₹99"], ["Standard", "₹299"], ["Pro", "₹499"]] as const) {
     const card = pricing.getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
     await expect(card.getByText(amount, { exact: true })).toBeVisible();
@@ -296,7 +298,7 @@ test("public pricing exposes Basic, Standard and Pro with their separate capabil
     "Spreadsheet import",
     "Seats, shifts and allocations",
     "Payments, dues and audit history",
-    "Organization-wide plan, priced per active branch",
+    "Manage this branch plan in Account Billing",
     "Staff invitations, roles and permission controls",
     "Branch and cross-branch advanced analytics",
     "AI reports",
@@ -313,13 +315,17 @@ test("public pricing exposes Basic, Standard and Pro with their separate capabil
   await expect(pro.getByText(/Not included/)).toHaveCount(0);
   await expect(pro).toContainText("WhatsApp requires integration setup and rollout availability.");
   await expect(page.getByText(/billable branch \/ month/)).toHaveCount(3);
+  await expect(page.getByText("Organization-wide plan, priced per active branch")).toHaveCount(0);
+  const example = page.locator("#branch-billing");
+  await expect(example).toContainText("Each branch has its own charge and invoice, and renewal dates can differ.");
+  await expect(example).toContainText("Together these plans cost ₹897 per month before tax. Each branch is billed separately.");
   await page.screenshot({ path: testInfo.outputPath("public-pricing.png"), fullPage: true });
 });
 
 for (const route of ["/", "/pricing"]) {
   for (const [label, planId] of [["Choose Basic", "BASIC"], ["Choose Standard", "STANDARD"], ["Choose Pro", "PRO"]] as const) {
     test(`${route} ${label} preserves the signed-out selected-plan continuation`, async ({ page }) => {
-      test.skip(!hasClerkCredentials, "Clerk credentials are required to verify the signed-out plan journey.");
+      test.skip(!hasClerkCredentials(), "Clerk credentials are required to verify the signed-out plan journey.");
       await page.goto(route);
       const button = page.getByRole("button", { name: label, exact: true });
       await expect(button).toBeEnabled();
@@ -449,7 +455,7 @@ test("reduced motion keeps the complete homepage and example controls available"
 
 test("homepage questions use the checked copy and open with the keyboard", async ({ page }) => {
   await page.goto("/");
-  for (const question of marketingCopy.home.questions.items) {
+  for (const question of getPublicFaqs(homeFaqIds)) {
     const disclosure = page.locator("details").filter({
       has: page.locator("summary", { hasText: question.question }),
     });
@@ -460,6 +466,7 @@ test("homepage questions use the checked copy and open with the keyboard", async
     await expect(disclosure).toHaveAttribute("open", "");
     await expect(disclosure.locator("p")).toContainText(question.answer);
     await expect(disclosure.locator("p")).toBeVisible();
+    await expect(disclosure.getByRole("link", { name: question.link, exact: true })).toHaveAttribute("href", question.href);
     await page.keyboard.press("Enter");
     await expect(disclosure).not.toHaveAttribute("open", "");
   }
@@ -547,14 +554,14 @@ test("new public pages expose canonical metadata and sitemap entries", async ({ 
 });
 
 test("application routes still require authentication", async ({ page }) => {
-  test.skip(!hasClerkCredentials, "Clerk credentials are required to verify the authentication redirect.");
+  test.skip(!hasClerkCredentials(), "Clerk credentials are required to verify the authentication redirect.");
   await page.goto("/app");
   await expect(page).toHaveURL(/\/sign-in/);
 });
 
 for (const route of ["/sign-in", "/sign-up"]) {
   test(`${route} keeps the public botanical design and reflows with Clerk`, async ({ page }, testInfo) => {
-    test.skip(!hasClerkCredentials, "Clerk credentials are required to verify the public authentication forms.");
+    test.skip(!hasClerkCredentials(), "Clerk credentials are required to verify the public authentication forms.");
     await page.setViewportSize({ width: 1440, height: 900 });
     const response = await page.goto(route);
     expect(response?.status()).toBe(200);

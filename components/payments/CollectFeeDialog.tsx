@@ -49,9 +49,18 @@ function CollectionDialog({ account, branchId, studentId, paymentId, onClose, on
     const [reviewRequired, setReviewRequired] = useState(false);
     const [ready, setReady] = useState(false);
     const [receipt, setReceipt] = useState<FeeCollectionView | null>(null);
+    const receiptRef = useRef<HTMLDivElement>(null);
     const inFlight = useRef(false);
     const mounted = useRef(false);
     const storageKey = collectionDraftKey(account, branchId, studentId);
+    useEffect(() => {
+        // Confirmation replaces the focused footer. Start at the result title, even after a long form.
+        const dialog = receiptRef.current?.closest<HTMLElement>('[role="dialog"]');
+        if (receipt && dialog) {
+            dialog.scrollTop = 0;
+            dialog.focus({ preventScroll: true });
+        }
+    }, [receipt]);
     useEffect(() => {
         mounted.current = true;
         return () => { mounted.current = false; };
@@ -131,7 +140,7 @@ function CollectionDialog({ account, branchId, studentId, paymentId, onClose, on
         closeDisabled={busy}
         title={receipt ? t("Collection recorded") : t("Collect fee")}
         description={name}
-        className="max-w-4xl"
+        className="ui-collect-dialog max-w-4xl"
         overlayClassName={usePilotTheme ? "app-design-pilot-overlay" : undefined}
         footer={!receipt ? (
             <div className="flex w-full flex-col gap-3">
@@ -145,7 +154,7 @@ function CollectionDialog({ account, branchId, studentId, paymentId, onClose, on
                         </p>
                     </div>
                 ) : null}
-                <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <div className="ui-collect-actions flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                     <AppButton variant="quiet" density="compact" onClick={onClose} disabled={busy}>{t("Close")}</AppButton>
                     <AppButton variant="primary" density="compact" onClick={() => void confirm()} isLoading={busy} disabled={!ready || reviewRequired || (!pending && !valid)}>
                         {pending ? t("Retry same collection") : t("Confirm collection")}
@@ -154,7 +163,7 @@ function CollectionDialog({ account, branchId, studentId, paymentId, onClose, on
             </div>
         ) : undefined}
     >
-        {receipt ? <FeeReceipt branchId={branchId} collection={receipt} /> : <div className="space-y-4">
+        {receipt ? <div ref={receiptRef}><FeeReceipt branchId={branchId} collection={receipt} /></div> : <div className="space-y-4">
             {loading && (
                 <p role="status" className={cn("p-3 text-sm", formSurfaceClass, formHelpTextClass)}>
                     {t("Loading outstanding dues…")}
@@ -175,13 +184,13 @@ function CollectionDialog({ account, branchId, studentId, paymentId, onClose, on
                 <p role="status">{t("An earlier collection could not be confirmed for this account. Check the student's receipt history before recording money.")}</p>
                 <AppButton variant="quiet" density="compact" onClick={() => setReviewRequired(false)}>{t("I checked the receipt history")}</AppButton>
             </div>}
-            <fieldset disabled={busy || !!pending || !ready || reviewRequired}>
+            <fieldset data-workspace-editor disabled={busy || !!pending || !ready || reviewRequired}>
                 <legend className={cn("mb-3 text-sm", formHelpTextClass)}>
                     {t("Select up to 100 existing dues · oldest selected fee receives money first")}
                 </legend>
                 <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(17rem,0.85fr)]">
                     <div className="min-w-0 space-y-2">
-                        <div className="max-h-[22rem] space-y-2 overflow-y-auto pr-1">
+                        <div className="ui-collect-dues max-h-[22rem] space-y-2 overflow-y-auto pr-1">
                             {dues.map(p => {
                                 const isSelected = selected.includes(p.id);
                                 return (
@@ -225,7 +234,7 @@ function CollectionDialog({ account, branchId, studentId, paymentId, onClose, on
                         )}
                     </div>
 
-                    <div className="min-w-0 space-y-4 lg:sticky lg:top-0 lg:self-start">
+                    <div className="ui-collect-fields min-w-0 space-y-4 lg:sticky lg:top-0 lg:self-start">
                         <label className={cn("block space-y-1.5", formLabelClass)}>
                             {t("Amount received (whole ₹)")}
                             <input className={`${formControlClass} min-h-11 px-3`} inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)} />
@@ -248,7 +257,7 @@ function CollectionDialog({ account, branchId, studentId, paymentId, onClose, on
                         </label>
 
                         {!pending && (
-                            <div className={cn("space-y-2 p-3 text-sm", formSurfaceClass)}>
+                            <div className={cn("ui-collect-preview space-y-2 p-3 text-sm", formSurfaceClass)}>
                                 <p className="font-semibold text-[color:var(--ui-form-label-strong)]">
                                     {t("Selected outstanding balance: ₹{amount}", { amount: total })}
                                 </p>

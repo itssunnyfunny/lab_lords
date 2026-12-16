@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { AddStudentDialog } from "@/app/branch/[branchId]/students/AddStudentDialog";
 import { SeatPicker, type ShiftCapacity } from "@/components/allocations/SeatPicker";
 import { students } from "@/lib/api/students";
@@ -96,6 +97,7 @@ describe("admission bundle seat availability", () => {
         })) as FormElement[]; };
         const field = (id: string, value: string) => render().find(row => row.props.id === id)!.props.onChange!({ target: { value, checked: false } });
         field("add-student-name", "Saved admission"); field("add-student-phone", "9876543210");
+        field("add-student-monthly-fee", "-1"); // A linked price replaces this invalid manual draft.
         const allocationCheckbox = render().find(row => row.type === "input" && row.props.type === "checkbox")!;
         allocationCheckbox.props.onChange!({ target: { checked: true, value: "" } });
         const picker = () => render().find(row => row.type === SeatPicker) as ReactElement<ComponentProps<typeof SeatPicker>>;
@@ -106,13 +108,22 @@ describe("admission bundle seat availability", () => {
         fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ error: "Seat was just occupied" }) })
             .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
         const submit = () => render().find(row => row.props.id === "add-student-form")!.props.onSubmit!({ preventDefault: vi.fn() });
-        await submit();
+        const saving = submit();
+        expect(render().find(row => row.props.id === "add-student-allocation")!.props).toMatchObject({ disabled: true });
+        allocationCheckbox.props.onChange!({ target: { checked: false, value: "" } });
+        await saving;
         expect(picker().props.shiftsLocked).toBe(true);
+        allocationCheckbox.props.onChange!({ target: { checked: false, value: "" } });
+        expect(render().find(row => row.props.id === "add-student-monthly-fee")!.props).toMatchObject({
+            disabled: true, value: "", placeholder: "Linked to shift price",
+        });
+        allocationCheckbox.props.onChange!({ target: { checked: true, value: "" } });
         picker().props.onToggleShift(morning);
         expect(picker().props.selectedMultiShiftId).toBe("full_day");
         picker().props.onSelectSeat("second-seat"); await submit();
         expect(students.create).toHaveBeenCalledOnce();
         expect(students.create).toHaveBeenCalledWith("branch_1", expect.objectContaining({ feeLinkedMultiShiftId: "full_day", feeLinkedShiftId: null }));
+        expect(vi.mocked(students.create).mock.calls[0][1]).not.toHaveProperty("monthlyFee");
         expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ studentId: "saved_student", seatId: "second-seat", multiShiftId: "full_day", shiftIds: ["morning", "evening"] });
     });
     it("passes the selected bundle and disables both occupied and unoccupied seats under repair", async () => {
@@ -127,7 +138,9 @@ describe("admission bundle seat availability", () => {
         const renderPicker = () => {
             hooks.current = state;
             state.cursor = 0;
-            return elements(SeatPicker(props));
+            // Render the nested, filterable seat grid too. A shallow walk of
+            // the picker only sees the grid component, not the actual buttons.
+            return renderToStaticMarkup(SeatPicker(props));
         };
         renderPicker();
         state.collectEffects = false;
@@ -136,9 +149,12 @@ describe("admission bundle seat availability", () => {
         expect(props.selectedMultiShiftId).toBe("full_day");
 
         await vi.waitFor(() => {
-            const seats = renderPicker().filter(element => element.type === "button");
+            const seats = renderPicker().match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
             expect(seats).toHaveLength(3);
-            expect(seats.map(seat => seat.props.disabled)).toEqual([true, false, true]);
+            expect(seats[0]).toContain(">A1</span>");
+            expect(seats[1]).toContain(">A2</span>");
+            expect(seats[2]).toContain(">A3</span>");
+            expect(seats.map(seat => /\sdisabled=/.test(seat))).toEqual([true, false, true]);
         });
     });
 

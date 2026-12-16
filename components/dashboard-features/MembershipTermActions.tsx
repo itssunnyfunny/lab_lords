@@ -1,4 +1,5 @@
 "use client";
+import { DateField } from "@/components/ui/DateField";
 
 import { useEffect, useRef, useState } from "react";
 import { AppButton, AppSelect, Dialog } from "@/components/ui";
@@ -33,6 +34,10 @@ function MembershipTermActionsContent({ branchId, term, writable, onSaved }: {
     const [label, setLabel] = useState(term.label);
     const [startDate, setStart] = useState(term.startDate);
     const [endDate, setEnd] = useState(term.endDate);
+    const earliestEnd = action === "END_EARLY" ? term.startDate : startDate;
+    const latestEnd = action === "END_EARLY"
+        ? new Date(Date.parse(term.endDate + "T00:00:00Z") - 86_400_000).toISOString().slice(0, 10)
+        : undefined;
     const [reason, setReason] = useState("");
     const [expectedRevision, setExpectedRevision] = useState(term.revision);
     const [busy, setBusy] = useState(false);
@@ -87,7 +92,7 @@ function MembershipTermActionsContent({ branchId, term, writable, onSaved }: {
         {action && <Dialog open onClose={close} closeDisabled={busy} title={t(titles[action])} density="compact" languagePlacement="header"
             footer={action === "HISTORY" ? <AppButton variant="secondary" disabled={busy} onClick={close}>{t("Close")}</AppButton> : <>
                 <AppButton variant="secondary" disabled={busy} onClick={close}>{t("Cancel")}</AppButton>
-                <AppButton onClick={() => void save()} isLoading={busy} disabled={!writable || reason.trim().length < 3 || ((action === "CORRECT" || action === "END_EARLY") && (!endDate || endDate < startDate)) || (action === "CORRECT" && !label.trim()) || (action === "END_EARLY" && endDate >= term.endDate)}>{t("Save change")}</AppButton>
+                <AppButton onClick={() => void save()} isLoading={busy} disabled={!writable || reason.trim().length < 3 || ((action === "CORRECT" || action === "END_EARLY") && (!endDate || endDate < earliestEnd)) || (action === "CORRECT" && !label.trim()) || (action === "END_EARLY" && endDate >= term.endDate)}>{t("Save change")}</AppButton>
             </>}>
             <div className="space-y-4">
                 <ResourceError error={error} retry={action === "HISTORY" ? () => void loadHistory() : () => void onSaved().then(close)} />
@@ -114,9 +119,9 @@ function MembershipTermActionsContent({ branchId, term, writable, onSaved }: {
                             : "Correct a recording mistake. The previous details stay in history.")}</p>
                     {action === "CORRECT" && <>
                         <label className="block text-sm">{t("Membership label")}<input className={inputClass} value={label} maxLength={80} disabled={busy} onChange={event => setLabel(event.target.value)} /></label>
-                        <label className="block text-sm">{t("Start date")}<input className={inputClass} type="date" value={startDate} disabled={busy} onChange={event => setStart(event.target.value)} /></label>
+                        <DateField label={t("Start date")} value={startDate} disabled={busy} onValueChange={setStart} />
                     </>}
-                    {(action === "CORRECT" || action === "END_EARLY") && <label className="block text-sm">{t("End date")}<input className={inputClass} type="date" value={endDate} min={startDate} max={action === "END_EARLY" ? term.endDate : undefined} disabled={busy} onChange={event => setEnd(event.target.value)} /></label>}
+                    {(action === "CORRECT" || action === "END_EARLY") && <DateField label={t("End date")} value={endDate} min={earliestEnd} max={latestEnd} disabled={busy} onValueChange={setEnd} />}
                     <label className="block text-sm">{t("Reason for change")}<textarea className={inputClass} value={reason} maxLength={500} disabled={busy} onChange={event => setReason(event.target.value)} /></label>
                 </>}
             </div>

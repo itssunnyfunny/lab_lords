@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/public-test";
 import AxeBuilder from "@axe-core/playwright";
 import { publicLocales, translatedPublicPaths, policyPaths, retiredPublicPaths, publicHref, publicLanguageTags, publicRoute } from "../../lib/public-i18n/routes";
 import { publicCatalog } from "../../lib/public-i18n/catalog";
@@ -160,10 +161,12 @@ for (const locale of publicLocales) {
       for (const plan of ["Basic", "Standard", "Pro"]) await expect(pricing.getByRole("button", { name: t("Choose {plan}", { plan }), exact: true })).toBeVisible();
     }
     if (locale !== "en") {
-      await expect(page.locator("#pricing").getByText(t("Spreadsheet import"), { exact: false })).toHaveCount(3);
-      await expect(page.locator("#pricing").getByText(t("Organization-wide plan, priced per active branch"), { exact: false })).toHaveCount(3);
-      await expect(page.locator("#pricing").getByText("Spreadsheet import", { exact: true })).toHaveCount(0);
-      await expect(page.locator("#pricing").getByText("Organization-wide plan, priced per active branch", { exact: true })).toHaveCount(0);
+      const pricing = page.locator("#pricing");
+      for (const label of ["Spreadsheet import", "Manage this branch plan in Account Billing"]) {
+        await expect(pricing.getByText(t(label), { exact: false })).toHaveCount(3);
+        await expect(pricing.getByText(label, { exact: true })).toHaveCount(0);
+      }
+      await expect(pricing).not.toContainText(t("Organization-wide plan, priced per active branch"));
     }
     await expect(page.getByRole("button", { name: t("Choose {plan}", { plan: "Standard" }), exact: true })).toBeVisible();
     await page.goto(publicHref(locale, "/contact"));
@@ -180,16 +183,16 @@ for (const locale of publicLocales) {
     }
     expect(errors).toEqual([]);
   });
-  test(`${locale}: read-only public content works without JavaScript`, async ({ browser }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false });
-    const page = await context.newPage();
-    for (const basePath of translatedPublicPaths) {
-      const response = await page.goto(`${test.info().project.use.baseURL}${publicHref(locale, basePath)}`);
-      expect(response?.status()).toBe(200);
-      await expect(page.locator("main h1")).toBeVisible();
-      await expect(page.locator("html")).toHaveAttribute("lang", publicLanguageTags[locale]);
-    }
-    await context.close();
+  test.describe(() => {
+    test.use({ javaScriptEnabled: false });
+    test(`${locale}: read-only public content works without JavaScript`, async ({ page }) => {
+      for (const basePath of translatedPublicPaths) {
+        const response = await page.goto(publicHref(locale, basePath));
+        expect(response?.status()).toBe(200);
+        await expect(page.locator("main h1")).toBeVisible();
+        await expect(page.locator("html")).toHaveAttribute("lang", publicLanguageTags[locale]);
+      }
+    });
   });
   test(`${locale}: selected plans retain their sign-up continuation`, async ({ page }) => {
     for (const route of ["/", "/pricing"]) for (const [plan, label] of [["BASIC", "Basic"], ["STANDARD", "Standard"], ["PRO", "Pro"]] as const) {

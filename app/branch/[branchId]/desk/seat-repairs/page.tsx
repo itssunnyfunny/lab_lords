@@ -19,26 +19,32 @@ export default async function SeatRepairs({ params, searchParams }: {
     const query = await searchParams, page = deskPage(query.page), search = query.q ?? "";
     const result = await SeatRepairService.list(user.id, branchId, search, page);
     const href = (n: number) => "?" + new URLSearchParams({ q: search, page: String(n) });
-    return <PageShell maxWidth="content">
+    return <PageShell maxWidth="content" className="ui-repairs-page">
         <header className="ui-record-header flex flex-wrap items-center justify-between gap-3">
             <h1 className={pageTitleClass}><OwnedLabel text="Seat repairs" /></h1>
             <Link className={appActionClassName()} href={`/branch/${branchId}/seats`}><OwnedLabel text="Seats" /></Link>
         </header>
-        <dl className="flex flex-wrap gap-6">
+        <dl className="ui-repair-counts">
             {Object.entries({ "Physical seats": result.total, "Usable seats": result.total-result.blocked, "Under repair": result.blocked }).map(([key, value]) =>
                 <div key={key}><dt className="text-sm"><OwnedLabel text={key} /></dt><dd className="text-xl font-semibold">{value}</dd></div>)}
         </dl>
         <AppPanel density="compact">
-            <form className="mb-4 flex flex-wrap items-end gap-3">
-                <DeskField name="q" label="Search seat number" defaultValue={search} />
+            <form className="ui-repair-search">
+                <DeskField name="q" type="search" label="Search seat number" defaultValue={search} />
                 <button className={appActionClassName()} type="submit"><OwnedLabel text="Search" /></button>
             </form>
             {!result.rows.length && <p><OwnedLabel text="No seats found." /></p>}
             <div className="divide-y divide-[color:var(--ui-table-divider)]">{result.rows.map(row =>
-                <article className="flex flex-wrap items-center justify-between gap-4 py-3" key={row.id}>
-                    <div><h2 className="font-semibold">{row.label}</h2><p className="text-sm">
-                        {row.repairReason ?? <OwnedLabel text={row._count.seatAllocations ? "Assigned" : "In service"} />}
-                    </p></div>
+                <article className="ui-repair-record" key={row.id} aria-labelledby={`repair-seat-${row.id}`}>
+                    <div>
+                        <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <h2 className="font-semibold" id={`repair-seat-${row.id}`}>{row.label}</h2>
+                            <span className="capacity-state" data-status={row.repairReason ? "Under repair" : row._count.seatAllocations ? "Assigned" : "Available"}>
+                                <OwnedLabel text={row.repairReason ? "Under repair" : row._count.seatAllocations ? "Assigned" : "In service"} />
+                            </span>
+                        </header>
+                        {row.repairReason && <p>{row.repairReason}</p>}
+                    </div>
                     {access.canWrite && access.permissions.manage_branch && (row._count.seatAllocations
                         ? <Link className={appActionClassName("quiet")} href={`/branch/${branchId}/seats?seatId=${encodeURIComponent(row.id)}`}><OwnedLabel text="Manage current allocations" /></Link>
                         : <SeatRepairButton seatId={row.id} label={row.label} branchId={branchId} reason={row.repairReason} revision={row.repairRevision} />)}

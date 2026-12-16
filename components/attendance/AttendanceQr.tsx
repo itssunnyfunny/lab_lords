@@ -27,7 +27,7 @@ export function AttendanceQr({ code, name }: { code: string; name: string }) {
         popup.document.body.append(heading, img, caption); img.onload = () => { popup.focus(); popup.print(); };
     }
     return <AppPanel density="compact" title={t.owned("Student card for staff scanning")} aria-label={t("Student attendance QR")} contentClassName="space-y-3">
-        <canvas ref={canvas} aria-label={t("Attendance QR for {name}", { name })} className="mx-auto block max-w-full rounded-[var(--ui-radius-control)]" />
+        <canvas ref={canvas} aria-label={t("Attendance QR for {name}", { name })} className="mx-auto block !h-auto max-w-full rounded-[var(--ui-radius-control)]" />
         {error && <p role="alert" className="text-sm text-[color:var(--ui-form-error-text)]">{t.error(error)}</p>}
         <div className="flex flex-wrap gap-2"><AppButton density="compact" variant="secondary" disabled={!ready} onClick={download}>{t("Download QR")}</AppButton><AppButton density="compact" variant="secondary" disabled={!ready} onClick={print}>{t("Print QR")}</AppButton></div>
         <p className="text-xs leading-5 text-[color:var(--text-muted)]">{t("This code contains an opaque attendance identifier. It grants no account access and is for supervised front-desk use.")}</p>

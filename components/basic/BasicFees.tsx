@@ -11,7 +11,7 @@ import { downloadFeeReceipt, feeReceiptFile } from "@/lib/feeReceiptPdf";
 import { financialCalendarDate, receiptCollectedAt, receiptPeriodDate } from "@/lib/feeReceiptDates";
 import { remainingFee } from "@/lib/feeBalance";
 import { BasicDialog } from "./BasicDialog";
-import { initials } from "./data";
+import { StudentMark } from "@/components/ui/StudentMark";
 
 export function useBasicFormat() {
     const { formatNumber, formatDate, interfaceLanguage, timezone } = useUserPreferences();
@@ -32,13 +32,13 @@ export function BasicPaymentForm({ name, fees, pending, locked, error, onRecord,
         onRecord(Number(values.get("amount")), String(values.get("method")) as "CASH" | "UPI" | "BANK_TRANSFER", ids);
     }
     return <BasicDialog title="Record a payment" onClose={onClose} pending={pending}>
-        <div className="bp-person-summary"><span className="bp-avatar">{initials(name)}</span><strong>{name}</strong></div>
+        <div className="bp-person-summary"><StudentMark className="bp-avatar" name={name} /><strong>{name}</strong></div>
         <div className="bp-amount-due"><span>{t.owned("Amount left to pay")}</span><strong>{money(balance)}</strong></div>
         <form onSubmit={submit} onChange={onDirty}>
             <fieldset className="bp-form-fields" disabled={pending || locked}>
                 <div className="bp-fee-selection">{dues.map(p => <label key={p.id}><input type="checkbox" checked={ids.includes(p.id)} onChange={e => setIds(current => e.target.checked ? [...current,p.id] : current.filter(id => id !== p.id))} />
                     <span>{t.owned(studentFeeLabel(p.type))} · {date(p.dueDate)} <strong>{money(remainingFee(p))}</strong></span></label>)}</div>
-                <label>{t.owned("Amount received")}<div className="bp-money-input"><span>₹</span><input key={balance} name="amount" aria-label={t.owned("Amount received")} type="number" min="1" max={balance} step="1" defaultValue={balance || ""} required data-dialog-initial-focus /></div><small>{t.owned("A part payment is fine. We’ll keep track of the rest.")}</small></label>
+                <label>{t.owned("Amount received")}<div className="bp-money-input"><span>₹</span><input key={balance} name="amount" aria-label={t.owned("Amount received")} type="number" inputMode="numeric" min="1" max={balance} step="1" defaultValue={balance || ""} required data-dialog-initial-focus /></div><small>{t.owned("A part payment is fine. We’ll keep track of the rest.")}</small></label>
                 <label>{t.owned("Received by")}<select name="method"><option value="CASH">{t("Cash")}</option><option value="UPI">UPI</option><option value="BANK_TRANSFER">{t("Bank transfer")}</option></select></label>
                 <p className="bp-subtle">{t.owned("Record money you have already received.")}</p>
             </fieldset>

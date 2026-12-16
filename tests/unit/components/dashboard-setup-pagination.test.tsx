@@ -53,6 +53,7 @@ vi.mock("@/components/dashboard-features/shared", async original => {
 
 import { DashboardSettingsContent } from "@/components/dashboard-features/DashboardSettingsContent";
 import { SetupPager } from "@/components/dashboard-features/setupPaging";
+import { DateField } from "@/components/ui/DateField";
 
 type Node = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
 function nodes(value: ReactNode): Node[] {
@@ -89,9 +90,11 @@ function mount(kind: "terms" | "expectations", writable = true, target = "") {
         permissions: { ...buildOwnerPermissions(), manage_branch: writable }, effectivePlan: "PRO", entitlements: [] } as BranchAccess;
     const component = nodes(DashboardSettingsContent({ branchId: "branch", access }))
         .find(node => typeof node.type === "function" && node.type.name === (kind === "terms" ? "Terms" : "Expectations"))!;
+    // Keep the child editor's hook slots separate from the parent's saving state.
+    const editorStart = hooks.cursor;
     const render = () => {
         for (let attempt = 0; attempt < 10; attempt++) {
-            hooks.cursor = 0; hooks.dirty = false;
+            hooks.cursor = editorStart; hooks.dirty = false;
             const view = (component.type as (props: Record<string, unknown>) => ReactElement)(component.props);
             hooks.effects.splice(0).forEach(effect => effect());
             if (!hooks.dirty) return nodes(view);
@@ -105,6 +108,11 @@ function mount(kind: "terms" | "expectations", writable = true, target = "") {
         click: (label: string) => { (render().find(node => node.props["aria-label"] === label)!.props.onClick as () => void)(); render(); },
         select: (id: string) => { (render().find(node => Array.isArray(node.props.options))!.props.onValueChange as (id: string) => void)(id); render(); },
         selected: () => render().find(node => Array.isArray(node.props.options))!,
+        dateField: (label: "Start date" | "End date") => {
+            const fields = render().filter(node => node.type === DateField && node.props.label === label);
+            expect(fields).toHaveLength(1);
+            return fields[0].props;
+        },
         table: () => render().find(node => Array.isArray(node.props.data))!,
         rowActions: () => {
             const table = render().find(node => Array.isArray(node.props.data))!;
@@ -154,7 +162,8 @@ describe.each(["expectations", "terms"] as const)("dashboard %s setup controls",
             const write = mocks.fetch.mock.calls.find(([, init]) => init.method === "POST")!;
             expect(JSON.parse(write[1].body)).toEqual({ studentId: "student-500", weekdays: [1, 3], expectedBy: "08:15", enabled: false });
         } else {
-            expect(page.render().filter(node => node.props.type === "date")[0].props.value).toBe("2026-10-01");
+            expect(page.dateField("Start date").value).toBe("2026-10-01");
+            expect(page.dateField("End date")).toMatchObject({ min: "2026-10-01", value: "" });
         }
     });
 
@@ -189,7 +198,7 @@ describe.each(["expectations", "terms"] as const)("dashboard %s setup controls",
         const draftInput = () => page.render().find(node => kind === "terms" ? node.props.maxLength === 80 : node.props.type === "time")!;
         const draft = kind === "terms" ? "Draft membership" : "10:30";
         (draftInput().props.onChange as (event: unknown) => void)({ target: { value: draft } });
-        if (kind === "terms") (page.render().filter(node => node.props.type === "date")[1].props.onChange as (event: unknown) => void)({ target: { value: "2026-12-31" } });
+        if (kind === "terms") (page.dateField("End date").onValueChange as (value: string) => void)("2026-12-31");
         expect(page.render().find(node => node.props["aria-label"] === "Next Students")!.props.disabled).toBe(false);
         page.save();
         const requestsAtSave = mocks.fetch.mock.calls.length;
@@ -208,6 +217,7 @@ describe.each(["expectations", "terms"] as const)("dashboard %s setup controls",
             page.select("student-006");
             expect(page.selected().props.value).toBe("student-005");
             expect(draftInput().props.value).toBe(draft);
+            if (kind === "terms") expect(page.dateField("End date")).toMatchObject({ value: "2026-12-31", disabled: true });
         };
         expectLocked();
         expect(mocks.fetch).toHaveBeenCalledTimes(requestsAtSave);

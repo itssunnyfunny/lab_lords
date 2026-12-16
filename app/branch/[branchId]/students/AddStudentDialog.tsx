@@ -21,6 +21,7 @@ import { FieldError, fieldErrorClass, fieldErrorProps, useInlineFieldErrors } fr
 import { students } from "@/lib/api/students";
 import type { CapabilityDecision, CreateStudentDto } from "@/types";
 import { SeatPicker } from "@/components/allocations/SeatPicker";
+import { shiftFeeSelection } from "@/components/allocations/shiftFeeSelection";
 import { FORM_LIMITS, parseIntegerField, validateRequiredPhone, validateRequiredText } from "@/lib/formValidation";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +45,7 @@ export function AddStudentDialog({
     const savedStudent = useRef<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [defaultAdmissionFee, setDefaultAdmissionFee] = useState<number | undefined>(undefined);
     const [formData, setFormData] = useState<CreateStudentDto>({
         name: "",
         phone: "",
@@ -69,6 +71,7 @@ export function AddStudentDialog({
         if (!isOpen) {
             setError(null);
             resetFieldErrors();
+            setDefaultAdmissionFee(undefined);
             setFormData({ name: "", phone: "", monthlyFee: undefined, admissionFee: undefined });
             setWantsAllocation(false);
             setSelectedShiftIds([]);
@@ -82,11 +85,14 @@ export function AddStudentDialog({
 
     useEffect(() => {
         if (!isOpen) return;
+        let active = true;
         async function loadBranchDefaults() {
             try {
                 const res = await fetch(`/api/branches/${branchId}`);
                 if (!res.ok) return;
                 const branch = await res.json();
+                if (!active) return;
+                setDefaultAdmissionFee(branch.defaultAdmissionFee ?? undefined);
                 setFormData(prev => ({
                     ...prev,
                     admissionFee: prev.admissionFee ?? branch.defaultAdmissionFee ?? undefined,
@@ -96,6 +102,7 @@ export function AddStudentDialog({
             }
         }
         loadBranchDefaults();
+        return () => { active = false; };
     }, [branchId, isOpen]);
 
     useEffect(() => {
@@ -108,17 +115,20 @@ export function AddStudentDialog({
         setLinkFeeToSelection(false);
     }, [allocationDecision.allowed]);
 
-    const feeLinkLabel = selectedMultiShiftId
-        ? "selected multi-shift"
-        : selectedShiftIds.length === 1
-            ? "selected shift"
-            : null;
+    const { feeLinkLabel, feeLink } = shiftFeeSelection(
+        selectedShiftIds, selectedMultiShiftId, (!!createdStudentId || (wantsAllocation && allocationDecision.allowed)) && linkFeeToSelection,
+    );
+    const manualFee = feeLink ? undefined : formData.monthlyFee;
 
     useEffect(() => {
         if (!feeLinkLabel) setLinkFeeToSelection(false);
     }, [feeLinkLabel]);
 
     if (!isOpen) return null;
+
+    const hasChanges = isLoading || !!createdStudentId || wantsAllocation ||
+        !!formData.name || !!formData.phone || formData.monthlyFee !== undefined ||
+        formData.admissionFee !== defaultAdmissionFee;
 
     const validateForm = () => {
         const errors: Partial<Record<"name" | "phone" | "monthlyFee" | "admissionFee" | "allocation", string>> = {};
@@ -127,7 +137,7 @@ export function AddStudentDialog({
         if (!createdStudentId) {
             const nameResult = validateRequiredText(formData.name, "Student name");
             const phoneResult = validateRequiredPhone(formData.phone);
-            const monthlyFeeResult = parseIntegerField(formData.monthlyFee, "Monthly fee", {
+            const monthlyFeeResult = parseIntegerField(manualFee, "Monthly fee", {
                 min: 0,
                 max: FORM_LIMITS.moneyMax,
             });
@@ -178,6 +188,9 @@ export function AddStudentDialog({
 
         const result = validateForm();
         if (Object.values(result.errors).some(Boolean)) {
+            const { name, phone, monthlyFee, admissionFee } = result.errors;
+            const field = name ? "name" : phone ? "phone" : monthlyFee ? "monthly-fee" : admissionFee ? "admission-fee" : "allocation";
+            globalThis.document?.getElementById(`add-student-${field}`)?.focus();
             return;
         }
         const payload = result.payload;
@@ -194,22 +207,7 @@ export function AddStudentDialog({
                 if (!payload) throw new Error("Student details are required.");
                 const studentPayload: CreateStudentDto = {
                     ...payload,
-                    ...(wantsAllocation && allocationDecision.allowed && linkFeeToSelection && selectedMultiShiftId
-                        ? {
-                            monthlyFee: undefined,
-                            feeLinkedShiftId: null,
-                            feeLinkedMultiShiftId: selectedMultiShiftId,
-                        }
-                        : wantsAllocation && allocationDecision.allowed && linkFeeToSelection && selectedShiftIds.length === 1
-                            ? {
-                                monthlyFee: undefined,
-                                feeLinkedShiftId: selectedShiftIds[0],
-                                feeLinkedMultiShiftId: null,
-                            }
-                            : {
-                                feeLinkedShiftId: null,
-                                feeLinkedMultiShiftId: null,
-                            }),
+                    ...(feeLink ?? { feeLinkedShiftId: null, feeLinkedMultiShiftId: null }),
                 };
 
                 finalStudentObj = await students.create(branchId, studentPayload);
@@ -260,7 +258,7 @@ export function AddStudentDialog({
                 : t("Create the student profile and optionally allocate a seat.")}
             closeLabel={t("Close add student dialog")}
             closeDisabled={isLoading}
-            className="max-w-2xl"
+            className="ui-mobile-form ui-student-editor max-w-2xl"
             footer={(
                 <>
                     <Button type="button" variant="ghost" onClick={onClose} disabled={isLoading}>
@@ -279,6 +277,8 @@ export function AddStudentDialog({
         >
                     <form
                         id="add-student-form"
+                        data-workspace-dirty={hasChanges}
+                        autoComplete="off"
                         onSubmit={handleSubmit}
                         noValidate
                         aria-describedby={error ? "add-student-submit-error" : undefined}
@@ -290,7 +290,7 @@ export function AddStudentDialog({
                             </div>
                         )}
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="ui-admission-fields grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <label htmlFor="add-student-name" className={formLabelClass}>
                                     {t("Full Name")} <span className={formRequiredClass}>*</span>
@@ -337,12 +337,12 @@ export function AddStudentDialog({
 
                             <div className="space-y-2">
                                 <label htmlFor="add-student-monthly-fee" className={formLabelClass}>
-                                    {t("Monthly Fee")}</label>
+                                    {t("Monthly Fee")} <span aria-hidden="true" className="sm:hidden">₹</span></label>
                                 <input
                                     id="add-student-monthly-fee"
                                     type="number"
-                                    disabled={!!createdStudentId || isLoading || linkFeeToSelection}
-                                    value={formData.monthlyFee ?? ""}
+                                    disabled={!!createdStudentId || isLoading || !!feeLink}
+                                    value={manualFee ?? ""}
                                     onChange={(e) => {
                                         setFormData({
                                             ...formData,
@@ -352,7 +352,7 @@ export function AddStudentDialog({
                                     }}
                                     onBlur={() => markTouched("monthlyFee")}
                                     className={cn(formControlClass, "px-3 py-2", fieldErrorClass(monthlyFeeError))}
-                                    placeholder={linkFeeToSelection ? t("Linked to shift price") : t("Branch default")}
+                                    placeholder={feeLink ? t("Linked to shift price") : t("Branch default")}
                                     min={0}
                                     max={FORM_LIMITS.moneyMax}
                                     step={1}
@@ -364,7 +364,7 @@ export function AddStudentDialog({
 
                             <div className="space-y-2">
                                 <label htmlFor="add-student-admission-fee" className={formLabelClass}>
-                                    {t("Admission Fee")}</label>
+                                    {t("Admission Fee")} <span aria-hidden="true" className="sm:hidden">₹</span></label>
                                 <input
                                     id="add-student-admission-fee"
                                     type="number"
@@ -403,9 +403,18 @@ export function AddStudentDialog({
                                     {allocationDecision.allowed ? (
                                         <label className="group flex w-max cursor-pointer items-center gap-3">
                                             <input
+                                                id="add-student-allocation"
+                                                {...fieldErrorProps("add-student-allocation-error", allocationError)}
                                                 type="checkbox"
                                                 checked={wantsAllocation}
-                                                onChange={(e) => { setWantsAllocation(e.target.checked); markTouched("allocation"); }}
+                                                disabled={isLoading}
+                                                onChange={(e) => {
+                                                    if (admissionInFlight.current) return;
+                                                    setWantsAllocation(e.target.checked);
+                                                    // On a seat retry the student's fee is already saved.
+                                                    if (!e.target.checked && !savedStudent.current) setLinkFeeToSelection(false);
+                                                    markTouched("allocation");
+                                                }}
                                                 className={formCheckboxClass}
                                             />
                                             <span className="text-sm font-medium text-[color:var(--ui-form-label-strong)] transition-colors group-hover:text-[color:var(--ui-form-accent-hover)]">
@@ -480,12 +489,12 @@ export function AddStudentDialog({
                                                 <label className={cn("group mt-4 flex w-max cursor-pointer items-center gap-3 px-4 py-3", formSurfaceClass)}>
                                                     <input
                                                         type="checkbox"
-                                                        checked={linkFeeToSelection}
+                                                        checked={!!feeLink}
                                                         disabled={Boolean(createdStudentId) || isLoading}
                                                         onChange={(e) => setLinkFeeToSelection(e.target.checked)}
                                                         className={formCheckboxClass}
                                                     />
-                                                    <span className="text-sm font-medium text-[color:var(--ui-form-label-strong)] transition-colors group-hover:text-[color:var(--ui-form-accent-hover)]">{t("Link monthly fee to {feeLinkLabel} price", { feeLinkLabel: feeLinkLabel })}</span>
+                                                    <span className="text-sm font-medium text-[color:var(--ui-form-label-strong)] transition-colors group-hover:text-[color:var(--ui-form-accent-hover)]">{t("Link monthly fee to {feeLinkLabel} price", { feeLinkLabel: t(feeLinkLabel) })}</span>
                                                 </label>
                                             )}
                                         </div>

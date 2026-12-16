@@ -28,8 +28,15 @@ export function ActionCenter({ data, base, refresh }: { data: DashboardOverview;
     return <AppPanel density="compact" padding="none" className="rd-action-center" aria-labelledby="rd-action-title">
         <div className="rd-panel-heading"><div><Bell size={18} /><h2 id="rd-action-title">{t.owned("Needs attention")}</h2><span className="rd-count">{formatNumber(attention.filter(item => item.active).length)}</span></div><Link href={`${base}/tasks`}>{t.owned("View all tasks")}<ArrowRight size={14} /></Link></div>
         <div className="rd-attention-list">{attention.map(item => <article key={item.key} data-tone={item.tone}>
-            <item.icon size={18} aria-hidden="true" /><div><h3>{t.owned(item.label)}</h3><p>{item.note}</p></div><strong>{item.value}</strong>
-            {item.source.status === "success" ? <Link href={`${base}${item.href}`}>{t.owned(item.action)}<ArrowRight size={14} /></Link> : <SourceState source={item.source} retry={refresh} />}
+            <item.icon size={18} aria-hidden="true" />
+            <div><h3 id={`rd-title-${item.key}`}>{t.owned(item.label)}</h3><p>{item.note}</p></div>
+            <strong id={`rd-value-${item.key}`}>{item.value}</strong>
+            {item.source.status === "success" ? (
+                <Link href={`${base}${item.href}`} aria-describedby={`rd-title-${item.key} rd-value-${item.key}`}>
+                    <span>{t.owned(item.action)}</span>
+                    <ArrowRight size={14} />
+                </Link>
+            ) : <SourceState source={item.source} retry={refresh} />}
         </article>)}</div>
         {!attention.length && <p className="rd-empty">{t.owned("No urgent items")}</p>}
         {advisory?.active && <div className="rd-capacity-advisory"><BarChart3 size={16} aria-hidden="true" /><span>{t.owned("Capacity advisory")}: {advisory.note}</span><Link href={`${base}${advisory.href}`}>{t.owned(advisory.action)}<ArrowRight size={14} /></Link></div>}

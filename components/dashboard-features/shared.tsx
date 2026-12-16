@@ -20,19 +20,25 @@ export function useDashboardResource<T>(url: string | null) {
         active.current?.abort();
         if (url === null) {
             setState({ url: null, data: null, error: null, loading: false });
-            return;
+            return false;
         }
         const controller = new AbortController(); active.current = controller;
         setState(current => ({ url, data: current.url === url ? current.data : null, error: null, loading: true }));
         try {
             const data = await dashboardRequest<T>(url, "GET", undefined, controller.signal);
-            if (!controller.signal.aborted) setState({ url, data, error: null, loading: false });
+            if (controller.signal.aborted) return false;
+            setState({ url, data, error: null, loading: false });
+            return true;
         } catch (error) {
             if (!controller.signal.aborted) setState(current => ({ ...current, error: error instanceof Error ? error.message : "Something went wrong. Try again.", loading: false }));
+            return false;
         }
     }, [url]);
     useEffect(() => { void load(); return () => active.current?.abort(); }, [load]);
-    return { data: state.url === url ? state.data : null, error: state.url === url ? state.error : null, loading: url !== null && (state.url !== url || state.loading), reload: load };
+    // Existing retry handlers don't consume a result. Editors can wait for a
+    // successful, non-aborted read before replacing their submitted values.
+    const reload = useCallback(async () => { await load(); }, [load]);
+    return { data: state.url === url ? state.data : null, error: state.url === url ? state.error : null, loading: url !== null && (state.url !== url || state.loading), reload, tryReload: load };
 }
 export function FeaturePage({ title, description, action, children }: { title: string; description: string; action?: ReactNode; children: ReactNode }) {
     const t = useTranslation();

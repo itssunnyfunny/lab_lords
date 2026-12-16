@@ -21,15 +21,18 @@ test("navigation and browser history replace the document camera policy", async 
         if (error.message.includes("Execution context was destroyed")) return null;
         throw error;
     });
-    const navigate = async (name: string) => {
-        if (isMobile) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-        await page.getByRole("link", { name, exact: true }).filter({ visible: true }).click();
-    };
+    const daily = page.getByRole("navigation", { name: "Daily navigation", exact: true });
+    const sidebar = page.getByRole("complementary", { name: "Branch navigation" });
     expect(await cameraAllowed()).toBe(true);
-    await navigate("Students");
+    if (!isMobile) {
+        const group = sidebar.getByRole("button", { name: "Students", exact: true });
+        if (await group.isVisible()) await group.click();
+    }
+    await (isMobile ? daily : sidebar).getByRole("link", { name: "Students", exact: true }).click();
     await expect.poll(cameraAllowed).toBe(false);
     await expect(page.getByRole("heading", { name: "Students", exact: true })).toBeVisible();
-    await navigate("Attendance");
+    if (isMobile) await daily.getByRole("button", { name: "More navigation", exact: true }).click();
+    await sidebar.getByRole("link", { name: "Attendance", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Attendance", exact: true })).toBeVisible();
     await expect.poll(cameraAllowed).toBe(true);
     await page.goBack();

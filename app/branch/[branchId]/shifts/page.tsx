@@ -2,12 +2,11 @@
 import { LocalizedError } from "@/components/settings/LocalizedText";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { appActionClassName } from "@/components/ui/AppButton";
 import type { ShiftImpactAnalysis } from "@/services/shift.service";
-import { Badge } from "@/components/ui/Badge";
 import { AppButton, AppPanel, AppSelect, Dialog, PageLoadingSkeleton, PageShell, useToast } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -30,7 +29,6 @@ import {
     pageErrorStateClass,
     pageInsetHoverClass,
     pageInsetSurfaceClass,
-    pageMetaPillClass,
     pageMutedTextClass,
     pageSubtleTextClass,
     pageTableBodyDividerClass,
@@ -47,6 +45,7 @@ import {
     Users, ArrowRight, RefreshCw, Ban, Layers,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 import { parseNullableTime, timesOverlap } from "@/utils/shiftTime";
 import {
     FORM_LIMITS,
@@ -145,6 +144,10 @@ function ShiftDialog({ isOpen, mode, initial, branchId, existingShifts, onClose,
             resetFieldErrors();
         }
     }, [isOpen, initial, resetFieldErrors]);
+
+    const hasChanges = name !== (initial?.name ?? "") || startTime !== (initial?.startTime ?? "")
+        || endTime !== (initial?.endTime ?? "") || price !== String(initial?.price ?? 0)
+        || isReserved !== (initial?.isReserved ?? false);
 
     // In "add" mode we always check (no saved times to defer from).
     // In "edit" mode we only check after the user touches a time input.
@@ -250,7 +253,7 @@ function ShiftDialog({ isOpen, mode, initial, branchId, existingShifts, onClose,
             title={mode === "add" ? t("Add shift") : t("Edit shift")}
             description={mode === "add" ? t("Create a new time window.") : t("Update this shift's details.")}
             closeDisabled={loading}
-            className="max-w-sm"
+            className="max-w-sm ui-mobile-form ui-seat-flow ui-shift-form"
             density="compact"
             languagePlacement="header"
             footer={(
@@ -271,7 +274,7 @@ function ShiftDialog({ isOpen, mode, initial, branchId, existingShifts, onClose,
                 </>
             )}
         >
-                <div className="space-y-4" aria-describedby={error ? "shift-submit-error" : undefined}>
+                <div className="space-y-4" data-workspace-editor data-workspace-dirty={hasChanges} aria-describedby={error ? "shift-submit-error" : undefined}>
                     <div className="space-y-1.5">
                         <label htmlFor="shift-name" className={formCompactLabelClass}>{t("Shift name *")}</label>
                         <input
@@ -279,7 +282,10 @@ function ShiftDialog({ isOpen, mode, initial, branchId, existingShifts, onClose,
                             type="text"
                             value={name}
                             onChange={e => { setName(e.target.value); setError(null); }}
-                            onBlur={() => markTouched("name")}
+                            onBlur={() => {
+                                // Auto-focus alone must not insert an error and move the next click target.
+                                if (name !== (initial?.name ?? "")) markTouched("name");
+                            }}
                             placeholder={t("e.g. Morning, Afternoon")}
                             data-dialog-initial-focus
                             className={cn(formControlClass, "px-4 py-2.5 text-sm", fieldErrorClass(nameError))}
@@ -288,7 +294,7 @@ function ShiftDialog({ isOpen, mode, initial, branchId, existingShifts, onClose,
                         <FieldError id="shift-name-error" error={nameError} />
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="ui-shift-times grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div className="space-y-1.5">
                             <label htmlFor="shift-start-time" className={formCompactLabelClass}>{t("Start time")}</label>
                             <input
@@ -350,9 +356,12 @@ function ShiftDialog({ isOpen, mode, initial, branchId, existingShifts, onClose,
                             aria-checked={isReserved}
                             aria-labelledby="shift-reserved-label"
                             aria-describedby="shift-reserved-help"
-                            onClick={() => setIsReserved(v => !v)}
+                            onClick={event => {
+                                setIsReserved(v => !v);
+                                notifyWorkspaceEdit(event.currentTarget);
+                            }}
                             className={cn(
-                                "w-10 h-5 rounded-full relative transition-colors",
+                                "ui-shift-reserved w-10 h-5 rounded-full relative transition-colors",
                                 isReserved ? "bg-[color:var(--ui-form-toggle-checked-bg)]" : "bg-[color:var(--ui-form-toggle-bg)]"
                             )}
                         >
@@ -401,12 +410,15 @@ interface DeleteShiftDialogProps {
 
 function DeleteShiftDialog({ shift, branchId, existingShifts, onClose, onDeleted, onRenamed }: DeleteShiftDialogProps) {
     const t = useTranslation();
-    const [step, setStep] = useState<"loading" | "blocked" | "confirm-empty" | "resolve">("loading");
+    const [step, setStep] = useState<"loading" | "failed" | "blocked" | "confirm-empty" | "resolve">("loading");
     const [analysis, setAnalysis] = useState<ShiftImpactAnalysis | null>(null);
     const [analyzeError, setAnalyzeError] = useState<string | null>(null);
 
     // Resolution state
-    const [mode, setMode] = useState<ResolutionMode>("END_ALL");
+    const [mode, setMode] = useState<ResolutionMode | null>(null);
+    const [attempt, setAttempt] = useState(0);
+    const review = useRef<HTMLDivElement>(null);
+    const errorBanner = useRef<HTMLDivElement>(null);
     const [bulkTargetId, setBulkTargetId] = useState("");
     const [manualAssignments, setManualAssignments] = useState<Record<string, string>>({}); // allocationId → targetShiftId
 
@@ -420,49 +432,51 @@ function DeleteShiftDialog({ shift, branchId, existingShifts, onClose, onDeleted
     const {
         markTouched,
         markSubmitted,
-        resetFieldErrors,
         visibleError,
     } = useInlineFieldErrors<"renameName" | "renameStart" | "renameEnd" | "renameTimePair" | "renameOverlap">();
 
-    // Load analysis on mount
+    // A failed impact check must never offer a deletion path.
     useEffect(() => {
-        resetFieldErrors();
+        const controller = new AbortController();
         const run = async () => {
             try {
-                const res = await fetch(`/api/branches/${branchId}/shifts/${shift.id}/analyze`);
+                const res = await fetch(`/api/branches/${branchId}/shifts/${shift.id}/analyze`, { signal: controller.signal });
                 if (!res.ok) {
-                    const d = await res.json().catch(() => ({}));
-                    throw new Error(d.error || "Failed to analyze shift.");
+                    const body = await res.json().catch(() => ({}));
+                    throw new Error(body.error || "Failed to analyze shift.");
                 }
                 const data: ShiftImpactAnalysis = await res.json();
+                if (controller.signal.aborted) return;
                 setAnalysis(data);
-
-                if (data.isLastActiveShift) { setStep("blocked"); return; }
-                if (data.studentsInShift === 0) { setStep("confirm-empty"); return; }
-                setStep("resolve");
-
-                // Pre-select bulk target if one shift has enough capacity
-                if (data.shiftsWithEnoughCapacity.length > 0) {
-                    setMode("REALLOCATE_BULK");
-                    setBulkTargetId(data.shiftsWithEnoughCapacity[0]);
-                } else {
-                    setMode("END_ALL");
-                }
-            } catch (e: unknown) {
-                setAnalyzeError(getErrorMessage(e, "Could not load shift analysis."));
-                setStep("resolve"); // fallback to END_ALL only
+                setStep(data.isLastActiveShift ? "blocked" : data.studentsInShift === 0 ? "confirm-empty" : "resolve");
+            } catch (error) {
+                if (controller.signal.aborted) return;
+                setAnalyzeError(getErrorMessage(error, "Could not load shift analysis."));
+                setStep("failed");
             }
         };
-        run();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+        void run();
+        return () => controller.abort();
+    }, [attempt, branchId, shift.id]);
+
+    useEffect(() => {
+        if (step === "loading") return;
+        const panel = review.current;
+        panel?.focus({ preventScroll: true });
+        if (panel?.parentElement) panel.parentElement.scrollTop = 0;
+    }, [mode, step]);
+
+    useEffect(() => {
+        if (submitError) errorBanner.current?.focus();
+    }, [submitError]);
 
     const handleDelete = async () => {
+        if (submitting || !canDelete) return;
         setSubmitting(true);
         setSubmitError(null);
         try {
             let resolution: DeleteResolution | undefined;
-            if (mode === "END_ALL") {
+            if (step === "confirm-empty" || mode === "END_ALL") {
                 resolution = { type: "END_ALL" };
             } else if (mode === "REALLOCATE_BULK") {
                 if (!bulkTargetId) throw new Error("Please select a target shift.");
@@ -513,7 +527,6 @@ function DeleteShiftDialog({ shift, branchId, existingShifts, onClose, onDeleted
         const endResult = validateOptionalTime(renameEnd, "End time");
         const startValue = startResult.ok ? startResult.value : null;
         const endValue = endResult.ok ? endResult.value : null;
-        const renameOverlapWith = getRenameOverlap();
 
         if (!nameResult.ok) errors.renameName = nameResult.error;
         if (!startResult.ok) errors.renameStart = startResult.error;
@@ -529,6 +542,7 @@ function DeleteShiftDialog({ shift, branchId, existingShifts, onClose, onDeleted
         return { errors, values: { nameResult, startResult, endResult } };
     };
 
+    const renameOverlapWith = getRenameOverlap();
     const renameValidation = validateRenameForm();
     const renameNameError = visibleError("renameName", renameValidation.errors);
     const renameStartError = visibleError("renameStart", renameValidation.errors);
@@ -541,7 +555,11 @@ function DeleteShiftDialog({ shift, branchId, existingShifts, onClose, onDeleted
         markSubmitted();
         setSubmitError(null);
         const result = validateRenameForm();
-        if (Object.values(result.errors).some(Boolean) || !result.values) return;
+        if (Object.values(result.errors).some(Boolean) || !result.values) {
+            const field = result.errors.renameName ? "name" : result.errors.renameEnd ? "end-time" : "start-time";
+            review.current?.querySelector<HTMLInputElement>(`#rename-shift-${field}`)?.focus();
+            return;
+        }
         const { nameResult, startResult, endResult } = result.values;
         setSubmitting(true);
         try {
@@ -585,358 +603,262 @@ function DeleteShiftDialog({ shift, branchId, existingShifts, onClose, onDeleted
         })
         : false;
 
+    const choosing = step === "resolve" && !mode;
+    const editing = mode === "RENAME";
+    const canDelete = step === "confirm-empty" || (step === "resolve" && (
+        mode === "END_ALL" ||
+        (mode === "REALLOCATE_BULK" && analysis?.shiftsWithEnoughCapacity.includes(bulkTargetId)) ||
+        (mode === "REALLOCATE_MANUAL" && manualValid && !manualOverflow)
+    ));
+    const targetOption = (target: ShiftImpactAnalysis["otherShifts"][number]) => ({
+        value: target.shiftId,
+        label: t("{name} · {count} free", { name: target.name, count: target.emptySeats }),
+    });
+
+    function choose(next: ResolutionMode | null) {
+        setSubmitError(null);
+        setMode(next);
+    }
+
+    const footer = <>
+        <Button type="button" variant="ghost" disabled={submitting}
+            onClick={mode ? () => choose(null) : onClose}>
+            {mode ? t("Back") : step === "blocked" ? t("Close") : t("Cancel")}
+        </Button>
+        {step === "failed" && (
+            <Button type="button" onClick={() => {
+                setStep("loading");
+                setAttempt(previous => previous + 1);
+            }}>{t("Retry")}</Button>
+        )}
+        {editing && (
+            <Button type="button" onClick={handleRename} isLoading={submitting}>{t("Save Changes")}</Button>
+        )}
+        {(step === "confirm-empty" || (mode && !editing)) && (
+            <Button type="button" variant="danger" onClick={handleDelete} disabled={!canDelete} isLoading={submitting}>
+                {mode === "END_ALL" ? t("End All & Delete")
+                    : mode === "REALLOCATE_BULK" ? t("Move All & Delete")
+                        : mode === "REALLOCATE_MANUAL" ? t("Assign & Delete") : t("Delete Shift")}
+            </Button>
+        )}
+    </>;
+
     return (
         <Dialog
             open
             onClose={onClose}
-            title={t("Delete “{name}”", { name: shift.name })}
-            description={t("Review the impact and choose what happens to active allocations before removing this shift.")}
-            icon={<Trash2 size={20} className="text-[color:var(--ui-tone-danger-text)]" />}
+            title={editing ? t("Edit shift") : t("Delete “{name}”", { name: shift.name })}
+            description={choosing ? t("Choose what happens to the students in this shift.") : undefined}
+            icon={editing ? <Pencil size={20} /> : <Trash2 size={20} className="text-[color:var(--ui-tone-danger-text)]" />}
             role="alertdialog"
             closeDisabled={submitting}
-            className="max-w-lg"
+            className={cn("max-w-lg ui-shift-impact", step === "resolve" && "ui-mobile-form")}
             density="compact"
             languagePlacement="header"
+            footer={footer}
         >
-
-                {/* ── Loading state */}
+            <div ref={review} tabIndex={-1} className="ui-shift-review space-y-3 outline-none">
                 {step === "loading" && (
-                    <div role="status" aria-live="polite" className="flex flex-col items-center justify-center gap-3 py-16 text-[color:var(--ui-form-label)]">
-                        <Loader2 size={28} className="animate-spin text-[color:var(--ui-tone-info-text)]" aria-hidden="true" />
-                        <p className="text-sm">{t("Analyzing shift impact...")}</p>
+                    <div role="status" className="flex items-center justify-center gap-3 py-8">
+                        <Loader2 size={20} className="animate-spin" aria-hidden="true" />
+                        {t("Analyzing shift impact...")}
                     </div>
                 )}
-
-                {/* ── Blocked: last active shift */}
+                {step === "failed" && (
+                    <div role="alert" className={cn("p-3 text-sm", formErrorBannerClass)}>
+                        <p className="font-semibold">{t("Could not check this shift")}</p>
+                        <LocalizedError error={analyzeError} />
+                    </div>
+                )}
                 {step === "blocked" && (
-                    <div className="p-4 space-y-4 sm:p-6">
-                        <div role="alert" className={cn("flex items-start gap-3 p-4", formWarningBannerClass)}>
-                            <Ban size={18} className="mt-0.5 shrink-0 text-[color:var(--ui-tone-warning-text)]" aria-hidden="true" />
-                            <div>
-                                <p className="text-sm font-semibold text-[color:var(--ui-tone-warning-text)]">{t("Cannot delete this shift")}</p>
-                                <p className="mt-1 text-xs text-[color:var(--ui-tone-warning-text)]">
-                                    {t("This is the only active shift in the branch. A branch must have at least one active shift. Add another shift first, then you can delete this one.")}</p>
-                            </div>
-                        </div>
-                        <div className="flex justify-end">
-                            <Button type="button" onClick={onClose} variant="ghost" className="h-11 px-4 text-sm">{t("Close")}</Button>
-                        </div>
+                    <div role="alert" className={cn("space-y-1 p-3 text-sm", formWarningBannerClass)}>
+                        <p className="font-semibold">{t("Cannot delete this shift")}</p>
+                        <p>{t("This is the only active shift in the branch. A branch must have at least one active shift. Add another shift first, then you can delete this one.")}</p>
                     </div>
                 )}
-
-                {/* ── Confirm empty shift delete */}
                 {step === "confirm-empty" && (
-                    <div className="p-4 space-y-4 sm:p-6">
-                        <p className="text-sm text-[color:var(--ui-form-label)]">
-                            {t("This shift has no active students. It will be removed permanently.")}
-                        </p>
-                        {submitError && (
-                            <div role="alert" className={cn("flex items-center gap-2 px-3 py-2 text-sm", formErrorBannerClass)}>
-                                <AlertCircle size={13} aria-hidden="true" /> <LocalizedError error={submitError} />
-                            </div>
-                        )}
-                        <div className="flex justify-end gap-3">
-                            <Button type="button" variant="ghost" onClick={onClose} disabled={submitting} className="h-11 px-4 text-sm">{t("Cancel")}</Button>
-                            <Button
-                                type="button"
-                                variant="danger"
-                                onClick={handleDelete}
-                                disabled={submitting}
-                                className="min-w-[100px] justify-center"
-                            >
-                                {submitting ? <><Loader2 size={12} className="animate-spin mr-1.5" aria-hidden="true" />  {t("Deleting...")}</> : t("Delete Shift")}
-                            </Button>
-                        </div>
-                    </div>
+                    <p className="text-sm">{t("This shift has no active students. It will be removed permanently.")}</p>
                 )}
-
-                {/* ── Resolution dialog */}
-                {step === "resolve" && analysis && (
-                    <div className="p-4 space-y-5 sm:p-6">
-
-                        {/* Impact summary */}
-                        <div className={cn("space-y-2 p-4", formSurfaceClass)}>
-                            <div className="flex items-center gap-2 text-sm">
-                                <Users size={14} className="text-[color:var(--ui-tone-info-text)]" />
-                                <span className="font-semibold text-[color:var(--text-primary)]">{t("{studentsInShift} student(s)", { studentsInShift: analysis.studentsInShift })}</span>
-                                <span className={formHelpTextClass}>{t("currently in this shift")}</span>
+                {step === "resolve" && analysis && !editing && (
+                    <>
+                        <div className={cn("space-y-2 p-3 text-sm", formSurfaceClass)}>
+                            <div className="flex flex-wrap justify-between gap-2 font-semibold">
+                                <span>{t("Students affected: {count}", { count: analysis.studentsInShift })}</span>
+                                {choosing && <span>{t("Empty seats elsewhere: {count}", { count: analysis.totalEmptyElsewhere })}</span>}
                             </div>
-                            <p className={cn("text-xs", formHelpTextClass)}>{t("Removing this shift also ends affected bundle allocations on each student's current seat. Reallocation assigns only the selected target shift.")}</p>
-                            <div className={cn("flex items-center gap-2 text-xs", formHelpTextClass)}>
-                                <ArrowRight size={12} />
-                                <span>{t("Empty seats elsewhere: {count}", { count: analysis.totalEmptyElsewhere })}</span>
-                                {analysis.willOverflowBy > 0 && (
-                                    <span className="flex items-center gap-1 text-[color:var(--ui-tone-warning-text)]">
-                                        <AlertTriangle size={11} /> {t("{count} cannot be reallocated", { count: analysis.willOverflowBy })}
-                                    </span>
-                                )}
-                            </div>
+                            <p className={pageSubtleTextClass}>{t("Removing this shift also ends affected bundle allocations on each student's current seat. Reallocation assigns only the selected target shift.")}</p>
+                            {analysis.willOverflowBy > 0 && mode !== "END_ALL" && (
+                                <p className="font-semibold text-[color:var(--ui-tone-warning-text)]">
+                                    {t("{count} cannot be reallocated", { count: analysis.willOverflowBy })}
+                                </p>
+                            )}
                         </div>
 
-                        {analyzeError && (
-                            <div className={cn("flex items-center gap-2 px-3 py-2 text-sm", formWarningBannerClass)}>
-                                <AlertTriangle size={13} /> <LocalizedError error={analyzeError} /> {t("Only “End All” is available.")}
+                        {choosing && (
+                            <div className="space-y-2">
+                                {analysis.shiftsWithEnoughCapacity.length > 0 && (
+                                    <ShiftAction onClick={() => choose("REALLOCATE_BULK")}
+                                        icon={<RefreshCw size={18} />}
+                                        title={t("Move All to One Shift")}
+                                        description={t("All students are moved to a single shift in one step.")}
+                                    />
+                                )}
+                                <ShiftAction onClick={() => choose("REALLOCATE_MANUAL")}
+                                    icon={<Users size={18} />}
+                                    title={t("Assign Per Student")}
+                                    description={t("Choose a target shift individually for each student.")}
+                                />
+                                <ShiftAction onClick={() => choose("RENAME")}
+                                    icon={<Pencil size={18} />}
+                                    title={t("Rename / Retime Instead")}
+                                    description={t("Don't delete — just change the name or time window. Students stay allocated.")}
+                                />
+                                <ShiftAction onClick={() => choose("END_ALL")}
+                                    icon={<Ban size={18} />}
+                                    title={t("End All Allocations")}
+                                    description={t("End seat assignments for this shift and its affected bundles.")}
+                                    danger
+                                />
                             </div>
                         )}
 
-                        {/* Option cards */}
-                        <div className="space-y-2.5">
-
-                            {/* Option A — End All */}
-                            <OptionCard
-                                selected={mode === "END_ALL"}
-                                onClick={() => setMode("END_ALL")}
-                                icon={<Ban size={15} className="text-[color:var(--ui-tone-danger-text)]" />}
-                                title={t("End All Allocations")}
-                                description={t("End seat assignments for this shift and its affected bundles.")}
-                                variant="danger"
-                            >
-                                {mode === "END_ALL" && (
-                                    <p className="mt-2 pl-1 text-xs text-[color:var(--ui-tone-danger-text)]">{t("{studentsInShift} student(s) will lose their seat assignment in this shift.", { studentsInShift: analysis.studentsInShift })}</p>
-                                )}
-                            </OptionCard>
-
-                            {/* Option B — Move All to One Shift (only if enough capacity exists in a single shift) */}
-                            {analysis.shiftsWithEnoughCapacity.length > 0 && (
-                                <OptionCard
-                                    selected={mode === "REALLOCATE_BULK"}
-                                    onClick={() => { setMode("REALLOCATE_BULK"); if (!bulkTargetId) setBulkTargetId(analysis.shiftsWithEnoughCapacity[0]); }}
-                                    icon={<RefreshCw size={15} className="text-[color:var(--ui-tone-success-text)]" />}
-                                    title={t("Move All to One Shift")}
-                                    description={t("All students are moved to a single shift in one step.")}
-                                    variant="success"
-                                >
-                                    {mode === "REALLOCATE_BULK" && (
-                                        <div className="mt-3">
-                                            <label htmlFor="delete-shift-bulk-target" className={cn("mb-1.5 block text-xs", formHelpTextClass)}>{t("Select target shift")}</label>
-                                            <AppSelect
-                                                id="delete-shift-bulk-target"
-                                                value={bulkTargetId}
-                                                onValueChange={setBulkTargetId}
-                                                placeholder={t("Choose a shift…")}
-                                                options={analysis.otherShifts
-                                                    .filter(s => analysis.shiftsWithEnoughCapacity.includes(s.shiftId))
-                                                    .map(s => ({
-                                                        value: s.shiftId,
-                                                        label: `${s.name} — ${s.emptySeats} empty seat${s.emptySeats !== 1 ? "s" : ""}`,
-                                                    }))}
-                                            />
-                                        </div>
-                                    )}
-                                </OptionCard>
-                            )}
-
-                            {/* Option C — Per-student assignment */}
-                            <OptionCard
-                                selected={mode === "REALLOCATE_MANUAL"}
-                                onClick={() => setMode("REALLOCATE_MANUAL")}
-                                icon={<Users size={15} className="text-[color:var(--ui-tone-info-text)]" />}
-                                title={t("Assign Per Student")}
-                                description={t("Choose a target shift individually for each student.")}
-                            >
-                                {mode === "REALLOCATE_MANUAL" && (
-                                    <div className="mt-3 space-y-2">
-                                        {analysis.allocations.map(alloc => {
-                                            const chosenId = manualAssignments[alloc.allocationId] ?? "";
-                                            const chosenShift = analysis.otherShifts.find(s => s.shiftId === chosenId);
-                                            const wouldOverflow = chosenShift
-                                                ? (manualTargetCounts[chosenId] ?? 0) > chosenShift.emptySeats
-                                                : false;
-                                            return (
-                                                <div key={alloc.allocationId} className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                                                    <div className="flex-1 min-w-0">
-                                                        <p className="break-words text-xs font-medium text-[color:var(--text-primary)]">{alloc.studentName}</p>
-                                                        <p className="text-[10px] text-[color:var(--ui-table-subtle)]">{t("Seat")} {alloc.seatLabel}</p>
-                                                    </div>
-                                                    <AppSelect
-                                                        aria-label={`Target shift for ${alloc.studentName}`}
-                                                        value={chosenId}
-                                                        onValueChange={value => setManualAssignments(prev => ({
-                                                            ...prev,
-                                                            [alloc.allocationId]: value,
-                                                        }))}
-                                                        placeholder={t("Select shift…")}
-                                                        options={analysis.otherShifts.map(s => ({
-                                                            value: s.shiftId,
-                                                            label: `${s.name} (${s.emptySeats} empty)`,
-                                                            disabled: !alloc.eligibleTargetShiftIds.includes(s.shiftId),
-                                                        }))}
-                                                        containerClassName="w-full sm:min-w-[160px] sm:w-auto"
-                                                        className={cn(
-                                                            "px-2 py-1.5 text-xs sm:min-w-[160px]",
-                                                            wouldOverflow && "border-[color:var(--ui-form-error-border)] focus-visible:border-[color:var(--ui-form-error-focus-border)]"
-                                                        )}
-                                                    />
-                                                </div>
-                                            );
-                                        })}
-                                        {manualOverflow && (
-                                            <p role="alert" className="mt-1 flex items-center gap-1 text-xs text-[color:var(--ui-tone-danger-text)]">
-                                                <AlertTriangle size={11} aria-hidden="true" />  {t("One or more shifts would overflow. Reassign those students.")}</p>
-                                        )}
-                                    </div>
-                                )}
-                            </OptionCard>
-
-                            {/* Option D — Rename / Retime Instead */}
-                            <OptionCard
-                                selected={mode === "RENAME"}
-                                onClick={() => setMode("RENAME")}
-                                icon={<Pencil size={15} className={pageMutedTextClass} />}
-                                title={t("Rename / Retime Instead")}
-                                description={t("Don't delete — just change the name or time window. Students stay allocated.")}
-                            >
-                                {mode === "RENAME" && (() => {
-                                    const renameOverlapWith = getRenameOverlap();
+                        {mode === "REALLOCATE_BULK" && (
+                            <AppSelect id="delete-shift-bulk-target" label={t("Select target shift")}
+                                disabled={submitting} value={bulkTargetId} onValueChange={setBulkTargetId}
+                                placeholder={t("Choose a shift…")} menuClassName="ui-shift-target-menu"
+                                options={analysis.otherShifts.filter(s => analysis.shiftsWithEnoughCapacity.includes(s.shiftId)).map(targetOption)}
+                            />
+                        )}
+                        {mode === "END_ALL" && (
+                            <p className={cn("p-3 text-sm font-semibold", formWarningBannerClass)}>
+                                {t("{studentsInShift} student(s) will lose their seat assignment in this shift.", { studentsInShift: analysis.studentsInShift })}
+                            </p>
+                        )}
+                        {mode === "REALLOCATE_MANUAL" && (
+                            <div role="status" className="space-y-1 text-sm font-semibold">
+                                <p>{t("Shifts selected for {count} of {total}", {
+                                    count: analysis.allocations.filter(a => manualAssignments[a.allocationId]).length,
+                                    total: analysis.allocations.length,
+                                })}</p>
+                                {manualOverflow && <p className="text-[color:var(--ui-tone-danger-text)]">
+                                    {t("One or more shifts would overflow. Reassign those students.")}
+                                </p>}
+                            </div>
+                        )}
+                        {mode && (
+                            <ul className="divide-y divide-[color:var(--ui-form-input-border)]">
+                                {analysis.allocations.map(alloc => {
+                                    const chosenId = manualAssignments[alloc.allocationId] ?? "";
+                                    const target = analysis.otherShifts.find(s => s.shiftId === chosenId);
+                                    const full = target && manualTargetCounts[chosenId] > target.emptySeats;
                                     return (
-                                        <div className="mt-3 space-y-3">
-                                            <div>
-                                                <label htmlFor="rename-shift-name" className={cn("mb-1 block text-xs", formHelpTextClass)}>{t("New name")}</label>
-                                                <input
-                                                    id="rename-shift-name"
-                                                    type="text"
-                                                    value={renameName}
-                                                    onChange={e => { setRenameName(e.target.value); setSubmitError(null); }}
-                                                    onBlur={() => markTouched("renameName")}
-                                                    className={cn(formControlClass, "px-3 py-2 text-sm", fieldErrorClass(renameNameError))}
-                                                    {...fieldErrorProps("rename-shift-name-error", renameNameError)}
+                                        <li key={alloc.allocationId} className="space-y-2 py-2">
+                                            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                                                <strong>{alloc.studentName}</strong>
+                                                <span className={pageMutedTextClass}>{t("Seat {label}", { label: alloc.seatLabel })}</span>
+                                            </div>
+                                            {mode === "REALLOCATE_MANUAL" && (alloc.eligibleTargetShiftIds.length ? (
+                                                <AppSelect
+                                                    aria-label={t("Target shift for {name}", { name: alloc.studentName })}
+                                                    value={chosenId} disabled={submitting}
+                                                    onValueChange={value => setManualAssignments(prev => ({
+                                                        ...prev, [alloc.allocationId]: value,
+                                                    }))}
+                                                    placeholder={t("Select shift…")}
+                                                    options={analysis.otherShifts.map(s => ({
+                                                        ...targetOption(s), disabled: !alloc.eligibleTargetShiftIds.includes(s.shiftId),
+                                                    }))}
+                                                    menuClassName="ui-shift-target-menu"
+                                                    error={full ? t("Choose another shift. This one is over capacity.") : undefined}
                                                 />
-                                                <FieldError id="rename-shift-name-error" error={renameNameError} />
-                                            </div>
-                                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                                <div>
-                                                    <label htmlFor="rename-shift-start-time" className={cn("mb-1 block text-xs", formHelpTextClass)}>{t("Start time")}</label>
-                                                    <input
-                                                        id="rename-shift-start-time"
-                                                        type="time"
-                                                        value={renameStart}
-                                                        onChange={e => { setRenameStart(e.target.value); markTouched("renameTimePair"); markTouched("renameOverlap"); }}
-                                                        onBlur={() => markTouched("renameStart")}
-                                                        className={cn(formControlClass, "px-3 py-2 text-sm", fieldErrorClass(renameStartError || renameTimePairError || renameOverlapError))}
-                                                        {...fieldErrorProps("rename-shift-time-error", renameTimeGroupError)}
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <label htmlFor="rename-shift-end-time" className={cn("mb-1 block text-xs", formHelpTextClass)}>{t("End time")}</label>
-                                                    <input
-                                                        id="rename-shift-end-time"
-                                                        type="time"
-                                                        value={renameEnd}
-                                                        onChange={e => { setRenameEnd(e.target.value); markTouched("renameTimePair"); markTouched("renameOverlap"); }}
-                                                        onBlur={() => markTouched("renameEnd")}
-                                                        className={cn(formControlClass, "px-3 py-2 text-sm", fieldErrorClass(renameEndError || renameTimePairError || renameOverlapError))}
-                                                        {...fieldErrorProps("rename-shift-time-error", renameTimeGroupError)}
-                                                    />
-                                                </div>
-                                            </div>
-                                            <FieldError id="rename-shift-time-error" error={renameTimeGroupError} />
-                                            {renameOverlapWith && (
-                                                <div role="alert" className={cn("flex items-center gap-2 px-3 py-2 text-xs", formWarningBannerClass)}>
-                                                    <AlertTriangle size={13} aria-hidden="true" />
-                                                    <span>{t("Time overlaps with “{name}” ({startTime} – {endTime}). Adjust the times before saving.", { name: renameOverlapWith.name, startTime: renameOverlapWith.startTime ?? "", endTime: renameOverlapWith.endTime ?? "" })}</span>
-                                                </div>
-                                            )}
-                                            {/* Expose overlap state to the footer via a data attribute trick:
-                                                We rely on the parent computing this via a sibling IIFE — see footer button below. */}
-                                        </div>
+                                            ) : <p className="text-sm text-[color:var(--ui-tone-warning-text)]">{t("No eligible shift for this student.")}</p>)}
+                                        </li>
                                     );
-                                })()}
-                            </OptionCard>
-                        </div>
+                                })}
+                            </ul>
+                        )}
+                    </>
+                )}
 
-                        {/* Submit error */}
-                        {submitError && (
-                            <div role="alert" className={cn("flex items-center gap-2 px-3 py-2 text-sm", formErrorBannerClass)}>
-                                <AlertCircle size={13} aria-hidden="true" /> <LocalizedError error={submitError} />
+                {editing && (
+                    <fieldset className="space-y-3" disabled={submitting}>
+                        <legend className="mb-2 text-sm">{t("Don't delete — just change the name or time window. Students stay allocated.")}</legend>
+                        <div>
+                            <label htmlFor="rename-shift-name" className={cn("mb-1 block text-xs", formHelpTextClass)}>{t("New name")}</label>
+                            <input
+                                id="rename-shift-name"
+                                type="text"
+                                value={renameName}
+                                onChange={e => { setRenameName(e.target.value); setSubmitError(null); }}
+                                onBlur={() => markTouched("renameName")}
+                                className={cn(formControlClass, "px-3 py-2 text-sm", fieldErrorClass(renameNameError))}
+                                {...fieldErrorProps("rename-shift-name-error", renameNameError)}
+                            />
+                            <FieldError id="rename-shift-name-error" error={renameNameError} />
+                        </div>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div>
+                                <label htmlFor="rename-shift-start-time" className={cn("mb-1 block text-xs", formHelpTextClass)}>{t("Start time")}</label>
+                                <input
+                                    id="rename-shift-start-time"
+                                    type="time"
+                                    value={renameStart}
+                                    onChange={e => { setRenameStart(e.target.value); markTouched("renameTimePair"); markTouched("renameOverlap"); }}
+                                    onBlur={() => markTouched("renameStart")}
+                                    className={cn(formControlClass, "px-3 py-2 text-sm", fieldErrorClass(renameStartError || renameTimePairError || renameOverlapError))}
+                                    {...fieldErrorProps("rename-shift-time-error", renameTimeGroupError)}
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="rename-shift-end-time" className={cn("mb-1 block text-xs", formHelpTextClass)}>{t("End time")}</label>
+                                <input
+                                    id="rename-shift-end-time"
+                                    type="time"
+                                    value={renameEnd}
+                                    onChange={e => { setRenameEnd(e.target.value); markTouched("renameTimePair"); markTouched("renameOverlap"); }}
+                                    onBlur={() => markTouched("renameEnd")}
+                                    className={cn(formControlClass, "px-3 py-2 text-sm", fieldErrorClass(renameEndError || renameTimePairError || renameOverlapError))}
+                                    {...fieldErrorProps("rename-shift-time-error", renameTimeGroupError)}
+                                />
+                            </div>
+                        </div>
+                        <FieldError id="rename-shift-time-error" error={renameTimeGroupError} />
+                        {renameOverlapWith && (
+                            <div role="alert" className={cn("flex items-center gap-2 px-3 py-2 text-xs", formWarningBannerClass)}>
+                                <AlertTriangle size={13} aria-hidden="true" />
+                                <span>{t("Time overlaps with “{name}” ({startTime} – {endTime}). Adjust the times before saving.", { name: renameOverlapWith.name, startTime: renameOverlapWith.startTime ?? "", endTime: renameOverlapWith.endTime ?? "" })}</span>
                             </div>
                         )}
-
-                        {/* Footer actions */}
-                        <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
-                            <Button type="button" variant="ghost" onClick={onClose} disabled={submitting} className="h-11 px-4 text-sm">
-                                {t("Cancel")}</Button>
-                            {mode === "RENAME" ? (
-                                <Button
-                                    type="button"
-                                    onClick={handleRename}
-                                    disabled={submitting}
-                                    className="min-h-11 min-w-[130px] justify-center px-4 text-sm"
-                                >
-                                    {submitting ? <><Loader2 size={12} className="animate-spin mr-1.5" aria-hidden="true" />{t("Saving...")}</> : t("Save Changes")}
-                                </Button>
-                            ) : (
-                                <Button
-                                    type="button"
-                                    variant="danger"
-                                    onClick={handleDelete}
-                                    disabled={
-                                        submitting ||
-                                        (mode === "REALLOCATE_BULK" && !bulkTargetId) ||
-                                        (mode === "REALLOCATE_MANUAL" && (!manualValid || manualOverflow))
-                                    }
-                                    className="min-w-[130px] justify-center"
-                                >
-                                    {submitting
-                                        ? <><Loader2 size={12} className="animate-spin mr-1.5" aria-hidden="true" />{t("Processing...")}</>
-                                        : mode === "END_ALL" ? t("End All & Delete")
-                                            : mode === "REALLOCATE_BULK" ? t("Move All & Delete")
-                                                : t("Assign & Delete")
-                                    }
-                                </Button>
-                            )}
-                        </div>
+                    </fieldset>
+                )}
+                {submitError && (
+                    <div role="alert" ref={errorBanner} tabIndex={-1} className={cn("p-3 text-sm", formErrorBannerClass)}>
+                        <LocalizedError error={submitError} />
                     </div>
                 )}
+            </div>
         </Dialog>
     );
 }
 
-// ─── Option Card helper ─────────────────────────────────────────────────────────
-
-interface OptionCardProps {
-    selected: boolean;
-    onClick: () => void;
-    icon: React.ReactNode;
+function ShiftAction({ title, description, icon, onClick, danger }: {
     title: string;
     description: string;
-    variant?: "danger" | "success";
-    children?: React.ReactNode;
-}
-
-function OptionCard({ selected, onClick, icon, title, description, variant, children }: OptionCardProps) {
-    const selectedSurface = variant === "danger"
-        ? "border-[color:var(--ui-tone-danger-border)] bg-[color:var(--ui-tone-danger-bg)]"
-        : variant === "success"
-            ? "border-[color:var(--ui-tone-success-border)] bg-[color:var(--ui-tone-success-bg)]"
-            : "border-[color:var(--ui-tone-info-border)] bg-[color:var(--ui-tone-info-bg)]";
-
+    icon: React.ReactNode;
+    onClick: () => void;
+    danger?: boolean;
+}) {
     return (
-        <div
-            className={cn(
-                "p-4 transition-all",
-                selected ? cn("rounded-[var(--ui-radius-control)] border", selectedSurface) : cn(pageInsetSurfaceClass, pageInsetHoverClass)
-            )}
-        >
-            <button
-                type="button"
-                onClick={onClick}
-                aria-pressed={selected}
-                className="flex min-h-11 w-full items-start gap-3 rounded-[var(--ui-radius-control)] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ui-focus-ring)]"
-            >
-                <div className="mt-0.5 shrink-0" aria-hidden="true">{icon}</div>
-                <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-[color:var(--text-primary)]">{title}</p>
-                    <p className={cn("mt-0.5 text-xs leading-relaxed", pageSubtleTextClass)}>{description}</p>
-                </div>
-                <span aria-hidden="true" className={cn(
-                    "w-4 h-4 rounded-full border shrink-0 mt-0.5 transition-all flex items-center justify-center",
-                    selected ? "border-[color:var(--ui-form-accent)] bg-[color:var(--ui-form-accent)]" : "border-[color:var(--ui-form-input-border)]"
-                )}>
-                    {selected && <span className="h-1.5 w-1.5 rounded-full bg-[color:var(--bg-app)]" />}
-                </span>
-            </button>
-            {children}
-        </div>
+        <button type="button" onClick={onClick}
+            className={cn("flex w-full items-center gap-3 p-3 text-left", pageInsetSurfaceClass, pageInsetHoverClass,
+                danger && "text-[color:var(--ui-tone-danger-text)]")}>
+            <span aria-hidden="true">{icon}</span>
+            <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">{title}</span>
+                <span className={cn("mt-1 block text-sm", pageSubtleTextClass)}>{description}</span>
+            </span>
+            <ArrowRight aria-hidden="true" size={16} className="shrink-0" />
+        </button>
     );
 }
 
@@ -945,7 +867,7 @@ function OptionCard({ selected, onClick, icon, title, description, variant, chil
 type RowAction = RowActionsMenuItem;
 
 function RowActions({ actions }: { actions: RowAction[] }) {
-    return <RowActionsMenu actions={actions} menuWidthClassName="w-40" />;
+    return <RowActionsMenu actions={actions} menuWidthClassName="w-40" menuClassName="ui-shift-actions-menu" />;
 }
 
 // ─── Type Picker Dialog ────────────────────────────────────────────────────────
@@ -966,7 +888,7 @@ function TypePickerDialog({ isOpen, onClose, onSelect }: TypePickerDialogProps) 
             onClose={onClose}
             title={t("What type of shift?")}
             description={t("Select the kind of allocation window to create.")}
-            className="max-w-md"
+            className="max-w-md ui-shift-types"
             density="compact"
             languagePlacement="header"
         >
@@ -1043,6 +965,8 @@ function MultiShiftDialog({ isOpen, mode, initial, branchId, primaryShifts, exis
 
     // Validation
     const selectedSorted = [...selectedShiftIds].sort().join(",");
+    const hasChanges = name !== (initial?.name ?? "") || price !== String(initial?.price ?? 0)
+        || selectedSorted !== (initial?.components ?? []).map(c => c.shiftId).sort().join(",");
     const duplicateCombo = existingMultiShifts.find(ms => {
         if (ms.id === initial?.id) return false;
         return [...ms.components].map(c => c.shiftId).sort().join(",") === selectedSorted;
@@ -1126,7 +1050,7 @@ function MultiShiftDialog({ isOpen, mode, initial, branchId, primaryShifts, exis
             title={mode === "add" ? t("Add multi-shift") : t("Edit multi-shift")}
             description={t("Bundle two or more primary shifts under one monthly price.")}
             closeDisabled={loading}
-            className="max-w-md"
+            className="max-w-md ui-mobile-form ui-seat-flow ui-shift-form"
             density="compact"
             languagePlacement="header"
             footer={(
@@ -1143,7 +1067,7 @@ function MultiShiftDialog({ isOpen, mode, initial, branchId, primaryShifts, exis
                 </>
             )}
         >
-                <div className="space-y-5" aria-describedby={error ? "multi-shift-submit-error" : undefined}>
+                <div className="space-y-5" data-workspace-editor data-workspace-dirty={hasChanges} aria-describedby={error ? "multi-shift-submit-error" : undefined}>
                     <div className="space-y-1.5">
                         <label htmlFor="multi-shift-name" className={formCompactLabelClass}>{t("Bundle name *")}</label>
                         <input
@@ -1151,7 +1075,7 @@ function MultiShiftDialog({ isOpen, mode, initial, branchId, primaryShifts, exis
                             type="text"
                             value={name}
                             onChange={e => { setName(e.target.value); setError(null); }}
-                            onBlur={() => markTouched("name")}
+                            onBlur={() => { if (name !== (initial?.name ?? "")) markTouched("name"); }}
                             placeholder={t("e.g. Full Time")}
                             data-dialog-initial-focus
                             className={cn(formControlClass, "px-4 py-2.5 text-sm", fieldErrorClass(nameError))}
@@ -1183,12 +1107,15 @@ function MultiShiftDialog({ isOpen, mode, initial, branchId, primaryShifts, exis
 
                     <div role="group" aria-labelledby="multi-shift-components-label" aria-describedby={componentsError ? "multi-shift-components-error" : undefined} className="space-y-2.5">
                         <p id="multi-shift-components-label" className={cn("block", formCompactLabelClass)}>{t("Component shifts *")}</p>
-                        <div className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto pr-1">
+                        <div className="ui-shift-components grid max-h-48 grid-cols-1 gap-2 overflow-y-auto pr-1">
                             {primaryShifts.map(s => (
                                 <button
                                     key={s.id}
                                     type="button"
-                                    onClick={() => toggleShift(s.id)}
+                                    onClick={event => {
+                                        toggleShift(s.id);
+                                        notifyWorkspaceEdit(event.currentTarget);
+                                    }}
                                     aria-pressed={selectedShiftIds.includes(s.id)}
                                     className={cn(
                                         "flex cursor-pointer items-center justify-between rounded-[var(--ui-radius-control)] border px-3 py-2 text-left transition-all",
@@ -1258,7 +1185,8 @@ function ShiftsContent({
     const targetShiftId = searchParams.get("shiftId");
     const waitingListPath = `/branch/${branchId}/desk/waiting-list`;
     const shiftQueue = (shift: Shift) => showWaitingList && (
-        <Link href={waitingListPath + "?shift=" + encodeURIComponent(shift.id)} className="inline-flex min-h-9 items-center text-sm font-medium underline underline-offset-4">
+        <Link href={waitingListPath + "?shift=" + encodeURIComponent(shift.id)} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
+            aria-label={t.owned("Shift waiting list") + " · " + shift.name}>
             {t.owned("Shift waiting list")}
         </Link>
     );
@@ -1327,7 +1255,7 @@ function ShiftsContent({
     useEffect(() => {
         if (loading || !targetShiftId) return;
 
-        const desktop = window.matchMedia("(min-width: 768px)").matches;
+        const desktop = window.matchMedia("(min-width: 1024px)").matches;
         const destinationIds = desktop
             ? [`shift-row-${targetShiftId}`, `shift-card-${targetShiftId}`]
             : [`shift-card-${targetShiftId}`, `shift-row-${targetShiftId}`];
@@ -1437,109 +1365,66 @@ function ShiftsContent({
         },
     ];
 
+    const records = [...shifts, ...multiShifts];
+    const shiftsById = new Map(shifts.map(shift => [shift.id, shift]));
+    const shiftKind = (record: Shift | MultiShift) =>
+        "components" in record ? t("Multi-shift") : record.isReserved ? t("Reserved shift") : t("Primary");
+    const timeWindow = (slot: Pick<Shift, "startTime" | "endTime">) =>
+        slot.startTime && slot.endTime ? `${slot.startTime} – ${slot.endTime}` : t("No time limit");
+
+    const renderTimings = (record: Shift | MultiShift) => (
+        <div className="capacity-shift-lines">
+            {"components" in record ? record.components.map(slot => {
+                const primary = shiftsById.get(slot.shiftId);
+                return (
+                    <div className="capacity-shift-window" key={slot.shiftId}>
+                        <span>{primary?.name ?? slot.shiftName}</span>
+                        <span>{timeWindow(primary ?? slot)}</span>
+                    </div>
+                );
+            }) : <span className="capacity-time">{timeWindow(record)}</span>}
+        </div>
+    );
+
+    const renderActions = (record: Shift | MultiShift) => showManageActions ? (
+        <RowActions actions={"components" in record ? multiShiftActions(record) : primaryShiftActions(record)} />
+    ) : (
+        <span className="capacity-kind" title={shiftManageHelpText}>{t("View only")}</span>
+    );
+
     const shiftCards = (
-        <div className="grid gap-4">
-            {shifts.map(shift => (
-                <div
-                    key={shift.id}
-                    id={`shift-card-${shift.id}`}
-                    tabIndex={targetShiftId === shift.id ? -1 : undefined}
-                    aria-current={targetShiftId === shift.id ? "true" : undefined}
-                    aria-label={targetShiftId === shift.id ? `${shift.name}, selected search result` : undefined}
-                    className={cn(
-                        "ui-panel--compact p-4 transition-colors hover:border-[color:var(--ui-card-hover-border)]",
-                        targetShiftId === shift.id && "bg-[color:var(--ui-tone-info-bg)] outline outline-2 outline-[color:var(--ui-focus-ring)]"
-                    )}
+        <div className="ui-shift-cards capacity-shifts">
+            {records.map(record => (
+                <article
+                    key={record.id}
+                    id={`shift-card-${record.id}`}
+                    tabIndex={targetShiftId === record.id ? -1 : undefined}
+                    aria-current={targetShiftId === record.id ? "true" : undefined}
+                    aria-label={targetShiftId === record.id ? `${record.name}, selected search result` : undefined}
+                    className="ui-panel--compact capacity-shift"
                 >
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                            <p className="break-words font-semibold text-[color:var(--text-primary)]">{shift.name}</p>
-                            {shiftQueue(shift)}
-                            <div className="mt-2">
-                                <Badge variant="cyan">
-                                    {t("PRIMARY")}</Badge>
-                            </div>
+                    <header>
+                        <div>
+                            <h2>{record.name}</h2>
+                            <p className="capacity-kind">{shiftKind(record)}</p>
+                            {!("components" in record) && shiftQueue(record)}
                         </div>
-                        {showManageActions ? (
-                            <RowActions actions={primaryShiftActions(shift)} />
-                        ) : (
-                            <span className={cn("text-xs", pageSubtleTextClass)} title={shiftManageHelpText}>
-                                {t("View only")}</span>
-                        )}
+                        {renderActions(record)}
+                    </header>
+                    <div className="capacity-shift-details">
+                        {renderTimings(record)}
+                        <p className="capacity-plan-price">
+                            <strong>{formatPrice(record.price)}</strong>
+                            <span>{t("Monthly fee")}</span>
+                        </p>
                     </div>
-
-                    <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                        <div className="min-w-0">
-                            <div className={cn("text-xs", pageSubtleTextClass)}>{t("Time Window")}</div>
-                            <div className={cn("mt-1 whitespace-nowrap tabular-nums", pageMutedTextClass)}>
-                                {shift.startTime && shift.endTime ? (
-                                    <span className="text-sm tabular-nums">{shift.startTime} - {shift.endTime}</span>
-                                ) : (
-                                    <span className={cn("text-xs italic", pageSubtleTextClass)}>{t("No time limit")}</span>
-                                )}
-                            </div>
-                        </div>
-                        <div className="min-w-0">
-                            <div className={cn("text-xs", pageSubtleTextClass)}>{t("Monthly student fee")}</div>
-                            <div className="mt-1 font-semibold text-[color:var(--text-primary)]">{formatPrice(shift.price)}</div>
-                        </div>
-                    </div>
-                </div>
-            ))}
-
-            {multiShifts.map(ms => (
-                <div
-                    key={ms.id}
-                    id={`shift-card-${ms.id}`}
-                    tabIndex={targetShiftId === ms.id ? -1 : undefined}
-                    aria-current={targetShiftId === ms.id ? "true" : undefined}
-                    aria-label={targetShiftId === ms.id ? `${ms.name}, selected search result` : undefined}
-                    className={cn(
-                        "ui-panel--compact p-4 transition-colors hover:border-[color:var(--ui-card-hover-border)]",
-                        targetShiftId === ms.id && "bg-[color:var(--ui-tone-info-bg)] outline outline-2 outline-[color:var(--ui-focus-ring)]"
-                    )}
-                >
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                            <p className="break-words font-semibold text-[color:var(--text-primary)]">{ms.name}</p>
-                            <div className="mt-2">
-                                <Badge variant="purple">
-                                    {t("MULTI-SHIFT")}</Badge>
-                            </div>
-                        </div>
-                        {showManageActions ? (
-                            <RowActions actions={multiShiftActions(ms)} />
-                        ) : (
-                            <span className={cn("text-xs", pageSubtleTextClass)} title={shiftManageHelpText}>
-                                {t("View only")}</span>
-                        )}
-                    </div>
-
-                    <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                        <div className="min-w-0">
-                            <div className={cn("text-xs", pageSubtleTextClass)}>{t("Included timings")}</div>
-                            <div className={cn("mt-1 text-xs", pageMutedTextClass)}>{t("{count} combined", { count: ms.components.length })}</div>
-                        </div>
-                        <div className="min-w-0">
-                            <div className={cn("text-xs", pageSubtleTextClass)}>{t("Monthly student fee")}</div>
-                            <div className="mt-1 font-semibold text-[color:var(--text-primary)]">{formatPrice(ms.price)}</div>
-                        </div>
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                        {ms.components.map(c => (
-                            <span key={c.shiftId} className="rounded border border-[color:var(--ui-form-surface-border)] bg-[color:var(--ui-form-surface-bg)] px-2 py-1 text-xs text-[color:var(--text-secondary)]">
-                                {c.shiftName}
-                            </span>
-                        ))}
-                    </div>
-                </div>
+                </article>
             ))}
         </div>
     );
 
     return (
-        <PageShell className="relative">
+        <PageShell className="ui-shifts-page relative">
             <header className="ui-record-header flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 <div className="min-w-0">
                     <p className={pageEyebrowClass}>{t("Branch setup")}</p>
@@ -1548,7 +1433,9 @@ function ShiftsContent({
                         {t("Keep allocation windows simple: primary shifts first, multi-shift bundles only when students need combined access.")}</p>
                 </div>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                    <span className={pageMetaPillClass}>{t("{count} primary / {count2} bundle(s)", { count: shifts.length, count2: multiShifts.length })}</span>
+                    <span className="capacity-tally">
+                        {t("Primary shifts")} {shifts.length} · {t("Multi-shifts")} {multiShifts.length}
+                    </span>
                     {showWaitingList && <Link className={appActionClassName()} href={waitingListPath}>{t.owned("Shift waiting list")}</Link>}
                     {showManageActions && (
                         <AppButton
@@ -1596,109 +1483,40 @@ function ShiftsContent({
                 </div>
             ) : (
                 <>
-                <div className="md:hidden">{shiftCards}</div>
-                <AppPanel density="compact" padding="none" title={t("Branch shifts")} className="hidden md:block">
+                <div className="lg:hidden">{shiftCards}</div>
+                <AppPanel density="compact" padding="none" title={t("Branch shifts")} className="hidden lg:block">
                     <div
                         className="w-full overflow-x-auto"
                         role="region"
                         aria-label={t("Branch shifts")}
                         tabIndex={0}
                     >
-                    <table className="ui-table--compact w-full min-w-[54rem] text-left text-sm">
+                    <table className="ui-table--compact capacity-table capacity-shifts-table w-full text-left">
                         <caption className="sr-only">{t("Primary shifts and multi-shift bundles for this branch")}</caption>
                         <thead className={pageTableHeadClass}>
                             <tr className="border-b border-[color:var(--ui-table-divider)] text-[color:var(--ui-table-muted)]">
                                 <th scope="col" className="px-6 py-4 font-semibold">{t("Shift Name")}</th>
                                 <th scope="col" className="px-6 py-4 font-semibold">{t("Type")}</th>
                                 <th scope="col" className="px-6 py-4 font-semibold">{t("Time Window")}</th>
-                                <th scope="col" className="px-6 py-4 font-semibold">{t("Monthly student fee")}</th>
+                                <th scope="col" className="px-6 py-4 text-right font-semibold">{t("Monthly student fee")}</th>
                                 <th scope="col" className="px-6 py-4 text-right font-semibold">{t("Actions")}</th>
                             </tr>
                         </thead>
                         <tbody className={pageTableBodyDividerClass}>
-                            {/* Primary Shifts */}
-                            {shifts.map(shift => (
+                            {records.map(record => (
                                 <tr
-                                    key={shift.id}
-                                    id={`shift-row-${shift.id}`}
-                                    tabIndex={targetShiftId === shift.id ? -1 : undefined}
-                                    aria-current={targetShiftId === shift.id ? "true" : undefined}
-                                    aria-label={targetShiftId === shift.id ? `${shift.name}, selected search result` : undefined}
-                                    className={cn(
-                                        "group",
-                                        pageTableRowClass,
-                                        targetShiftId === shift.id && "bg-[color:var(--ui-tone-info-bg)] outline outline-2 outline-[color:var(--ui-focus-ring)]"
-                                    )}
+                                    key={record.id}
+                                    id={`shift-row-${record.id}`}
+                                    tabIndex={targetShiftId === record.id ? -1 : undefined}
+                                    aria-current={targetShiftId === record.id ? "true" : undefined}
+                                    aria-label={targetShiftId === record.id ? `${record.name}, selected search result` : undefined}
+                                    className={pageTableRowClass}
                                 >
-                                    <th scope="row" className="px-6 py-4 text-left font-medium text-[color:var(--ui-table-text)]"><div>{shift.name}</div>{shiftQueue(shift)}</th>
-                                    <th scope="row" className="px-6 py-4 text-left font-normal">
-                                        <Badge variant="cyan">
-                                            {t("PRIMARY")}</Badge>
-                                    </th>
-                                    <td className="px-6 py-4 text-[color:var(--ui-table-muted)]">
-                                        {shift.startTime && shift.endTime ? (
-                                            <span className="font-mono flex items-center gap-1.5">
-                                                <Clock size={12} className="text-[color:var(--ui-table-subtle)]" />
-                                                {shift.startTime} - {shift.endTime}
-                                            </span>
-                                        ) : (
-                                            <span className="text-xs italic text-[color:var(--ui-table-subtle)]">{t("No time limit")}</span>
-                                        )}
-                                    </td>
-                                    <td className="px-6 py-4 text-right font-medium tabular-nums text-[color:var(--ui-table-text)]">{formatPrice(shift.price)}</td>
-                                    <td className="px-6 py-4 text-right">
-                                        {showManageActions ? (
-                                            <RowActions actions={primaryShiftActions(shift)} />
-                                        ) : (
-                                            <span className="text-xs text-[color:var(--ui-table-subtle)]" title={shiftManageHelpText}>
-                                                {t("View only")}</span>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-
-                            {/* Multi Shifts */}
-                            {multiShifts.map(ms => (
-                                <tr
-                                    key={ms.id}
-                                    id={`shift-row-${ms.id}`}
-                                    tabIndex={targetShiftId === ms.id ? -1 : undefined}
-                                    aria-current={targetShiftId === ms.id ? "true" : undefined}
-                                    aria-label={targetShiftId === ms.id ? `${ms.name}, selected search result` : undefined}
-                                    className={cn(
-                                        "group",
-                                        pageTableRowClass,
-                                        targetShiftId === ms.id && "bg-[color:var(--ui-tone-info-bg)] outline outline-2 outline-[color:var(--ui-focus-ring)]"
-                                    )}
-                                >
-                                    <th scope="row" className="px-6 py-4 text-left font-normal">
-                                        <div className="flex flex-col">
-                                            <span className="font-medium text-[color:var(--ui-table-text)]">{ms.name}</span>
-                                            <div className="flex flex-wrap gap-1 mt-1">
-                                                {ms.components.map(c => (
-                                                    <span key={c.shiftId} className="rounded border border-[color:var(--ui-table-border)] bg-[color:var(--ui-table-action-bg)] px-1.5 py-0.5 text-[9px] text-[color:var(--ui-table-muted)]">
-                                                        {c.shiftName}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    </th>
-                                    <td className="px-6 py-4">
-                                        <Badge variant="purple">
-                                            {t("MULTI-SHIFT")}</Badge>
-                                    </td>
-                                    <td className="px-6 py-4">
-                                        <span className="text-xs text-[color:var(--ui-table-subtle)]">{t("{count} slots combined", { count: ms.components.length })}</span>
-                                    </td>
-                                    <td className="px-6 py-4 text-right font-medium tabular-nums text-[color:var(--ui-table-text)]">{formatPrice(ms.price)}</td>
-                                    <td className="px-6 py-4 text-right">
-                                        {showManageActions ? (
-                                            <RowActions actions={multiShiftActions(ms)} />
-                                        ) : (
-                                            <span className="text-xs text-[color:var(--ui-table-subtle)]" title={shiftManageHelpText}>
-                                                {t("View only")}</span>
-                                        )}
-                                    </td>
+                                    <th scope="row"><div>{record.name}</div>{!("components" in record) && shiftQueue(record)}</th>
+                                    <td>{shiftKind(record)}</td>
+                                    <td>{renderTimings(record)}</td>
+                                    <td className="text-right"><strong>{formatPrice(record.price)}</strong></td>
+                                    <td className="text-right">{renderActions(record)}</td>
                                 </tr>
                             ))}
                         </tbody>

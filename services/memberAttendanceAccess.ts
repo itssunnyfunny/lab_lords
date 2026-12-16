@@ -8,6 +8,9 @@ import { EntitlementService } from "./entitlement.service";
 export class MemberAttendanceUnavailable extends Error {
     constructor() { super("This attendance link is unavailable. Ask the desk for help."); }
 }
+export class AttendanceLinkConflict extends Error {
+    constructor() { super("The account status changed. Check the latest status before trying again."); }
+}
 const unavailable = () => new MemberAttendanceUnavailable();
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -70,8 +73,16 @@ export async function manageAttendanceLink(actorId: string, branchId: string, in
         const student = await tx.student.findFirst({ where: { id: data.studentId, branchId }, select: { status: true } });
         if (!student) throw unavailable();
         if (data.kind === "REVOKE") {
-            await tx.studentAttendanceLink.updateMany({ where: { studentId: data.studentId, branchId },
-                data: { managedById: actorId, memberUserId: null, inviteHash: null, inviteExpiresAt: null } });
+            // A claim and a cancellation compete for the same pending row. Keep the
+            // confirmed intent in the write predicate, including on transaction retry.
+            const pending = data.expectedStatus === "pending";
+            const result = await tx.studentAttendanceLink.updateMany({
+                where: { studentId: data.studentId, branchId, ...(pending
+                    ? { memberUserId: null, inviteHash: { not: null }, inviteExpiresAt: { gt: new Date() } }
+                    : { memberUserId: { not: null } }) },
+                data: { managedById: actorId, inviteHash: null, inviteExpiresAt: null, ...(!pending && { memberUserId: null }) },
+            });
+            if (result.count !== 1) throw new AttendanceLinkConflict();
             return { revoked: true };
         }
         const existing = await tx.studentAttendanceLink.findUnique({ where: { studentId: data.studentId } });

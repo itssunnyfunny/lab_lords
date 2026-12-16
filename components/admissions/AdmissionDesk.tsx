@@ -1,13 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { appActionClassName } from "@/components/ui/AppButton";
 import { AppButton, Dialog } from "@/components/ui";
+import { AppSelect } from "@/components/ui/AppSelect";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { formErrorBannerClass, formSuccessBannerClass } from "@/components/ui/formSurface";
 import { SeatPicker } from "@/components/allocations/SeatPicker";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { FORM_LIMITS } from "@/lib/formValidation";
 import { getBranchCapabilityDecision } from "@/lib/branchCapabilities";
-import { reviewedContact, type ApplicationRow, type IntakeCommand, type IntakeDesk } from "@/lib/admissionIntake";
+import { intakeFieldKeys, reviewedContact, type ApplicationRow, type IntakeCommand, type IntakeDesk } from "@/lib/admissionIntake";
+import { useBasicDraft } from "@/components/basic/BasicDrafts";
 import { IntakeFormSettings } from "./IntakeFormSettings";
 import { intakeControl } from "./IntakeApplicantFields";
 import type { BranchAccess } from "@/types";
@@ -47,17 +52,25 @@ function IntakePoster({ code }: { code: string }) {
         <a href={link} target="_blank" rel="noopener noreferrer" className={appActionClassName("primary")}>{t("Open student form")}</a></div>;
 }
 
-function AdmissionDesk({ access, onClose, onChanged, disabled }: Props & { onClose: () => void }) {
-    const t = useTranslation(), [desk, setDesk] = useState<IntakeDesk | null>(null);
+export function AdmissionDesk({ access, onClose, onChanged, disabled }: Props & { onClose: () => void }) {
+    const t = useTranslation();
+    const [result, setResult] = useState<{ desk: IntakeDesk; cursor?: string } | null>(null);
     const [busy, setBusy] = useState(false), [error, setError] = useState(""), [message, setMessage] = useState("");
+    useBasicDraft(false, busy);
     const [selectedId, select] = useState(""), [revision, reload] = useState(0);
     const [pages, setPages] = useState<string[]>([]);
+    const feedback = useRef<HTMLParagraphElement>(null);
+    const previousRow = useRef<HTMLButtonElement>(null);
+    const [previousId, setPreviousId] = useState("");
     const cursor = pages.at(-1);
+    // Keep the settings editor mounted across page loads, without exposing stale rows or actions.
+    const desk = result?.cursor === cursor ? result?.desk : null;
+    const link = result?.desk.link;
     const [linkAction, setLinkAction] = useState<"publish" | "revoke" | null>(null);
     const { branchId } = access;
     useEffect(() => {
         let active = true;
-        requestDesk<IntakeDesk>(branchId, undefined, cursor).then(data => { if (active) setDesk(data); })
+        requestDesk<IntakeDesk>(branchId, undefined, cursor).then(data => { if (active) setResult({ desk: data, cursor }); })
             .catch(() => { if (active) setError("Unable to load applications."); });
         return () => { active = false; };
     }, [branchId, revision, cursor]);
@@ -74,56 +87,80 @@ function AdmissionDesk({ access, onClose, onChanged, disabled }: Props & { onClo
     }
     const active = desk?.rows.find(row => row.id === selectedId);
     const locked = busy || !!disabled || !getBranchCapabilityDecision(access, "studentsManage").allowed;
-    return <Dialog open title={t("QR applications")} density="compact" className="max-w-2xl" closeDisabled={busy} onClose={() => { if (!busy) onClose(); }}>
+    useEffect(() => {
+        if (error || message) feedback.current?.focus();
+        else if (!active) previousRow.current?.focus();
+    }, [active, error, message]);
+    const linkLabel = desk?.link?.code ? "Replace intake link" : "Enable intake link";
+    return <Dialog open title={t("QR applications")} density="compact" className="ui-admission-desk max-w-2xl" closeDisabled={busy} onClose={() => { if (!busy) onClose(); }}>
         <div className="space-y-4">
-            {error && <p role="alert">{t.owned(error)}</p>}{message && <p role="status">{t.owned(message)}</p>}
+            {(error || message) && <p role={error ? "alert" : "status"} ref={feedback} tabIndex={-1}
+                className={(error ? formErrorBannerClass : formSuccessBannerClass) + " p-3 text-sm"}>{t.owned(error || message)}</p>}
             <div className="flex flex-wrap items-center justify-between gap-3">
-                {active ? <AppButton variant="secondary" onClick={() => select("")}>{t("All applications")}</AppButton>
+                {active ? <AppButton variant="secondary" disabled={busy} onClick={() => { setError(""); setMessage(""); select(""); }}>{t("All applications")}</AppButton>
                     : <p className="max-w-sm text-sm text-textSecondary">{t("Set up the form, share the poster and review each application before admission.")}</p>}
                 {(!active || active.status === "NEEDS_SEAT") && <AppButton density="compact" variant="secondary" disabled={busy}
-                    onClick={() => { setError(""); reload(v => v + 1); }}>{t("Refresh")}</AppButton>}
+                    onClick={() => { setError(""); setMessage(""); reload(v => v + 1); }}>{t("Refresh")}</AppButton>}
             </div>
-            {!active && desk?.link && access.isOwner && <details className="rounded-lg border border-borderSubtle bg-app p-4 text-sm">
+            {link && access.isOwner && <details hidden={!!active} className="rounded-lg border border-borderSubtle bg-app p-4 text-sm">
                 <summary className="cursor-pointer font-semibold">{t("QR form settings")}</summary>
-                <IntakeFormSettings key={desk.link.revision} saved={desk.link.fields} branchName={access.branchName} locked={locked}
-                    onSave={fields => void run({ action: "configure", revision: desk.link!.revision, fields })} />
+                {/* Publishing a link changes its revision without changing any fields. */}
+                <IntakeFormSettings key={intakeFieldKeys.map(key => link.fields[key]).join("/")} saved={link.fields} branchName={access.branchName} locked={locked || !desk}
+                    onSave={fields => void run({ action: "configure", revision: link.revision, fields })} />
             </details>}
             {!active && desk?.link && <details className="rounded-lg border border-borderSubtle bg-app p-4 text-sm"><summary className="cursor-pointer font-semibold">{t("Branch intake link")}</summary>
                 {desk.link.code && <IntakePoster key={desk.link.code} code={desk.link.code} />}
-                <div className="flex flex-wrap gap-2">
-                    <AppButton disabled={locked} onClick={() => setLinkAction("publish")}>{t.owned(desk.link.code ? "Replace intake link" : "Enable intake link")}</AppButton>
-                    {desk.link.code && <AppButton disabled={locked} onClick={() => setLinkAction("revoke")}>{t("Revoke intake link")}</AppButton>}
+                <div className="ui-admission-actions">
+                    <AppButton disabled={locked} onClick={() => setLinkAction("publish")}>{t.owned(linkLabel)}</AppButton>
+                    {desk.link.code && <AppButton variant="danger" disabled={locked} onClick={() => setLinkAction("revoke")}>{t("Revoke intake link")}</AppButton>}
                 </div>
-                {linkAction && <div className="my-2"><p>{t.owned(desk.link.code ? "Existing QR posters will stop accepting applications." : "Anyone with the link can submit an application for desk review.")}</p>
-                    <AppButton disabled={locked} onClick={() => void run({ action: linkAction, revision: desk.link!.revision })}>{t("Confirm")}</AppButton>
-                    <AppButton variant="secondary" onClick={() => setLinkAction(null)}>{t("Cancel")}</AppButton></div>}
+                {linkAction && <ConfirmDialog isOpen loading={busy} variant={linkAction === "revoke" ? "danger" : "warning"}
+                    title={linkAction === "revoke" ? "Revoke intake link" : linkLabel}
+                    description={desk.link.code ? "Existing QR posters will stop accepting applications." : "Anyone with the link can submit an application for desk review."}
+                    onClose={() => setLinkAction(null)}
+                    onConfirm={() => { if (!locked) void run({ action: linkAction, revision: desk.link!.revision }); }} />}
             </details>}
             {!desk && !error && <p role="status">{t("Loading…")}</p>}
             {desk && !desk.rows.length && <p>{t("No applications awaiting review or seating.")}</p>}
             {desk && !active && <ul className="space-y-2">{desk.rows.map(row => <li key={row.id}>
-                <AppButton className="w-full !justify-between gap-2 text-left" variant="secondary" onClick={() => { select(row.id); setError(""); setMessage(""); }}><span className="min-w-0 break-words">{row.name || row.phone}</span> <span className="text-primary">{t.owned(row.status === "PENDING" ? "Review application" : "Choose a seat")} →</span></AppButton>
+                <button type="button" className="ui-admission-row" ref={row.id === previousId ? previousRow : undefined}
+                    onClick={() => { setPreviousId(row.id); select(row.id); setError(""); setMessage(""); }}>
+                    <span>
+                        <strong>{row.name || row.phone}</strong>
+                        {row.name && row.phone && <span className="tabular-nums">{row.phone}</span>}
+                        {row.preference && <span>{t("Preferred shift")} · {row.preference}</span>}
+                    </span>
+                    <span>{t.owned(row.status === "PENDING" ? "Review application" : "Choose a seat")}<ChevronRight size={16} aria-hidden="true" /></span>
+                </button>
             </li>)}</ul>}
-            {!active && desk && <div className="flex gap-2">
-                {pages.length > 0 && <AppButton onClick={() => { setDesk(null); setPages(p => p.slice(0, -1)); }}>{t("Previous")}</AppButton>}
-                {desk.nextCursor && <AppButton onClick={() => { setDesk(null); setPages(p => [...p, desk.nextCursor!]); }}>{t("Next")}</AppButton>}
+            {!active && desk && <div className="ui-admission-actions">
+                {pages.length > 0 && <AppButton disabled={busy} onClick={() => setPages(p => p.slice(0, -1))}>{t("Previous")}</AppButton>}
+                {desk.nextCursor && <AppButton disabled={busy} onClick={() => setPages(p => [...p, desk.nextCursor!])}>{t("Next")}</AppButton>}
             </div>}
             {desk && active && <ApplicationReview key={active.status === "NEEDS_SEAT" ? `${active.id}:seat:${revision}` : active.id}
-                row={active} desk={desk} access={access} locked={locked} run={run}/>}
+                row={active} desk={desk} access={access} busy={busy} locked={locked} run={run}/>}
         </div>
     </Dialog>;
 }
 
-function ApplicationReview({ row, desk, access, locked, run }: { row: ApplicationRow; desk: IntakeDesk; access: BranchAccess;
-    locked: boolean; run: (command: IntakeCommand) => Promise<void> }) {
+function ApplicationReview({ row, desk, access, busy, locked, run }: { row: ApplicationRow; desk: IntakeDesk; access: BranchAccess;
+    busy: boolean; locked: boolean; run: (command: IntakeCommand) => Promise<void> }) {
     const t = useTranslation();
     const [name, setName] = useState(row.name), [phone, setPhone] = useState(row.phone ?? "");
     const [preference, setPreference] = useState(row.preference ?? ""), [contactError, setContactError] = useState(false);
     const [monthly, setMonthly] = useState(String(desk.defaultFee)), [fee, setFee] = useState(String(desk.defaultAdmissionFee));
     const [seating, setSeating] = useState<"" | "defer" | "choose">(""), [declining, setDeclining] = useState(false);
     const [shifts, setShifts] = useState<string[]>([]), [bundle, setBundle] = useState<string | undefined>(), [seat, setSeat] = useState<string | null>(null);
-    return <section className="space-y-3"><h2 className="text-lg font-semibold">{row.name || row.phone}</h2>
+    const title = useRef<HTMLHeadingElement>(null);
+    useEffect(() => { title.current?.focus(); }, []);
+    const changed = row.status === "PENDING"
+        ? name !== row.name || phone !== (row.phone ?? "") || preference !== (row.preference ?? "") ||
+            monthly !== String(desk.defaultFee) || fee !== String(desk.defaultAdmissionFee) || !!seating
+        : !!seat || shifts.length > 0;
+    useBasicDraft(changed);
+    return <section className="space-y-3" data-workspace-editor data-workspace-dirty={changed}><h2 ref={title} tabIndex={-1} className="text-lg font-semibold">{row.name || row.phone}</h2>
         {row.preference && <p>{t("Preferred shift")} · {row.preference}</p>}
-        {row.status === "PENDING" ? <form className="space-y-3" onSubmit={e => {
+        {row.status === "PENDING" ? <form className="space-y-3" data-workspace-dirty={changed} onSubmit={e => {
             e.preventDefault();
             const contact = reviewedContact.safeParse({ name, phone, preference });
             setContactError(!contact.success);
@@ -141,15 +178,18 @@ function ApplicationReview({ row, desk, access, locked, run }: { row: Applicatio
             <label className="block">{t("Monthly fee")} (₹) <input className={intakeControl} required type="number" min="0" max={FORM_LIMITS.moneyMax} step="1" value={monthly} onChange={e => setMonthly(e.target.value)} /></label>
             <label className="block">{t("Admission fee")} (₹) <input className={intakeControl} required type="number" min="0" max={FORM_LIMITS.moneyMax} step="1" value={fee} onChange={e => setFee(e.target.value)} /></label>
             </div>
-            <label className="block">{t("Seating decision")} <select className={intakeControl} required value={seating} onChange={e => setSeating(e.target.value as typeof seating)}>
-                <option value="">{t("Select an option")}</option><option value="defer">{t("Admit without assigning a seat")}</option>
-                {access.permissions.seat_allocation && <option value="choose">{t("Save admission, then choose a seat")}</option>}
-            </select></label>
-            <div className="flex flex-wrap gap-2"><AppButton type="submit" variant="primary" disabled={locked || !seating}>{t("Approve admission")}</AppButton>
+            <AppSelect label={t("Seating decision")} required value={seating} placeholder={t("Select an option")}
+                onValueChange={value => setSeating(value as typeof seating)}
+                options={[
+                    { value: "defer", label: t("Admit without assigning a seat") },
+                    ...(access.permissions.seat_allocation ? [{ value: "choose", label: t("Save admission, then choose a seat") }] : []),
+                ]} />
+            <div className="ui-admission-actions"><AppButton type="submit" variant="primary" disabled={locked || !seating}>{t("Approve admission")}</AppButton>
                 <AppButton type="button" variant="secondary" disabled={locked} onClick={() => setDeclining(true)}>{t("Decline application")}</AppButton></div>
-            {declining && <div><p>{t("Declining removes the submitted contact details.")}</p>
-                <AppButton disabled={locked} type="button" onClick={() => void run({ action: "decline", id: row.id })}>{t("Confirm")}</AppButton>
-                <AppButton type="button" variant="secondary" onClick={() => setDeclining(false)}>{t("Cancel")}</AppButton></div>}
+            {declining && <ConfirmDialog isOpen title="Decline application" variant="danger"
+                description={<><strong className="block break-words">{row.name || row.phone}</strong>{t("Declining removes the submitted contact details.")}</>}
+                loading={busy} onClose={() => setDeclining(false)}
+                onConfirm={async () => { if (!locked) await run({ action: "decline", id: row.id }); setDeclining(false); }} />}
         </form> : access.permissions.seat_allocation ? <>
             <p>{t("Student and fees saved. Choose a seat for this student.")}</p>
             <SeatPicker branchId={access.branchId} studentId={row.studentId ?? undefined} selectedShiftIds={shifts} selectedMultiShiftId={bundle}
@@ -157,10 +197,10 @@ function ApplicationReview({ row, desk, access, locked, run }: { row: Applicatio
                     setSeat(null); setBundle(s.type === "MULTISHIFT" ? s.shiftId : undefined);
                     setShifts(s.type === "MULTISHIFT" ? s.componentShiftIds ?? [] : [s.shiftId]);
                 }}/>
-            <AppButton disabled={locked || !seat || !shifts.length} onClick={() => seat && void run({
+            <div className="ui-admission-actions"><AppButton variant="primary" disabled={locked || !seat || !shifts.length} onClick={() => seat && void run({
                 action: "seat", id: row.id, seatId: seat, shiftIds: shifts, multiShiftId: bundle,
             })}>{t("Assign seat")}</AppButton>
-            <AppButton disabled={locked} variant="secondary" onClick={() => void run({ action: "deferSeat", id: row.id })}>{t("Finish without assigning a seat")}</AppButton>
+            <AppButton disabled={locked} variant="secondary" onClick={() => void run({ action: "deferSeat", id: row.id })}>{t("Finish without assigning a seat")}</AppButton></div>
         </> : <p>{t("A staff member with seat allocation access can finish seating.")}</p>}
     </section>;
 }

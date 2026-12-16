@@ -1,5 +1,965 @@
 # Application page-family migration
 
+## Monthly fee choices during seat changes · 16 December 2026
+
+At `1733c708` the 390px browser checks reproduced two mismatches.
+Adding an independent shift hid the manual fee on a move. Unchecking
+optional seating left the admission fee source locked to a shift even
+though the student request no longer included a link.
+
+All three seat dialogs now use `shiftFeeSelection`. One shift or a priced
+bundle can supply a linked price. Otherwise, an authorized manual amount
+stays visible. Linking pauses the manual draft and its validation.
+Unlinking restores it. Turning off optional seating clears an unsaved
+link without changing the fee on a student already saved before a seat
+retry. Blank uses the branch default for a new student and leaves the
+fee alone on a move. Zero explicitly sets the recurring fee to zero.
+
+### Local verification
+
+Checks ran serially through the Windows launcher on
+`codex/mobile-workspace-ui`. Reports are under `test-results/fee-choices-1216`.
+
+- All 69 unit tests passed. They include a rejected move, an interrupted
+  fee update, bundle pricing, permission checks and admission recovery.
+- All 40 seating and draft cases passed at 320, 390, 834 and 1440px.
+  The fee cases check the visible input and actual intercepted payloads.
+- Seven of eight adjacent phone cases passed initially. The 320px Edit
+  Student size check could measure during the dialog entrance. After waiting
+  for the animation it passed three times at each phone width with the same
+  44px target and 16px font requirements.
+- ESLint on the changed TypeScript files, the review helper, the presentation
+  guard, the whitespace check and the provider-isolated production build passed.
+- The comparison verified 16 original and updated pairs, including a failed
+  fee update followed by a fee-only retry. The guide initially tried to click
+  below the phone viewport. Scrolling the frame into view fixed the check.
+  Phone and desktop guide checks passed, along with keyboard toggles in
+  Hindi and Hinglish at 320px.
+
+<details>
+<summary>Reproduction commands</summary>
+
+```powershell
+pnpm test:unit AddStudentDialog UpdateAllocationDialog allocation-student-selector allocation-capacity seat-picker student.service student-validation formValidation allocation seatPicker students-api fee-source
+pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=1 --output test-results/fee-choices-1216/seating '--reporter=list,json' seat-drafts.spec.ts --timeout=45000 --project=mobile-390 --project=desktop-1440 --project=mobile-320 --project=tablet-834
+pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=1 --output test-results/fee-choices-1216/adjacent '--reporter=list,json' mobile-allocations.spec.ts mobile-student-forms.spec.ts -g 'student admission and editing|selected seat stays|120-seat map|active allocation cards' --project=mobile-320 --project=mobile-390 --timeout=45000
+pnpm exec eslint 'components/allocations/shiftFeeSelection.ts' 'components/allocations/UpdateAllocationDialog.tsx' 'components/allocations/AllocateSeatDialog.tsx' 'app/branch/[branchId]/students/AddStudentDialog.tsx' 'tests/visual-consistency/seat-drafts.spec.ts' 'tests/unit/components/AddStudentDialog.test.tsx' 'tests/unit/components/UpdateAllocationDialog.test.tsx'
+node scripts/verify-offline-build.mjs
+pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=1 --output test-results/fee-choices-1216/mobileRepeat '--reporter=list,json' mobile-student-forms.spec.ts -g 'student admission and editing' --project=mobile-320 --project=mobile-390 --repeat-each=3 --timeout=45000
+pnpm exec eslint 'tests/visual-consistency/mobile-student-forms.spec.ts' 'tests/dashboard-connected/audit-followups.audit.ts'
+node .agent/interactive-review/fee-choices/pair.mjs --verify --resume
+node .agents/skills/lab-lords-ui/scripts/review.mjs --base 1733c708
+node tests/shared-system/check-presentation.mjs 1733c708
+git diff --check 1733c708
+```
+
+</details>
+
+The connected admission audit now uses the localized link and seat names
+and checks fee restoration before the saved-profile retry. Its disposable
+Clerk and database fixture was unavailable, so it was not run. Browser
+checks used synthetic records in Chromium. Physical device checks, owner
+acceptance and deployment remain separate. No public promise changed on
+Home, Features, Pricing or FAQ. No billing rules, access checks, schemas,
+schedules, dependencies or environment settings changed.
+
+## Draft recovery and saved dashboard values · 16 December 2026
+
+At `57c820b3`, the browser checks reproduced the Basic confirmation loop
+in QR settings and seat repairs, loss of acknowledged dashboard values after
+a failed read, resets on reselecting a student and warnings for undone seat
+choices. The tests use an isolated branch and hold or reject requests in the
+browser. No production records or external providers are involved.
+
+- In Basic, Cancel retains the value. Continue releases shared editors and
+  resumes the captured destination once. Forward and a new edit must warn
+  again. During a pending QR or repair command, Back keeps the editor open.
+  A rejected repair keeps its reason and error visible until dismissal or retry.
+- Dashboard threshold, attendance expectations and membership terms retain
+  the values confirmed by a write when the next read fails. Retry only reads.
+  A failed write leaves the draft editable. Choosing the same student
+  preserves edits. Changing students or sections with a draft requires
+  explicit discard.
+- Changing an allocation, assigning a new seat and adding a student compare
+  seating with the original selection. Undoing a seat choice preserves
+  independent changes to shifts, fees and student details.
+
+### Local verification
+
+The Windows worktree launcher ran one job at a time on
+`codex/mobile-workspace-ui`. Browser sessions used one worker with synthetic
+records. Logs and per-run reports are under `test-results/draft-recovery-1216`.
+
+- The database-free unit run passed 186 tests in 19 files. Six initial failures in the
+  hook simulator came from reusing the parent's saving state for the child's
+  student ID. The simulator now assigns separate hook slots.
+- The 320px and 834px run passed 20 tablet and small-phone checks.
+- The 390px and 1440px run passed 55 cases.
+  One phone-only touch-target check skipped on desktop and passed on mobile.
+  Neither browser run needed retries.
+- ESLint passed on the 14 changed TypeScript files.
+- `node .agents/skills/lab-lords-ui/scripts/review.mjs --base 57c820b3`,
+  `node tests/shared-system/check-presentation.mjs 57c820b3`,
+  `git diff --check 57c820b3` and `node scripts/verify-offline-build.mjs`
+  passed.
+- The local comparison initially sent Back before the dirty state appeared.
+  It now waits for the editor to register. `node .agent/interactive-review/draft-recovery/pair.mjs --verify`
+  checked 16 original and updated pairs and the phone and desktop guide.
+
+<details>
+<summary>Unit, browser and lint commands passed to the worktree launcher</summary>
+
+```powershell
+pnpm test:unit basicNavigation workspace-navigation-guard BranchWorkspaceShell dashboard-setup DashboardSettingsContent AddStudentDialog UpdateAllocationDialog AllocateSeatDialog allocation-student-selector AppSelect admission-intake dashboard
+pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=1 --output test-results/draft-recovery-1216/adjacent '--reporter=list,json' visual-consistency.spec.ts seat-drafts.spec.ts dashboard-drafts.spec.ts -g 'releases Back once|dashboard save refresh keeps|dashboard same student|deselecting the proposed seat|returning to the current seat|deselecting a seat preserves' --project=mobile-320 --project=tablet-834 --timeout=45000
+pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=1 --output test-results/draft-recovery-1216/verified '--reporter=list,json' dashboard-drafts.spec.ts seat-drafts.spec.ts visual-consistency.spec.ts -g 'blocks Back during a pending save|dashboard |viewing attendance expectations|membership term dates|releases Back once|Basic Back and Forward|Basic link and programmatic|Basic pending operations|Basic repair reason|Basic QR preview|resetting optional seating|deselecting|reverting a new allocation|returning to the current seat' --timeout=45000 --project=mobile-390 --project=desktop-1440
+pnpm exec eslint 'app/branch/[branchId]/students/AddStudentDialog.tsx' 'components/allocations/AllocateSeatDialog.tsx' 'components/allocations/UpdateAllocationDialog.tsx' 'components/basic/BasicWorkspace.tsx' 'components/dashboard-features/DashboardSettingsContent.tsx' 'components/dashboard-features/shared.tsx' 'lib/i18n/dashboardFeatures.ts' 'tests/visual-consistency/dashboard-drafts.spec.ts' 'tests/visual-consistency/visual-consistency.spec.ts' 'tests/visual-consistency/seat-drafts.spec.ts' 'tests/unit/components/dashboard-setup-pagination.test.tsx' 'components/basic/BasicDrafts.tsx' 'components/admissions/AdmissionDesk.tsx' 'components/operations/SeatRepairButton.tsx'
+```
+
+</details>
+
+Home, Features, Pricing and FAQ promises are unchanged. These fixes cover
+signed-in editing and navigation only. No schema, environment,
+authorization, billing or scheduler changes are needed. Physical devices,
+live authentication, owner acceptance and release remain separate.
+
+## Workspace drafts across plan changes · 16 December 2026
+
+Against `01af4252` at 390px, four new checks reproduced a lost Basic
+rejoining date, renewal notes disappearing behind a transition, QR
+requirements resetting after opening an applicant, and a warning after
+reverting to the saved QR value. All four passed after the fixes.
+
+The branch shell checks all edited, mounted forms on the current page.
+A downgrade keeps the confirmation open if a feature gate removes an
+editor. Denied access still removes private content immediately. Basic
+tracks shared QR and repair dialogs and keeps edits to separate setup
+cards independent. The tests cover search without selection, custom
+controls, closing nested editors, reverting, saving, cancelling and retrying.
+The desktop shift test also caught a validation message moving the
+Reserved switch during the first click. Untouched names now wait for
+editing or submission before showing errors.
+
+### Local checks
+
+The Windows launcher ran the following checks serially with synthetic
+records. Evidence is under `test-results/workspace-drafts-1216`.
+The Playwright command uses `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts`
+with `--project=mobile-390 --project=desktop-1440 --timeout=42000`.
+The output and JSON reports use a separate name for each run.
+
+- `--workers=2 visual-consistency.spec.ts -g 'calendar access refresh|Basic |renewal notes|access (401|403|404)'` passed 64 cases. Two phone-only
+  cases skipped on desktop and passed on mobile.
+- `--workers=2 draft-choices.spec.ts draft-filters.spec.ts whatsapp-controls.spec.ts desk-controls.spec.ts waiting-list-retry.spec.ts`
+  passed 63 cases initially. The three WhatsApp failures passed on
+  rerun after giving the full settings fixture priority and allowing a
+  stable page load. The notice test also targets the exact date inputs.
+- `--workers=2 dashboard-drafts.spec.ts whatsapp-controls.spec.ts visual-consistency.spec.ts -g 'dashboard threshold|attendance expectations|membership term dates|losing WhatsApp|drafts must be saved|Basic repair reason|Basic QR preview|publishing a QR|Basic rejoining|QR settings survive|QR settings stay|a calendar-only|renewal notes'` passed 25 cases. The desktop QR
+  pagination case stopped before the app mounted. Chromium reported
+  `ERR_NETWORK_IO_SUSPENDED` for the main script.
+- `--workers=1 dashboard-drafts.spec.ts whatsapp-controls.spec.ts visual-consistency.spec.ts draft-choices.spec.ts -g 'dashboard threshold|attendance expectations|membership term dates|losing WhatsApp|drafts must be saved|Basic repair reason|Basic QR preview|publishing a QR|Basic rejoining|QR settings survive|QR settings stay|a calendar-only|renewal notes|reserved switch|Basic setup saves|QR preview|saving a QR'` passed 36 cases, including the
+  affected desktop case. Across overlapping runs 142 distinct browser cases passed
+  when counted once per title, spec file and viewport.
+- `pnpm test:unit BranchWorkspaceShell workspace-navigation-guard desk-form-draft waiting-list-actions enquiry-desk allocation-student-selector whatsapp-collections-ui workspacePresentation admission-intake basic-workspace SettingsWorkspace seat-numbering renewals.test.ts AppSelect UpdateAllocationDialog AllocateSeatDialog AddStudentDialog whatsapp-foundation whatsapp-reports-ui seat-repair DashboardSettingsContent dashboard-setup-pagination BasicReceipt basicNavigation seatNumbering whatsappConsent` passed 201 tests in 24 files.
+- `pnpm exec eslint` on the 46 changed TypeScript paths,
+  `node .agents/skills/lab-lords-ui/scripts/review.mjs --base 01af4252`,
+  `node tests/shared-system/check-presentation.mjs 01af4252`,
+  `git diff --check 01af4252` and `node scripts/verify-offline-build.mjs`
+  passed.
+- `node .agent/interactive-review/workspace-drafts/pair.mjs --verify --resume`
+  completed 16 original and updated pairs after a desktop fixture timeout.
+  The local comparison covers QR settings after reviewing an applicant,
+  restoring a requirement, a student lookup and adding a seat range at
+  320, 390, 834 and 1440px. The guide and gallery are local review aids.
+
+Home, Features, Pricing and FAQ need no copy changes. These changes
+preserve existing signed-in workflows, entitlements and plan limits.
+No service, schedule, schema, migration or environment changes.
+Live Clerk sessions, physical devices, owner acceptance and release
+remain separate.
+
+## QR sample forms and seat search · 16 December 2026
+
+At 390px on `8dad55ea`, typing a name in the QR preview replaced the
+settings draft. Closing the preview lost the edited requirement on the
+next Basic refresh. Typing in an open preview without changing a setting
+also gave a false warning, as did clearing a search on a 16-seat map. All three
+checks failed before the fix. The preview form and search group now opt out of tracking.
+
+With only those two exclusions, a downgrade could still discard a seat
+or shift selection after searching. Two additional checks caught this.
+Seat and shift buttons now notify the workspace of a choice. Searching,
+toggling Available only and clearing leave a real edit intact. The checks
+also cover a changed monthly fee and cancelling the transition with an
+unsaved QR setting. The guard itself and the public intake form are unchanged.
+
+The Windows launcher ran the checks serially with synthetic data.
+Browser commands below use
+`pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=2`
+at 320, 390, 834 and 1440px. Evidence is under `test-results/draft-guard-1216`.
+
+- `visual-consistency.spec.ts -g 'QR |seat search and clearing|seat selection alone|student fee history search|calendar-only rejoining'`
+  passed 48 cases.
+- `visual-consistency.spec.ts -g 'QR preview|seat search and clearing|seat selection alone'`
+  passed 24 overlapping cases after expanding the write check to cover the seat allocation endpoint.
+- `mobile-allocations.spec.ts join-retry.spec.ts waiting-list-retry.spec.ts`
+  passed 38 cases and skipped 10 phone-only cases at wider widths.
+- `pnpm test:unit BranchWorkspaceShell AppSelect UpdateAllocationDialog AllocateSeatDialog AddStudentDialog allocation-student-selector desk-form-draft workspace-navigation-guard`
+  passed 43 tests in seven files.
+- `pnpm exec eslint components/allocations/SeatPicker.tsx components/admissions/IntakeFormSettings.tsx tests/visual-consistency/visual-consistency.spec.ts`,
+  `node tests/shared-system/check-presentation.mjs 8dad55ea`,
+  `git diff --check` and `node scripts/verify-offline-build.mjs` passed.
+- `node .agents/skills/lab-lords-ui/scripts/review.mjs components/admissions/IntakeFormSettings.tsx components/allocations/SeatPicker.tsx`
+  identifies the access refresh tests for both controls. The local gallery and
+  interactive guide passed checks for all 16 comparison pairs, sample
+  isolation and reset.
+
+Home, Features, Pricing and FAQ need no copy changes. The same signed-in
+actions and permissions remain available. No schema, migration or environment
+changes. Live Clerk, device and owner review remain separate.
+
+## Locker fees, applications, attendance and seating · 15 December 2026
+
+On `62463c6f` a 390px access refresh dropped a dropdown-only change in
+both QR form settings and the admission seating decision. Filtering fee
+history raised a false warning. Three checks failed and the unchanged
+choice passed. On the update, the confirmation keeps both edits through
+Cancel. A successful settings save, a dismissed choice and a history
+search or month filter leave no draft. Access denial still clears drafts.
+
+Two ₹200 charges for the same student now show L-11 and L-12 on their
+cards and waiver confirmations. Cancelling the first waiver and confirming
+the second affected L-12 alone. The desk can cancel a pending attendance
+invitation only while it is unclaimed. If the claim wins, the account
+remains linked and removal needs a fresh decision.
+
+A primary shift edit now updates the bundle immediately. Seat changes
+retain shift names, including after a partial bundle selection. Read-only
+staff with viewing permission can open the exact allocation from the
+drawer and desktop panel. Release stays disabled. A waiting-list search
+with no usable phone shows the names and how to proceed.
+
+### Local regression checks
+
+The Windows launcher serialized these runs. Local reports are under
+`test-results/ui-findings-1215`. Browser fixtures used synthetic data.
+The following arguments follow
+`pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=2`.
+Reruns overlap. Width-specific skips are excluded from passes.
+
+- `visual-consistency.spec.ts -g 'QR .*dropdown|student fee history search'`
+  passed 16 cases after the initial reproduction with
+  `--workers=1 --project mobile-390 --timeout=20000`.
+- `visual-consistency.spec.ts -g 'calendar access refresh|access (401|403|404)'`
+  passed 52, including the saved settings case.
+- `card-details.spec.ts mobile-corrections.spec.ts -g 'locker|waiver|fee cards'`
+  passed 10 and skipped two.
+- `capacity-records.spec.ts mobile-seat-actions.spec.ts mobile-allocations.spec.ts waiting-list-retry.spec.ts`
+  passed 50 and skipped 18 before expanding read-only coverage.
+- `date-fields.spec.ts choice-controls.spec.ts join-retry.spec.ts` passed 56.
+- `capacity-records.spec.ts mobile-seat-actions.spec.ts choice-controls.spec.ts`
+  passed 42 and skipped six after the desktop panel and keyboard timing changes.
+- `pnpm exec playwright test --config tests/shared-system/playwright.config.ts --workers=1 attendance-family.spec.ts`
+  passed 12. The conflict response is simulated in the browser.
+- The local replay of `tests/browser/renewals.spec.ts` passed 12 with
+  `pnpm exec playwright test --config .agent/renewals-offline/playwright.config.ts --workers=1`.
+  It used the same assertions and API fixtures with synthetic navigation
+  and identity. The test now verifies and closes the collection receipt
+  before checking the refreshed filters on Standard.
+
+`pnpm test:unit member-attendance memberAttendanceAccess locker-rentals renewals UpdateAllocationDialog AllocateSeatDialog waiting-list-actions BranchWorkspaceShell AppSelect workspace-navigation-guard`
+passed 64 tests.
+`pnpm test:unit allocation-student-selector AddStudentDialog desk-form-draft studentRejoiningDate`
+passed 21.
+`pnpm test --maxWorkers=1 tests/integration/services/student-self-attendance.test.ts`
+passed seven tests on an empty disposable PostgreSQL 15 database after
+71 migrations. These included accepting just before cancellation and
+racing both operations. The test database was removed.
+
+The local comparison initially expected a desktop drawer and clicked the
+waiver menu during a focus refresh. The guide now inspects the desktop
+side panel and focuses payment history before choosing a charge. The
+gallery shows 36 pairs at 320, 390, 834 and 1440px. Its checks loaded
+both images for each task and width. The local comparison also verified
+that a sample waiver stays in the chosen frame, reset restores the two
+charges and a QR edit survives simulated access refresh.
+
+Scoped `pnpm exec eslint` initially reported a purity issue in the
+dropdown's keyboard timing. Using the event timestamp fixed it. ESLint
+passed on all 28 changed TypeScript files, including the new service test.
+`node .agents/skills/lab-lords-ui/scripts/review.mjs` covered all 14
+affected presentation paths. `node tests/shared-system/check-presentation.mjs 62463c6f`,
+`git diff --check` and `node scripts/verify-offline-build.mjs` passed.
+The build generated 82 pages and verified both import workflows.
+
+Home, Features, Pricing and FAQ need no copy change. These corrections
+preserve the advertised capabilities. Deploy the attendance handler and
+controls together as described in the [runbook](../production-runbook.md#student-self-check-in).
+No new schema, migration, environment or scheduling change is needed.
+Live Clerk, physical devices, owner approval and deployment remain open.
+Keep the five-minute WhatsApp schedule and hold the merge until hosting
+supports it.
+
+## Basic student actions · 15 December 2026
+
+At 320px on `ea7d1c34`, the new browser assertion caught “student”
+breaking inside the word in Add student. The student roster now gives
+Add student its own row on phones. QR applications and Import students
+can wrap onto separate rows. The shorter search hint fits in English,
+Hindi and Hinglish. The first tablet seat has no leading separator and
+desktop fee labels stay inside their column. The final student was
+reachable above daily navigation before and after the change.
+
+Local checks used the Windows launcher, one worker and synthetic data.
+Reports and 24 screenshot pairs are under `test-results/basic-repair-1215`.
+
+- `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=1 completion-records.spec.ts visual-consistency.spec.ts -g 'Basic|calendar access refresh'`
+  passed 60 cases and skipped four phone-only cases at wider widths.
+- After the tablet and desktop adjustments, the same command with
+  `completion-records.spec.ts -g 'Basic'` passed 12 overlapping cases.
+  The checks measure word boundaries and search text, open the last
+  record and check the fee label and arrow at 320, 390, 834 and 1440px.
+- `pnpm test:unit basicNavigation localization BasicReceipt BranchWorkspaceShell workspacePresentation`
+  passed 59 tests in six files.
+- `pnpm exec eslint components/basic/BasicWorkspace.tsx lib/i18n/basicProduct.ts tests/visual-consistency/completion-records.spec.ts`,
+  `node tests/shared-system/check-presentation.mjs ea7d1c34`,
+  `git diff --check` and `node scripts/verify-offline-build.mjs` passed.
+  The build generated 82 pages and verified both import workflows.
+
+Only signed-in Basic presentation changed. Home, Features, Pricing and
+FAQ need no copy changes. Physical device and owner review remain open.
+The Vercel deployment of the preceding revision failed after compilation.
+The existing five-minute WhatsApp sender schedule is unchanged.
+
+## Calendar draft protection and public pages · 15 December 2026
+
+The original `047c0fa7` lost a calendar-only rejoining date on the next
+Standard-to-Basic access poll at 320, 390, 834 and 1440px. The new picker
+notifies the owning field once when React commits a changed value. The
+existing workspace confirmation keeps the draft through Cancel. Continuing
+twice moves to Basic without reactivating the student. Month and year
+browsing, closing the picker, selecting the same value, and filtering
+attendance history or payments leave the workspace guard alone. Closing
+Reactivate Student discards the draft, so a later refresh on the same page
+does not ask about a closed form.
+
+Local Chromium reports and the 20-pair comparison gallery are in
+`test-results/ui-calendar-public-1215`. The visual fixtures used synthetic
+students and access responses. Both versions were checked with the same
+date and branch. The gallery, sample write, restart and independent preview
+states passed. Physical devices and owner review remain outstanding.
+
+Through the assigned launcher, `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts date-fields.spec.ts visual-consistency.spec.ts desk-controls.spec.ts --workers=3 --fully-parallel`
+passed 126 cases with six phone-only exclusions at larger widths. After
+the closed-editor correction, a focused run of the first two files with
+`-g 'date-fields.spec.ts|calendar access refresh|Basic access refresh errors|access (401|403|404)'`
+passed all 64 cases. This covered Standard and Pro, Today, Clear, keyboard
+selection, temporary refresh failures and revoked access. The earlier
+and focused runs overlap. `pnpm test:worktrees` passed all 17 cases.
+
+The earlier public run stopped at a development authentication redirect
+to `offline-build.invalid`. The [offline public configuration](../worktrees.md#public-pages-without-a-clerk-instance)
+serves a local build and simulates the signed-out client only in Playwright.
+Home, Features, Pricing and FAQ already describe the independent branch
+plans documented in [public claims](../product/public-claims.md). The
+pricing and FAQ tests now check those facts. The Windows landing baselines
+show the current branch-plan sentence, which wraps to one fewer line at
+390px. No public wording, provider checks or plan rules changed.
+
+After `node scripts/verify-offline-build.mjs` generated 82 pages and
+verified both import workflows, `pnpm exec playwright test --config playwright.public-offline.config.ts --workers=3 --fully-parallel --update-snapshots=none`
+passed 134 cases in desktop and mobile Chromium. Matching the earlier
+report by file, title and project accounted for all 154 cases. All 132
+previously failing cases and both previous successes passed on the
+first attempt in the final run. The same 20 cases were skipped
+because they require a real Clerk instance. This run did not exercise
+the provider handshake or real sign-in.
+
+`pnpm test:unit studentRejoiningDate BranchWorkspaceShell workspacePresentation workspace-navigation-guard desk-form-draft public-localization public-site.test PublicProofSection PublicConsent AddStudentDialog EditStudentDialog`
+passed 75 tests in 11 files. Scoped `pnpm exec eslint` passed for the
+13 changed application, browser, configuration and launcher files.
+
+## Mobile workspace PR checks · 15 December 2026
+
+Compared `codex/mobile-workspace-ui` with `5d468d5f` using the Windows
+worktree launcher. Local reports are in `test-results/pr-mobile-ui-1214`.
+These are Chromium checks with synthetic records. Physical device testing,
+owner acceptance and deployment remain separate.
+
+- `pnpm test:coverage --maxWorkers=1` passed 3,725 tests across 428 files.
+  The test run and both import browser journeys used disposable PostgreSQL.
+  The workflow, worktree and organization model checks passed. Lint passed
+  with one warning in generated coverage output. The offline build generated
+  82 pages and verified both import workflows.
+- The visual consistency and shared system suites passed 672 applicable
+  cases across 320, 390, 834 and 1440px. Four passed on rerun after a host
+  pause. The suites skipped 124 width-specific cases. All 99 billing and
+  36 onboarding checks passed after isolating the seat repair server action
+  from the onboarding fixture.
+- The Basic organization preview now reserves space for its bottom
+  navigation. The normal seat assignment and payment journey passed on
+  mobile. The branch-switch test checks the accessible heading and the
+  pending balance after releasing a delayed response. It passed at all
+  four widths.
+- The initial comparison reproduced 46 failures against `5d468d5f` in
+  the same synthetic fixtures. It covered failing cases and the complete
+  localization suite. Saved Clerk sessions were unavailable for connected
+  browser checks.
+
+### Browser test follow-up
+
+The organization journeys now use the branch sidebar or mobile More menu
+and check the return to the same roster. Navigation tests cover Profile &
+security, Preferences and branch removal in Account billing, including
+cancel, retry with the original request key and undo. Dashboard checks
+cover the four current metrics, the actionable count, empty and restricted
+states, and the destinations for follow-up work.
+
+Language changes while a dialog is open use the existing preference refresh
+helper. The tests check the draft and submitted values across language
+changes. Only the attendance fixture needs Standard access. The localization
+server now serves the app's fonts so the Hindi receipt test can download
+and check the PDF.
+
+The reports in `test-results/ui-regression-1215` match all 46 earlier
+failures by file, test title and Playwright project. All 46 passed on the
+branch, with no new skips or retries. The wider rerun passed 81 cases.
+The table gives the arguments to `pnpm exec playwright test --config`
+through the worktree launcher. The standard projects used
+`--fully-parallel --workers=3`. The native project used one worker.
+
+| Config and selection | Passed | Previously failing | Report |
+| --- | ---: | ---: | --- |
+| `tests/application-design-pilot/organization-preview/playwright.config.ts` | 28 | 6 | `org.json` |
+| `playwright.localization.config.ts` | 16 | 8 | `languages2.json` |
+| `tests/application-design-pilot/playwright.config.ts reference.spec.ts` | 20 | 16 | `dashboard2.json` |
+| `tests/navigation-restoration/playwright.config.ts -g 'restored navigation stays\|branch billing removal\|account settings retain\|cold loading fills'` | 16 | 16 | `nav.json` |
+| `tests/application-design-pilot/reference.playwright.config.ts --project=desktop-native -g 'native reference geometry'` | 1 | 0 | `native.json` |
+
+The four standard widths skipped the native-only case by design. It
+passed at 1491px, including the dashboard accessibility scan and reduced
+motion. `pnpm exec eslint` on the seven changed test and fixture files,
+`node tests/shared-system/check-presentation.mjs 5d468d5f`,
+`node scripts/verify-offline-build.mjs` and `git diff --check` passed.
+
+This follow-up changed tests, fixtures and local validation evidence.
+No production UI, public copy, domain rules, database schema or deployment
+settings changed.
+
+## Student icons · 14 December 2026
+
+`StudentMark` replaces initials in student cards, the roster table, payment
+cards, collection history, and Basic student and fee views. The inline reader
+uses one of five existing ink colors based on the displayed name. Different
+students can have the same color. Renaming a student can change the color.
+The icon is decorative and excluded from screen reader names. Staff, tasks,
+account avatars and the narrow roster's name-first layout remain unchanged.
+The [design guide](../ai/application-design-system.md) and both copies of the
+UI helper cover these student and payment consumers.
+
+The change needs no external image service, new personal data, database,
+schema, migration or configuration. It leaves permissions, actions, fee
+values, enrollment status and public product claims unchanged. Home, Features,
+Pricing and FAQ need no wording changes.
+
+### Local checks in the mobile worktree
+
+The base remains `5d468d5f`. The guarded Windows launcher and detached commit
+are listed in the full UI review below. All examples use synthetic records.
+
+- `pnpm test:unit tests/unit/components/record-pattern.test.tsx tests/unit/components/AddStudentDialog.test.tsx tests/unit/lib/student-roster.test.ts tests/unit/pages/student-deactivation.test.tsx tests/unit/pages/payments-request-order.test.tsx tests/unit/lib/basicNavigation.test.ts`
+  passed 69 tests. `pnpm test:unit tests/unit/theme-contract.test.ts tests/unit/application-pilot-theme.test.ts tests/unit/components/record-pattern.test.tsx`
+  passed 26 tests including the overlapping record checks. The first theme
+  run found a constructed CSS token name. The reader now lists each token
+  explicitly.
+- `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts completion-records.spec.ts card-details.spec.ts completion-financial.spec.ts --workers=3 --output test-results/student-mark/views`
+  passed 36 checks. `pnpm exec playwright test --config tests/shared-system/playwright.config.ts student-card.spec.ts payments-family.spec.ts --workers=3 --output test-results/student-mark/cards '--reporter=list,json'`
+  passed 20 with 12 deliberate viewport skips.
+- `node .agent/mark-widths.mjs` checked five screens at 320, 390, 834 and
+  1440px. The first visual review found the dark theme's light ink on
+  Basic. Sharing the light theme's text tokens on the reader corrected it.
+  `node .agent/mark-narrow.mjs` refreshed the narrow Basic captures.
+- `node .agent/interactive-review/library/mark-pair-final.mjs --verify`
+  checked the rendered colors, matching roster and fee icons, search,
+  and isolated comparison at 390 and 1440px. `node .agent/mark-gallery.mjs`
+  verified 22 pairs across seven views in
+  `test-results/student-mark/gallery/application-review.html`. The gallery
+  compares the previous round to this change. The live guide retains the
+  original merge as its starting point.
+- `pnpm lint`, `pnpm exec eslint components/ui/StudentMark.tsx`,
+  `node scripts/verify-offline-build.mjs`, `git diff --check`,
+  `node tests/shared-system/check-presentation.mjs 5d468d5fd6f50a799a7e0d733a50bcbaf7ea301e`
+  and `node .agents/skills/lab-lords-ui/scripts/review.mjs @paths` passed.
+  The new icon was also inspected directly. Physical device checks,
+  owner review and release remain separate.
+
+## Full UI review · 14 December 2026
+
+The default [UI handoff](../../.agents/skills/lab-lords-ui/SKILL.md) now opens
+with a screenshot gallery. The hands-on comparison is separate. The review
+helper also includes Basic, task activity, imports and the shared workflow
+tests. The installed and project copies agree. The local gallery is
+`test-results/ui-review-20261214-1214/gallery/application-review.html`
+in the detached mobile-ease checkout. Its images use sample data only.
+Navigation in the gallery never reloads an app preview.
+
+The review corrected tests that still looked for native dates, shift buttons
+and the previous onboarding steps. The recovery check verifies the selected
+plan, fee, seats and workspace across response loss and account changes.
+The visual server retries connection resets only for shift reads. Organization
+screens use the sample slot counts. Synthetic seat trends now use occupied
+places divided by shift capacity. The previous preview returned collected
+amounts as percentages. The mobile test reads the actual chart table.
+These are review and test changes only. No product UI, domain, data access,
+schema, deployment or public wording changed in this verification round.
+
+### Local checks on 5d468d5f
+
+The Windows commands below ran through
+`scripts/worktree-run.ps1 -Worktree $checkout -ExpectedCommit 5d468d5fd6f50a799a7e0d733a50bcbaf7ea301e`
+for suites, preview servers and builds. Evidence is under
+`test-results/ui-review-20261214-1214`. The local .agent launchers keep
+the comparison source and generated screenshots out of Git.
+
+- `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=3`
+  passed 404 initially. Two Basic tests hit a connection reset and 94 cases
+  skipped by design. `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts visual-consistency.spec.ts --grep 'Basic Back and Forward|Basic pending operations' --project desktop-1440 --project tablet-834 --project mobile-390 --project mobile-320 --workers=1`
+  passed all eight, including both failed IDs.
+- `pnpm exec playwright test --config tests/shared-system/playwright.config.ts --workers=3 --output test-results/ui-review-20261214-1214/shared '--reporter=list,json'`
+  passed 249, skipped 30 and failed 17. The failing cases included the old
+  selectors and browser suspensions. With the first run's failure list copied
+  to a separate directory, `pnpm exec playwright test --config tests/shared-system/playwright.config.ts --workers=2 --last-failed --output test-results/ui-review-20261214-1214/rerun-shared '--reporter=list,json'`
+  passed all 17. The reports matched every failed ID to a passing retry.
+  Across both suites 672 cases passed and 124 were skipped. Reruns add no
+  extra cases to this count.
+- `pnpm test:unit tests/unit/components tests/unit/pages tests/unit/utils tests/unit/lib/attendance.test.ts tests/unit/lib/attendance-camera.test.ts tests/unit/lib/attendance-qr.test.ts tests/unit/lib/branch-dashboard.test.ts tests/unit/lib/branch-tool-titles.test.ts tests/unit/lib/dashboard-fixture.test.ts tests/unit/lib/dashboard-presentation.test.ts tests/unit/lib/desk-form-draft.test.ts tests/unit/lib/expense-navigation.test.ts tests/unit/lib/feeReceiptDates.test.ts tests/unit/lib/member-attendance.test.ts tests/unit/services/admission-intake.test.ts tests/unit/services/branch-expense.test.ts tests/unit/services/enquiry.test.ts tests/unit/services/locker-rentals.test.ts tests/unit/lib/student-roster.test.ts`
+  passed 513 tests after updating three date field checks. The overlapping
+  `pnpm exec vitest run --config tests/account-navigation/vitest.config.ts --maxWorkers 1 --testTimeout 15000`
+  passed 847. `pnpm preview:operations --only working --verify-design`
+  passed all 20 operations checks and the font check.
+- `node .agent/review-widths-1214.mjs`, `node .agent/refresh-organization.mjs`
+  and `node .agent/refresh-analytics.mjs` drove
+  `node --import tsx tests/visual-consistency/sweep.mjs` and
+  `node tests/visual-consistency/desktop-comparison.mjs`. The final inventory
+  covers 33 routes at 320, 390, 834 and 1440px with no failed captures, page
+  errors, failed API responses or page overflow. Contrast passed on all 33
+  at 390px. The desktop check identified the four dashboard media rules and
+  found no changed pixels at 1440px when removing them. This compares
+  responsive rules on the same markup.
+- `node .agent/interactive-review/library/gallery-pair.mjs --verify` passed
+  the eight synthetic tasks in both versions at 390 and 1440px and the guide
+  checks. The initial screenshot pass timed out on cold starts and a polling
+  dashboard. `node .agent/interactive-review/library/recover-pair.mjs --verify`
+  completed all 120 pairs. `node .agent/interactive-review/library/chart-pair.mjs --verify`
+  refreshed both analytics images after using the gallery's original access
+  fixtures. An initial capture without them timed out waiting for seat data. The 390px organization example deliberately
+  shows analytics unavailable. Native picker popups that Chrome cannot capture
+  are represented by the focused field.
+- `node .agent/review-gallery.mjs` opened all 540 images and checked the 124
+  screens at each width, including the comparison controls and navigation.
+  The gallery opened no browser dialogs. The optional live preview still asks
+  before resetting an example.
+- `pnpm lint` and `node scripts/verify-offline-build.mjs` passed, including 82
+  static pages and two import workflows. After the sample chart correction
+  `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts mobile-operations.spec.ts --project mobile-320 --project mobile-390 --workers=2 --output test-results/ui-review-20261214-1214/final-operations` passed all ten tests.
+  `pnpm exec eslint tests/application-design-pilot/synthetic-api.ts tests/visual-consistency/mobile-operations.spec.ts`
+  and `pnpm exec tsc --noEmit --incremental --tsBuildInfoFile test-results/ui-review-20261214-1214/types.tsbuildinfo` passed. The chart library logged initial sizing
+  warnings during browser checks. The rendered chart was visible and the
+  table showed 13% for two occupied places out of sixteen.
+- `node .agents/skills/lab-lords-ui/scripts/review.mjs @paths` covered the
+  changed and untracked code paths. `node tests/shared-system/check-presentation.mjs 5d468d5fd6f50a799a7e0d733a50bcbaf7ea301e`
+  and `git diff --check` passed. The additional scan of 15 untracked UI
+  files found a staff selection inset using a theme token.
+- The previous live comparisons were restored. Local HTTP checks returned
+  200 on 3015, 3018, 4201 and 4202 and 302 on 3016 and 3017 once startup
+  finished. The two application previews reported the expected before and
+  after versions of 5d468d5f.
+
+This is local browser evidence. Real devices, production data, external
+providers, owner approval and release are outside the review.
+
+## Library desk and member workflows
+
+Local review on 14 December 2026. The separate mobile checkout advanced
+56 commits from `017b30be` to `5d468d5f` (merge #305). The comparison
+uses the merged source as the original and the mobile changes as the
+updated version. Eight migration files arrived with the merge. The UI pass
+adds no database, API, service, package or environment changes. Only the
+local Prisma client was regenerated. No migrations ran.
+
+### What changed on the desk
+
+- Students keeps QR applications in Tools on phones. A cancelled decline
+  preserves the application and a stale seat requires a new choice. Public
+  applicants can see the original answers when retrying an uncertain receipt.
+- Enquiries lead with callback status, assignee and date. Waiting-list offers
+  keep the selected seat visible even after a filter hides it. Repair actions
+  explain when the current allocation has to be managed first.
+- Locker handover and return show the holder, charge date, amount and history.
+  Attendance names the selected student and checks for a newly accepted
+  invitation before offering another removal attempt.
+- Expenses separate the summary, bills and register. On phones, expenses
+  stay in Fee tools wherever available. Desk fields keep their form names,
+  validation and draft checks. Basic retains its own navigation and access
+  rules.
+
+See the [shared owners](../ai/application-design-system.md) and
+[public wording](../product/public-claims.md). The [UI skill](../../.agents/skills/lab-lords-ui/SKILL.md)
+also maps the new workflows to desk, admission, seat and attendance checks.
+
+### Local verification of merge #305
+
+Windows suites, builds and the preview used
+`scripts/worktree-run.ps1 -Worktree $checkout -ExpectedCommit 5d468d5fd6f50a799a7e0d733a50bcbaf7ea301e`
+from the mobile checkout. Synthetic visual runs set `VISUAL_AUDIT_PORT`
+to 4364. Each run kept evidence in a separate `test-results/flow-<run>`
+directory.
+
+- `node scripts/worktree-setup.mjs doctor --expect 5d468d5fd6f50a799a7e0d733a50bcbaf7ea301e` and `pnpm prisma generate` passed.
+- `pnpm test:unit tests/unit/components/AddStudentDialog.test.tsx tests/unit/components/tasks-save-during-search.test.tsx tests/unit/lib/application-design-pilot.test.ts tests/unit/lib/basicNavigation.test.ts tests/unit/lib/branch-tool-titles.test.ts tests/unit/lib/desk-form-draft.test.ts tests/unit/lib/expense-navigation.test.ts tests/unit/lib/member-attendance.test.ts tests/unit/lib/seat-view-state.test.ts tests/unit/pages/branch-expenses.test.tsx tests/unit/pages/enquiry-desk.test.tsx tests/unit/pages/member-attendance.test.tsx tests/unit/pages/waiting-list-actions.test.tsx tests/unit/services/admission-intake.test.ts tests/unit/services/branch-expense.test.ts tests/unit/services/enquiry.test.ts tests/unit/services/locker-rentals.test.ts tests/unit/services/seat-map.test.ts tests/unit/lib/localization.test.ts tests/unit/components/AppSelect.test.tsx tests/unit/components/AllocationsTable.test.tsx tests/unit/components/allocation-student-selector.test.tsx tests/unit/pages/payments-request-order.test.tsx tests/unit/pages/student-deactivation.test.tsx tests/unit/lib/student-roster.test.ts` passed 207 tests.
+- `pnpm exec vitest run --config tests/shared-system/vitest.config.ts --maxWorkers 1` passed 187 tests in 29 files.
+- **merged-mobile** — `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts mobile-workspace.spec.ts mobile-seat-actions.spec.ts mobile-allocations.spec.ts mobile-shift-removal.spec.ts mobile-operations.spec.ts mobile-student-forms.spec.ts --project mobile-320 --project mobile-390 --workers=2` passed 49 of 50. Expenses displaced the first payment at 320px in Hinglish. After using Fee tools, **mobileRetry** passed all eight with `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts mobile-workspace.spec.ts --project mobile-320 --project mobile-390 --workers=2`.
+- **newdesk** — `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts desk-controls.spec.ts waiting-list-retry.spec.ts join-retry.spec.ts --project mobile-320 --project mobile-390 --project tablet-834 --project desktop-1440 --workers=2` passed 32 of 36. Four keyboard tests sent an arrow before the calendar had focus. **deskRetry** waited for the focused date. `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts desk-controls.spec.ts --project mobile-320 --project mobile-390 --project tablet-834 --project desktop-1440 --workers=2` passed all 12. Matching the latest results by file, title and project across these four runs gives 86 distinct passes.
+- **newpilot** — `pnpm exec playwright test --config tests/shared-system/playwright.config.ts student-card.spec.ts attendance-family.spec.ts --grep 'QR seating|locker|attendance route|member access removal' --project mobile-320 --project mobile-390 --project tablet-834 --project desktop-1440 --workers=2 --output test-results/flow-newpilot/focused` passed its applicable checks. A fast in-memory retry on desktop exposed a focus race after member removal. Focus now follows the rendered result and the confirmation cleanup.
+- **finalPilot** — `pnpm exec playwright test --config tests/shared-system/playwright.config.ts student-card.spec.ts attendance-family.spec.ts --grep 'QR seating|locker|attendance route|member access removal|changed invitation' --project mobile-320 --project mobile-390 --project tablet-834 --project desktop-1440 --workers=2 --output test-results/flow-finalPilot/focused` passed 18 cases. The allocator test explicitly skips two widths to target one phone card and one desktop table.
+- `pnpm lint` and `pnpm exec eslint components/attendance/ReceptionTools.tsx tests/application-design-pilot/attendance-family.spec.ts` passed.
+- `node scripts/verify-offline-build.mjs` passed before and after the focus fix, including TypeScript, all 82 static pages and both import workflow manifests. The build masks provider settings and uses an unavailable database target.
+- `node tests/shared-system/check-presentation.mjs 5d468d5f`, `git diff --check` and local document link checks passed. A separate scan of 15 untracked components and styles found no literal palette additions or unowned shadows.
+- `node .agents/skills/lab-lords-ui/scripts/review.mjs --base 017b30be` and targeted path checks covered the added workflows. `node --check .agents/skills/lab-lords-ui/scripts/review.mjs` passed. Both copies passed `python ~/.codex/skills/.system/skill-creator/scripts/quick_validate.py <skill-directory>` with isolated validator dependencies. The files matched. Both instruction routes and implicit use were verified along with 14 example mappings.
+- `node .agent/interactive-review/library/pair.mjs --verify` first exposed the desktop focus race. The initial guide test also dismissed the browser's reset confirmation. The corrected local check `node .agent/interactive-review/library/verify-live.mjs` passed all eight scenarios in both versions at 390px and 1440px. The guide check switched views, preserved an open draft and accepted the reset before changing tasks. A first connection probe ran while the build held the slot. The subsequent probe verified both source identities and all six local endpoints.
+
+The comparison uses separate browser memory and simulated server replies.
+These checks provide local evidence only. Database integration, provider
+behavior, real QR scans, physical phones, owner review and deployment are
+separate.
+
+## Core operations and automatic UI review — local, 14 December 2026
+
+The detached mobile workspace integrated 27 commits through `017b30be` on
+`origin/main`. The [UI skill](../../.agents/skills/lab-lords-ui/SKILL.md)
+and [repository instructions](../../AGENTS.md) cover signed-in UI work,
+including features with secondary actions. The installed copy and the
+Lab Lords rule in the local Codex home also support older worktrees.
+These local settings do not travel with Git.
+
+### What changed
+
+- Clear a search without changing the shift. Reset both with Clear filters.
+  The roster now uses the singular form for one result. Returning to this
+  month restores focus to the month control.
+- Branch search clears the old keyboard selection as soon as the query changes.
+  Reopening an active link or jumping to a section dismisses the mobile menu.
+  Cancelling a draft warning keeps the menu and the draft.
+- Reports keep their existing range checks when edited by calendar. Tasks
+  keep their search and save behavior. Attendance keeps the current list
+  page when returning from history. Analytics labels the refresh time.
+- Staff can distinguish active links by role, creation time and expiry.
+  A failed revocation keeps the confirmation open. On success, focus moves
+  to the remaining list after the dialog releases its focus lock. Expanding
+  older imports focuses the first new file, including long translated names.
+
+These changes use existing APIs and authorization. There is no migration,
+schema, dependency, environment or provider change. The [public wording
+review](../product/public-claims.md) covers Home, Features, Pricing and FAQ.
+Owner acceptance, physical devices and release remain separate.
+
+### Local checks
+
+Windows application suites and builds used `scripts/worktree-run.ps1` with
+`-Worktree` set to the mobile checkout and `-ExpectedCommit 017b30be580ff7d17894f895d71a674073673115`.
+Browser checks used synthetic data and local fixtures. Visual runs set
+`VISUAL_AUDIT_PORT` to 4364 and wrote separate output under
+`test-results/flow-<run>/focused`. The following runs include the initial failures and their reruns.
+
+- **sync** — 20 passed. Four invite failures exposed generic recovery copy.
+  `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts operations-filters.spec.ts record-filters.spec.ts secondary-actions.spec.ts --project mobile-320 --project mobile-390 --project tablet-834 --project desktop-1440 --workers=2`
+- **syncnav** — 14 passed, 14 width-specific skips. Four failures exposed a missing organization snapshot in the fixture.
+  `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts refinement.spec.ts sidebar.spec.ts --project mobile-320 --project mobile-390 --project tablet-834 --project desktop-1440 --workers=2`
+- **syncmob** — 66 passed.
+  `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts mobile-workspace.spec.ts mobile-operations.spec.ts mobile-administration.spec.ts mobile-seat-actions.spec.ts mobile-allocations.spec.ts mobile-shift-removal.spec.ts mobile-student-forms.spec.ts mobile-corrections.spec.ts --project mobile-320 --project mobile-390 --workers=2`
+- **fixes** — 12 passed, four width-specific skips. Four failures showed that restoring focus could run before the drawer was interactive.
+  `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts secondary-actions.spec.ts branch-search.spec.ts revisit-navigation.spec.ts --project mobile-320 --project mobile-390 --project tablet-834 --project desktop-1440 --workers=2`
+- **fixnav** — Four passed with the missing data supplied.
+  `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts sidebar.spec.ts --grep 'every sidebar uses' --project mobile-320 --project mobile-390 --project tablet-834 --project desktop-1440 --workers=2`
+- **verified** — 24 passed, including both invite recovery paths, returning to a second attendance page after a history error, opening older imports and the singular roster count.
+  `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts secondary-actions.spec.ts record-filters.spec.ts completion-attendance.spec.ts --project mobile-320 --project mobile-390 --project tablet-834 --project desktop-1440 --workers=2`
+
+Matching the six Playwright JSON reports by file, test title and project
+gives 124 distinct passing cases, with no unresolved failures. The additional
+command `pnpm exec playwright test --config tests/shared-system/playwright.config.ts shared-system.spec.ts --grep 'failed edits retain|admission validation' --project desktop-1440 --project mobile-390 --workers=2`
+passed four cases for failed edits, retained drafts and bulk consent.
+
+- `pnpm test:unit tests/unit/components/AllocationsTable.test.tsx tests/unit/components/SettingsWorkspace.test.tsx tests/unit/components/DashboardSettingsContent.test.tsx tests/unit/pages/student-deactivation.test.tsx tests/unit/pages/payments-request-order.test.tsx tests/unit/lib/localization.test.ts tests/unit/lib/seat-view-state.test.ts tests/unit/lib/student-roster.test.ts tests/unit/components/AddStudentDialog.test.tsx tests/unit/components/UpdateAllocationDialog.test.tsx tests/unit/components/AppSelect.test.tsx tests/unit/components/allocation-student-selector.test.tsx tests/unit/components/report-default-dates.test.tsx tests/unit/components/date-display-preferences.test.ts tests/unit/utils/studentRejoiningDate.test.ts tests/unit/components/tasks-save-during-search.test.tsx tests/unit/lib/accountNavigation.test.ts tests/unit/theme-contract.test.ts` passed 143 tests in 18 files.
+- `pnpm exec vitest run --config tests/shared-system/vitest.config.ts --maxWorkers 1` passed 185 tests in 29 files.
+- `pnpm preview:operations --only working --verify-design` passed all 20 steps. The local chart fixture logged transient size warnings.
+- `node tests/shared-system/check-presentation.mjs 017b30be` passed for tracked files.
+- `node --check .agents/skills/lab-lords-ui/scripts/review.mjs` and the Codex skill validator passed. Both skill copies match and allow implicit use. Eight path examples covered navigation, staff, dates, tokens, follow-ups, billing, student cards and an unmapped file. A fresh agent found the helper on a staff review without being told its name. On a checkout without the new staff checks the installed helper recommended the available shared fixture.
+- `pnpm lint` and `git diff --check` passed. A separate check of the 11 new application components and styles found no hard-coded colors.
+- `node scripts/verify-offline-build.mjs` ran the production build with provider settings masked and an unavailable database target. Compilation, TypeScript, 76 static pages and both import workflow manifests passed.
+- `node .agent/updated-review.mjs` verified 32 screen states, 84 image links and narrow viewport fit in `test-results/updated-workflows.html`. The helper and screenshots are local artifacts, separate from the skill.
+- `python ~/.codex/skills/.system/skill-creator/scripts/quick_validate.py .agents/skills/lab-lords-ui` and the equivalent check of the installed copy passed with the validator dependencies isolated in `.agent/skill-validation-deps`. Both metadata files enable implicit invocation.
+
+## Records and field controls across screen sizes — local, 12 December 2026
+
+[Interaction checklist](mobile-workspace.md#review-across-screen-sizes) · [Shared owners](../ai/application-design-system.md) · [Public wording](../product/public-claims.md)
+
+The previous pass gave most dialog pairs the same layout and compressed
+student and fee cards into a continuous list. Reading a name, a fee balance
+and a seat assignment required following several equally prominent lines.
+The new pass separates records and puts related facts together across the
+phone list and the tablet and desktop grids. Change and End stay separate.
+Confirmations can stack, while short editor actions can share available space.
+
+StudentRecordCard, the payment and overdue pages, RenewalsContent and
+BasicWorkspace keep their own data sources. The roster separates seat and
+joining date from paid, waived, monthly and outstanding amounts. Payment cards
+distinguish a partial collection from the remaining balance. The breakdown
+can open without starting payment. Basic no longer suggests assigning a seat
+when none is recorded or taking a payment on a settled account. Staff, task
+and other shared records also use the revised spacing and type.
+
+The capacity pages and AllocationsTable group seat, occupant, status, exact
+shift windows and dates. A separate count for displayed bundles uses the
+selected tab. Server totals still count allocation rows. Shared styles live
+in record-foundation, roster-fee-records, capacity-records, choice-controls
+and date-fields, imported by `app/globals.css`. The Basic stylesheet and
+mobile form and allocation rules handle their own exceptions.
+
+AppSelect keeps long labels readable and offers search for more than ten
+choices. DateField adds a day or month dialog to the native value and input.
+The calendar uses the interface language, respects supplied date limits
+and closes without changing values on Escape. Reports and attendance retain
+branch dates, collection months follow India time, and early membership ends
+use the recorded start even after a correction draft. Import, rejoining,
+follow-up, renewal, setup and service notice editors retain their existing
+submission paths. Time and local date-time inputs keep browser pickers.
+
+### Local verification
+
+Worktree identity passed `node scripts/worktree-setup.mjs doctor --expect e9b079b4fdd70f6eac577b49ec1d06ae0aab71a0`.
+The shared launcher used the following prefix from this checkout.
+
+```powershell
+& .\scripts\worktree-run.ps1 -Worktree . -ExpectedCommit e9b079b4fdd70f6eac577b49ec1d06ae0aab71a0
+```
+
+The first card and dropdown run used the launcher. The long-list assertion
+also counted the workspace branch selector. It now checks only the active
+listbox. A narrow case timed out during a reload. The full dropdown
+suite passed on rerun. Lint passed through the launcher. A library-features
+coverage run occupied the shared slot. The owner explicitly approved running
+the remaining isolated checks one job at a time alongside it. Idle duplicate
+launcher requests were cancelled. Direct runs rechecked the directory and
+commit and used `pnpm.cmd` on Windows. Browser checks used a local synthetic
+Vite fixture, Chrome emulation and separate ignored output folders.
+
+- `pnpm test:unit tests/unit/components/AllocationsTable.test.tsx tests/unit/components/SettingsWorkspace.test.tsx tests/unit/components/DashboardSettingsContent.test.tsx tests/unit/pages/student-deactivation.test.tsx tests/unit/pages/payments-request-order.test.tsx tests/unit/lib/localization.test.ts tests/unit/lib/seat-view-state.test.ts tests/unit/lib/student-roster.test.ts tests/unit/components/AddStudentDialog.test.tsx tests/unit/components/UpdateAllocationDialog.test.tsx tests/unit/components/AppSelect.test.tsx tests/unit/components/allocation-student-selector.test.tsx tests/unit/components/report-default-dates.test.tsx tests/unit/components/date-display-preferences.test.ts tests/unit/utils/studentRejoiningDate.test.ts` passed 107 tests in 15 files.
+- `pnpm exec vitest run --config tests/shared-system/vitest.config.ts --maxWorkers 1` passed 184 tests in 29 files.
+- `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts date-fields.spec.ts choice-controls.spec.ts --project mobile-320 --project mobile-390 --project tablet-834 --project desktop-1440 --workers=2` passed all 32 tests.
+- `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts completion-records.spec.ts card-details.spec.ts capacity-records.spec.ts completion-financial.spec.ts --project mobile-320 --project mobile-390 --project tablet-834 --project desktop-1440 --workers=2` passed 52 tests.
+- `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts mobile-shift-removal.spec.ts mobile-corrections.spec.ts mobile-seat-actions.spec.ts mobile-allocations.spec.ts mobile-workspace.spec.ts mobile-operations.spec.ts mobile-student-forms.spec.ts mobile-administration.spec.ts --project mobile-320 --project mobile-390 --workers=2` passed 64 of 66. Both failures counted the branch option along with the shift destination. Scoped the assertion to the open listbox and reran all five shift-removal cases at every width.
+- `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts date-fields.spec.ts mobile-shift-removal.spec.ts --project mobile-320 --project mobile-390 --project tablet-834 --project desktop-1440 --workers=2` passed 40 tests. The date checks include the cleared collection month label. Deduplicating the four Playwright result files by file, test title and project gives 160 passing combinations and no unresolved failures.
+
+Local screenshot helpers ran as `node --import tsx .agent/record-sweep.mjs after '390,320,834,1440'` and `node --import tsx .agent/record-refresh.mjs after '390,320,834,1440' 'tasks,organization,basic-fees,basic-student-detail,renewals,overdue,reports,attendance,payments'`. The first sweep exposed a task fixture mismatch, missing organization context, an out-of-order Basic status and a weak amount fallback. Corrected the fixtures and styling, then refreshed those views. The viewer labels the partial billing fixture. `node .agent/record-review.mjs` verified 46 screen states, 210 image links, 37 comparisons and a narrow viewer in `test-results/application-review.html`. The helper scripts and screenshots are local review artifacts.
+
+`node scripts/verify-offline-build.mjs` passed with the usual two-worker budget,
+synthetic process-only settings, an unreachable database and both import
+workflows verified. `pnpm lint`, `node tests/shared-system/check-presentation.mjs e9b079b4`
+and `git diff --check` passed. The presentation guard covers tracked diffs.
+The five new stylesheets were also checked for literal palette and shadow
+values and missing token names.
+
+The rejoining, service-notice and dashboard settings test selectors
+now target the exact input label so they do not match its calendar trigger.
+No connected suites, live tenants, provider messages or payments were used.
+No schema, migration, environment file, dependency, entitlement or API changes
+are needed. Rollback is a presentation revert. Test on device with touch,
+software keyboard and screen reader, then obtain owner acceptance before
+release. These remain separate from local evidence.
+
+## Shift decisions and record confirmations — local, 12 December 2026
+
+[Decision checklist](mobile-workspace.md#check-the-actions-behind-the-menus) · [Shared owners](../ai/application-design-system.md) · [Public wording](../product/public-claims.md)
+
+The earlier phone runs opened the shift editor but skipped the deletion menu.
+A failed impact read left an empty dialog because the failure was inside a
+section that required a successful response. For occupied shifts the old
+screen also preselected a bulk move or ending all assignments. It now offers
+Retry or Cancel if the read fails. An occupied shift starts at a choice of
+actions. Staff review affected students and choose any required destination
+before confirming. Back keeps draft choices. Renaming remains a separate save.
+The same logic applies on desktop. The last active shift stays protected.
+
+The compact seat drawer can inspect conflicts and open the relevant allocation.
+Single and bundle release failures stay inside the confirmation. Review screens
+identify the waiver balance from the loaded record, the receipt being voided
+and the student being deactivated. Shared confirmation descriptions now use the
+full content width. Keyboard focus skips collapsed controls.
+The changes are in the shifts, seats, students and payments pages,
+`CollectionHistory`, `Dialog`, `ConfirmDialog`, the mobile allocation and
+student styles, the management translations and three new mobile specs.
+
+### Local checks
+
+The checkout passed `node scripts/worktree-setup.mjs doctor --expect e9b079b4fdd70f6eac577b49ec1d06ae0aab71a0`.
+The equivalent Windows launcher prefix from the mobile worktree was
+
+```powershell
+& .\scripts\worktree-run.ps1 -Worktree . -ExpectedCommit e9b079b4fdd70f6eac577b49ec1d06ae0aab71a0
+```
+
+- `pnpm test:unit tests/unit/services/shift-deletion-preview.test.ts tests/unit/services/multi-shift-availability.test.ts tests/unit/components/UpdateAllocationDialog.test.tsx tests/unit/components/AllocationsTable.test.tsx tests/unit/pages/student-deactivation.test.tsx tests/unit/pages/payments-request-order.test.tsx tests/unit/lib/localization.test.ts` passed 83 tests in seven files.
+
+For local Chrome the command after the launcher began with
+`pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts`.
+Each run used a separate output directory and local synthetic records.
+
+- `mobile-shift-removal.spec.ts mobile-seat-actions.spec.ts mobile-corrections.spec.ts --project mobile-320 --project mobile-390` passed all 22 initial phone cases.
+- `mobile-shift-removal.spec.ts mobile-corrections.spec.ts mobile-seat-actions.spec.ts mobile-allocations.spec.ts mobile-workspace.spec.ts mobile-operations.spec.ts mobile-student-forms.spec.ts mobile-administration.spec.ts --project mobile-320 --project mobile-390` passed 64 of 66 after adding coverage of keyboard focus in collapsed details. Both widths exposed the hidden button in the blocked-seat drawer.
+- `mobile-seat-actions.spec.ts mobile-workspace.spec.ts mobile-shift-removal.spec.ts -g 'blocked seats|release errors|bundle components|long workspace|fees stay|last shift stays|empty shift and a bundle' --project mobile-320 --project mobile-390` passed all 14 checks after explicitly excluding controls inside the closed disclosure, including both previously failing cases. The runs overlap.
+- `mobile-shift-removal.spec.ts --project desktop-1440` passed all five desktop cases, including the separate empty-shift and bundle warnings.
+
+`pnpm lint` and `node scripts/verify-offline-build.mjs` passed. The production
+build used synthetic process-only authentication settings and verified both
+import workflows. The read-only Git diff guard
+`node tests/shared-system/check-presentation.mjs e9b079b4` passed on tracked
+changes. Its duplicate queued launcher invocation was cancelled before it ran. Checked untracked stylesheets separately for literal
+palette values and hard-coded shadows. `git diff --check` passed.
+
+Local review helpers `node .agent/confirmations.mjs` and
+`node .agent/check-confirmations.mjs` assembled and checked 18 pairs of phone
+screens in `test-results/mobile-confirmations.html` from the combined and
+focused reruns. The gallery shows the same action at 320 × 720 and 390 × 844.
+Both the helpers and the screenshots are ignored local artifacts.
+
+### Owner review and release
+
+The browser tests exercise synthetic responses, including rejected writes.
+The service, authorization, capacity and fee rules, request bodies and
+transaction owners remain unchanged. No new database, schema, migration,
+dependency or environment requirement. No shared data or connected provider
+was used. Real phone usability and owner release approval remain pending.
+Rollback is a UI code revert.
+
+## Mobile forms, records and secondary pages — local, 12 December 2026
+
+[Signed-in route and action checklist](mobile-workspace.md#inside-the-workflows) · [Shared UI rules](../ai/application-design-system.md) · [Public copy review](../product/public-claims.md)
+
+Open Allocations and choose a student. Previously the selected seat lost its
+label, correcting the student meant starting over and a long list made it hard
+to locate one free seat. The full picker now shows the student and shift
+together, keeps the selected seat readable and offers a local search and
+availability filter for maps over 15 seats. A search or a new selection never
+commits an assignment. Changing the student clears the old draft choices,
+respects the original seat and shift context and preserves the separate
+fee-retry state. A saved combination and two independent shifts remain distinct.
+
+The review also covered admission, changes to current allocations, fee history,
+receipts, attendance, work lists, reports, staff permissions, settings, imports,
+organization totals, Basic and Account. On narrow screens, forms use larger
+controls, the balance and payment preview appear earlier, and tall forms keep
+actions within reach. Short screens still let the user scroll to the last field.
+Shared changes include the seat picker, invalid-field focus and billing context.
+No new route, permission, entitlement, API, stored preference or public claim
+is required.
+
+### Local checks
+
+All suites and helpers used the Windows launcher from this detached checkout.
+The equivalent prefix with a relative checkout path is shown below.
+
+```powershell
+& .\scripts\worktree-run.ps1 -Worktree . -ExpectedCommit e9b079b4fdd70f6eac577b49ec1d06ae0aab71a0
+```
+
+- `pnpm test:unit tests/unit/components/allocation-student-selector.test.tsx tests/unit/components/UpdateAllocationDialog.test.tsx tests/unit/components/AllocationsTable.test.tsx tests/unit/components/AddStudentDialog.test.tsx tests/unit/components/EditStudentDialog.test.tsx tests/unit/components/DashboardSettingsContent.test.tsx tests/unit/components/SettingsWorkspace.test.tsx tests/unit/pages/onboarding-recovery.test.tsx tests/unit/pages/payments-request-order.test.tsx tests/unit/lib/localization.test.ts` passed 88 tests in 10 files after guarding focus for non-DOM rendering.
+- `pnpm test:unit tests/unit/components/AccountBillingNavigation.test.tsx tests/unit/components/BillingPriceSummary.test.tsx` passed 28 tests in two files. `pnpm lint` passed.
+- `pnpm exec vitest run --config tests/shared-system/vitest.config.ts --maxWorkers 1` initially passed 183 of 184 tests. An admission test stopped at the new nested grid. It now renders the actual seat buttons and checks both labels and disabled states. The Vitest results cache showed all 29 allowlisted files passing after the rerun. Some tests overlap with the targeted run.
+- `pnpm exec node tests/shared-system/check-presentation.mjs e9b079b4` passed against tracked changes. Checked the four new stylesheets separately for literal palette values, new hard-coded shadows and trailing spaces.
+- `node scripts/verify-offline-build.mjs` passed the production build and verified both import workflows with synthetic process-only auth settings.
+
+Playwright used local Chrome with the synthetic pilot, isolated run folders and
+a loopback server. The exact command prefix after the launcher was
+`pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts`.
+
+- `mobile-allocations.spec.ts mobile-operations.spec.ts mobile-student-forms.spec.ts --project mobile-320 --project mobile-390` passed 24 of 26. A blur error moved the dialog during the tap to switch seat creation modes. The corrected form validates an empty seat on submission. Both widths were rerun.
+- `mobile-administration.spec.ts account.spec.ts completion-import.spec.ts completion-financial.spec.ts mobile-workspace.spec.ts -g 'settings keep|shift utilization|staff role details|branch chooser|import editor|Preferences own|guided correction|seat correction|report preview|billing purpose|priority row|seat filters|fees stay' --project mobile-320 --project mobile-390` passed 24 of 26. The two billing failures exposed a missing section name and heading order. The billing overview now leads with the page title and groups the workspace details.
+- `mobile-allocations.spec.ts mobile-workspace.spec.ts mobile-operations.spec.ts mobile-student-forms.spec.ts mobile-administration.spec.ts --project mobile-320 --project mobile-390` passed all 44 checks on the combined phone rerun, including the 120-seat search and the empty-seat error.
+- `completion-financial.spec.ts account.spec.ts -g 'billing purpose|Account leave confirmation' --project mobile-320 --project mobile-390 --project desktop-1440` passed all six checks, including account drafts, Back and Forward and the corrected billing overview.
+- `mobile-allocations.spec.ts mobile-student-forms.spec.ts mobile-administration.spec.ts completion-receipts.spec.ts -g 'switching from a single seat|student balances|import editor|Basic and full receipts|120-seat map' --project mobile-320 --project mobile-390` passed all 10 checks, including Basic and full receipts, corrected seat creation, import editing and student-specific receipt history. These checks overlap with the full phone run.
+
+### Offline review
+
+Local helpers `node --import tsx .agent/flow-capture.mjs before 390` and
+`node --import tsx .agent/flow-capture.mjs after 390` compared the original
+checkout and the working copy. The same sample records were used on both
+sides. The samples cover unavailable analytics, a map with 120 seats,
+attendance rows and receipts limited to the selected student. The service
+already filters by student. Only the fixture needed that correction.
+The attendance capture passed on retry after a navigation timeout.
+`node .agent/workflow-gallery.mjs` assembled 38 English screen pairs in
+`test-results/mobile-workflows.html`. `node .agent/check-workflows.mjs` verified
+image loading, navigation and horizontal fit at 320, 390 and 1366px. The
+helpers and captures are ignored local files. `git diff --check` passed.
+
+### Owner review and release
+
+Local checks use synthetic records. Test physical keyboards, text scaling,
+camera and QR behavior on real phones before release. Repeat with the branch's
+languages, restricted roles and long labels. Live identity, payment processing
+and connected writes were outside this review. No shared or production data
+was used. Release and device sign-off remain pending. Rollback is a UI code
+revert. There is no database, migration, dependency or environment change.
+
+## Mobile branch workspace — local, 12 December 2026
+
+[Phone plan and owner tasks](mobile-workspace.md) · [Shared owners](../ai/application-design-system.md) · [Public wording](../product/public-claims.md)
+
+The full branch phone layout puts priority work before totals and gives the daily
+bar one menu for secondary destinations. Student search, seat filters and fee
+states stay visible. Basic retains its own navigation and offers a shortcut
+between the seat map and the student picker. A seat selected first can stay
+selected for the first student without an active allocation on Basic phones.
+Changing students or shifts clears that choice. All writes still require an
+explicit action and existing checks.
+
+The English Chrome fixture at 390 × 844 used the same synthetic records before
+and after. The top of the first student record moved from 364 to 259 CSS pixels
+from the viewport top, the first seat from 451 to 342, and the first fee record
+from 394 to 293. This measures space available for records. It does not measure
+real task completion time.
+
+### Local evidence
+
+The detached worktree passed `node scripts/worktree-setup.mjs doctor --expect e9b079b4fdd70f6eac577b49ec1d06ae0aab71a0` for checkout identity.
+The commands below used this Windows launcher prefix from the mobile checkout.
+
+```powershell
+& .\scripts\worktree-run.ps1 -Worktree . -ExpectedCommit e9b079b4fdd70f6eac577b49ec1d06ae0aab71a0
+```
+
+- `pnpm test:unit tests/unit/components/BranchSidebar.test.tsx tests/unit/components/BranchWorkspaceShell.test.tsx tests/unit/components/WorkspaceSwitcher.test.tsx tests/unit/components/reference-dashboard.test.tsx tests/unit/pages/payments-request-order.test.tsx tests/unit/pages/student-deactivation.test.tsx tests/unit/lib/basicNavigation.test.ts tests/unit/lib/localization.test.ts tests/unit/lib/seat-view-state.test.ts tests/unit/lib/student-roster.test.ts` passed 80 tests in 10 files.
+- `pnpm exec vitest run --config tests/shared-system/vitest.config.ts --maxWorkers 1` passed 184 tests in 29 files. Some overlap with the targeted suite.
+- `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts refinement.spec.ts completion-records.spec.ts visual-consistency.spec.ts -g 'roster|Basic|daily mobile|mobile dashboard' --project mobile-320 --project mobile-390` passed 25 checks. One navigation was interrupted by a reload during editing and passed in the broader run.
+- `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts mobile-workspace.spec.ts refinement.spec.ts completion-records.spec.ts completion-financial.spec.ts visual-consistency.spec.ts dashboard-responsive.spec.ts account.spec.ts -g 'priority row|long workspace|seat filters|fees stay|seat tiles|fee states|daily mobile|roster|seat details|mobile workspace header|Basic|mobile dashboard|admission has' --project mobile-320 --project mobile-390` passed 43, skipped one outside its target width and exposed two overdue examples missing the service's overdue flag in the fixture.
+- `pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts completion-financial.spec.ts refinement.spec.ts completion-records.spec.ts -g 'fee states|grouped navigation|seat details|seat tiles|Basic keeps long' --project desktop-1440 --project mobile-390 --project mobile-320` passed 12 with three viewport skips. Both overdue cases passed after correcting the sample data.
+- `pnpm exec playwright test --config tests/application-design-pilot/playwright.config.ts pilot.spec.ts -g 'baseline and after modes use the same real shell|compact shell mounts one reachable navigation drawer|English, Hindi, and Hinglish are selected'` passed 11 with one desktop skip. The first run had four language failures from incomplete preference data. The rerun used the shared settings fixture.
+- `pnpm exec playwright test --config tests/visual-consistency/shared-regression.config.ts student-card.spec.ts shared-system.spec.ts payments-family.spec.ts seats-shifts-family.spec.ts -g 'short cards|long names|name and menu|restricted, readonly|newest roster|failed supporting reads|real payments page|seat map, allocations' --project mobile-390` passed all eight.
+- `pnpm exec node tests/shared-system/check-presentation.mjs e9b079b4` passed the changed-file guard. `pnpm lint` passed.
+- `node scripts/verify-offline-build.mjs` passed the production build and both workflow manifest checks with synthetic process-only Clerk settings after the clean checkout lacked build-time Clerk values. No database connection or persistent configuration change was required.
+- Local review helpers `node .agent/mobile-capture.mjs before`, `node .agent/mobile-capture.mjs after`, `node .agent/mobile-gallery.mjs` and `node .agent/check-gallery.mjs` produced and verified the eight comparisons in `test-results/mobile-review.html` at 390px and 1366px. Helpers and captures are ignored local artifacts.
+
+`git diff --check` passed. The review file and linked documentation were present locally.
+
+### Owner review and release
+
+Owner review on physical Android and iOS devices is pending. Connected browser
+selectors and plan fixtures were updated, but connected suites were not run
+without an isolated authenticated test target. No production data was used.
+No release or owner acceptance is recorded. This change needs no migration,
+dependency or environment update. Reverting the UI change restores the prior
+layouts and Basic selection behavior.
+
 ## Workspace usability review — local, 10 December 2026
 
 The working design is on `codex/core-operations-design`. Use the working and

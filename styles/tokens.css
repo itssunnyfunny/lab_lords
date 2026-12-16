@@ -391,15 +391,12 @@ html:has([data-app-design-pilot="workspace"]),
 
   /* Semantic accents stay restrained and never carry meaning by color alone. */
   --ui-tone-neutral-bg: #eff2f0;
-  --ui-tone-neutral-text: #53635b;
   --ui-tone-neutral-progress: #77867e;
   --ui-tone-neutral-border: #d6ded9;
   --ui-tone-success-bg: #eaf4ed;
-  --ui-tone-success-text: #21653f;
   --ui-tone-success-progress: #2f8456;
   --ui-tone-success-border: var(--pilot-sage);
   --ui-tone-warning-bg: #fff4d6;
-  --ui-tone-warning-text: #7a4b0d;
   --ui-tone-warning-progress: var(--pilot-peach);
   --ui-tone-warning-border: #e7c77e;
   --ui-tone-danger-bg: #fbedec;
@@ -407,11 +404,9 @@ html:has([data-app-design-pilot="workspace"]),
   --ui-tone-danger-progress: #b64949;
   --ui-tone-danger-border: #e5b9b5;
   --ui-tone-info-bg: #eaf3f9;
-  --ui-tone-info-text: #285d7d;
   --ui-tone-info-progress: #397b9f;
   --ui-tone-info-border: #bdd4e3;
   --ui-tone-insight-bg: #f2edf8;
-  --ui-tone-insight-text: #665092;
   --ui-tone-insight-progress: #8067a8;
   --ui-tone-insight-border: #d8cce7;
 
@@ -598,4 +593,16 @@ html:has([data-app-design-pilot="workspace"]),
   --ui-ambient-bg: var(--pilot-paper);
   --ui-ambient-primary-glow: transparent;
   --ui-ambient-secondary-glow: transparent;
+}
+
+/* Basic has its own light canvas even outside the selected application shell. */
+html:has([data-app-design-pilot="workspace"]),
+[data-app-design-pilot="workspace"],
+.app-design-pilot-overlay,
+.bp-prototype .ui-student-mark {
+  --ui-tone-neutral-text: #53635b;
+  --ui-tone-success-text: #21653f;
+  --ui-tone-warning-text: #7a4b0d;
+  --ui-tone-info-text: #285d7d;
+  --ui-tone-insight-text: #665092;
 }

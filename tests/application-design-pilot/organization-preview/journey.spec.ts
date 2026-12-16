@@ -3,6 +3,14 @@ const org="/org/org-pilot?journey=org&case=future-mixed";
 const route=(path:string,extra="")=>path+"?journey=org"+(extra.includes("&case=")?extra:"&case=future-mixed"+extra);
 const link=(page:Page,name:string)=>page.getByRole("link",{name,exact:true}).filter({visible:true}).last();
 async function switchBranch(page:Page,id:string){await page.getByRole("combobox",{name:"Switch branch",exact:true}).selectOption(id);await expect(page.locator("[data-preview-branch]")).toHaveAttribute("data-preview-branch",id);}
+async function openWorkspaceFooter(page: Page, name: "Language" | "Account") {
+ if (test.info().project.name === "mobile") {
+  await page.getByRole("button", { name: "More navigation", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Branch navigation", exact: true })).toBeVisible();
+ }
+ const sidebar = page.getByRole("complementary", { name: "Branch navigation", exact: true });
+ await sidebar.getByRole("link", { name, exact: true }).click();
+}
 test.beforeEach(async ({ page, baseURL }) => {
     await page.route(url => /^https?:$/.test(url.protocol) && url.origin !== baseURL, route => route.abort());
 });
@@ -55,7 +63,20 @@ test("single, empty, loading, error and unavailable routes recover",async({page}
 });
 test("Hindi and Hinglish forms and navigation fit narrow screens",async({page})=>{
  for(const [lang,students,add] of [["hi","विद्यार्थी","विद्यार्थी जोड़ें"],["hinglish","Students","Student jodein"]]){await page.goto(route("/branch/pilot/students","&lang="+lang));await expect(page.getByRole("link",{name:students,exact:true}).filter({visible:true})).toBeVisible();await page.getByRole("button",{name:add,exact:true}).click();await expect(page.getByRole("dialog")).toBeVisible();await page.getByRole("button",{name:lang==="hi"?"बंद करें":"Band karein",exact:true}).click();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);}
- await page.goto(route("/branch/central/students"));await page.getByRole("combobox",{name:"Interface language",exact:true}).selectOption("hi");await expect(page.locator("html")).toHaveAttribute("lang","hi-IN");await page.getByRole("combobox",{name:"Interface language",exact:true}).selectOption("en");await expect(page.locator("html")).toHaveAttribute("lang","en-IN");
+ await page.goto(route("/branch/central/students"));
+ await openWorkspaceFooter(page, "Language");
+ await expect(page).toHaveURL(url => url.pathname === "/account/preferences" && url.hash === "#language"
+  && url.searchParams.get("returnTo") === "/branch/central/students");
+ const language = page.locator("#language").getByRole("combobox", { name: "Interface language", exact: true });
+ await language.selectOption("hi");
+ await expect(page.locator("html")).toHaveAttribute("lang", "hi-IN");
+ await expect(page.getByRole("heading", { name: "निजी खाता", exact: true })).toBeVisible();
+ await language.selectOption("en");
+ await expect(page.locator("html")).toHaveAttribute("lang", "en-IN");
+ await expect(page.getByRole("heading", { name: "Personal account", exact: true })).toBeVisible();
+ await page.getByTestId("account-return").click();
+ await expect(page).toHaveURL(url => url.pathname === "/branch/central/students" && url.searchParams.get("lang") === "en");
+ await expect(page.getByText("Kavya Sen", { exact: true }).filter({ visible: true })).toBeVisible();
 });
 
 test("secondary navigation, plain links and identity stay scoped",async({page})=>{
@@ -71,7 +92,10 @@ test("secondary navigation, plain links and identity stay scoped",async({page})=
  await expect(page).toHaveURL(/org\/org-pilot\/billing/);
  await expect(page.getByRole("combobox",{name:"Manage plan for"})).toHaveValue("pilot");
  await page.goto(route("/branch/central","&identity=second-account"));
- await page.getByRole("link",{name:"Mark attendance",exact:true}).click();
+ const attendance = page.getByRole("link", { name: "Attended today", exact: true });
+ await expect(attendance).toHaveAttribute("href", "/branch/central/attendance");
+ await attendance.click();
+ await expect(page).toHaveURL(/\/branch\/central\/attendance\?/);
  await expect(page).toHaveURL(/journey=org/);
  await expect(page).toHaveURL(/identity=second-account/);
  await switchBranch(page,"pilot");
@@ -88,9 +112,14 @@ test("account keeps branch context without organization navigation", async ({pag
  await page.getByTestId("account-return").click();
  await expect(page).toHaveURL(/\/branch\/pilot\/students\?/);
  await switchBranch(page,"central");
- await page.getByRole("link", {name:"Account settings",exact:true}).click();
+ await openWorkspaceFooter(page, "Account");
+ await expect(page).toHaveURL(url => url.pathname === "/account" && url.searchParams.get("returnTo") === "/branch/central/students");
+ await expect(page.getByRole("heading", {name:"Personal account",exact:true})).toBeVisible();
+ await expect(page.locator(".op-org-sidebar")).toHaveCount(0);
+ await expect(page.getByRole("combobox", {name:"Switch branch",exact:true})).toHaveCount(0);
  await expect(page.getByTestId("account-return")).toHaveAttribute("href",/\/branch\/central\/students\?/);
  await page.getByTestId("account-return").click();
+ await expect(page).toHaveURL(/\/branch\/central\/students\?/);
  await expect(page.getByText("Kavya Sen", {exact:true}).filter({visible:true})).toBeVisible();
  await page.goto(route("/account","&role=staff&returnTo=%2Fbranch%2Friverside%2Fstudents"));
  await expect(page.getByTestId("account-return")).toHaveAttribute("href",/\/branch\/pilot\?/);

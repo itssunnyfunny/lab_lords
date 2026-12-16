@@ -24,6 +24,7 @@ import FollowUpsPage from "@/app/branch/[branchId]/follow-ups/page";
 import RenewalsPage from "@/app/branch/[branchId]/renewals/page";
 import OverduePage from "@/app/branch/[branchId]/overdue/page";
 import SeatsPage from "@/app/branch/[branchId]/seats/page";
+import LockersPage from "@/app/branch/[branchId]/lockers/page";
 import AllocationsPage from "@/app/branch/[branchId]/allocations/page";
 import ShiftsPage from "@/app/branch/[branchId]/shifts/page";
 import PaymentsPage from "@/app/branch/[branchId]/payments/page";
@@ -90,6 +91,7 @@ function PilotSurface() {
     if (pathname.endsWith("/renewals")) return <RenewalsPage params={dashboardParams} />;
     if (pathname.endsWith("/overdue")) return <OverduePage />;
     if (pathname.endsWith("/seats")) return <SeatsPage params={dashboardParams} />;
+    if (pathname.endsWith("/lockers")) return <LockersPage params={dashboardParams} />;
     if (pathname.endsWith("/allocations")) return <AllocationsPage />;
     if (pathname.endsWith("/shifts")) return <ShiftsPage />;
     if (pathname.endsWith("/payments")) return <PaymentsPage params={dashboardParams} />;

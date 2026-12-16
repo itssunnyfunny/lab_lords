@@ -19,32 +19,49 @@ test("restored navigation stays in the selected design in all three languages", 
     for (const language of ["en", "hi", "hinglish"] as const) {
         await page.goto(`/branch/pilot?mode=after&lang=${language}`);
         await expect(page.getByRole("heading", { name: "Shanti Study Library", exact: true })).toBeVisible();
+        const phone = info.project.name.startsWith("mobile");
         const compact = info.project.name !== "desktop-1440";
-        if (compact) {
-            await expect(page.locator('header').getByRole('link', { name: translateOwnedText(language, "Account settings"), exact: true })).toBeVisible();
-            await page.getByRole("button", { name: translateOwnedText(language, "Open navigation"), exact: true }).click();
+        const label = (name: string) => translateOwnedText(language, name);
+        const daily = page.getByRole("navigation", { name: label("Daily navigation"), exact: true });
+        if (phone) {
+            await expect(daily.locator('a[href="/branch/pilot"]')).toHaveAttribute("aria-current", "page");
+            const students = daily.locator('a[href="/branch/pilot/students"]');
+            await expect(students).toBeVisible();
+            expect((await students.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         }
-        const nav = page.locator('aside[data-dashboard-navigation="true"]');
-        await expect(nav.locator('.reference-sidebar-wordmark')).toHaveText('Lab Lords');
+        if (compact) {
+            await page.getByRole("button", { name: label(phone ? "More navigation" : "Open navigation"), exact: true }).click();
+            await expect(page.getByRole("dialog", { name: label("Branch navigation"), exact: true })).toBeVisible();
+        }
+        const nav = page.getByRole("complementary", { name: label("Branch navigation"), exact: true });
+        await expect(nav.locator('.ui-navigation-wordmark')).toHaveText('Lab Lords');
         await expect(nav).toHaveCSS('background-color', 'rgb(244, 248, 242)');
-        if (compact) {
-            const drawer = page.getByRole('dialog', { name: translateOwnedText(language, 'Branch navigation'), exact: true });
-            await expect(drawer.getByRole('combobox', { name: translateOwnedText(language, 'Interface language'), exact: true })).toHaveCount(0);
-            await expect(nav.locator('a[href="/branch/pilot"]')).toHaveCount(2);
-            expect((await nav.locator('a[href="/branch/pilot/students"]').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await expect(nav.getByRole("combobox", { name: label("Interface language"), exact: true })).toHaveCount(0);
+        await expect(nav.getByRole("link", { name: label("Account"), exact: true })).toHaveAttribute("href", "/account?returnTo=%2Fbranch%2Fpilot");
+        await expect(nav.getByRole("link", { name: label("Language"), exact: true })).toHaveAttribute("href", "/account/preferences?returnTo=%2Fbranch%2Fpilot#language");
+        await expect(nav.locator('a[href="/branch/pilot"]')).toHaveCount(phone ? 1 : 2);
+        if (phone) {
+            await expect(nav.locator('a[href="/branch/pilot/students"]')).toHaveCount(0);
+        } else {
+            await nav.getByRole("button", { name: label("Students"), exact: true }).click();
+            const students = nav.locator('a[href="/branch/pilot/students"]');
+            await expect(students).toBeVisible();
+            if (compact) expect((await students.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         }
+        await expect(nav.locator('a[href="/branch/pilot/onboarding/import"]')).toBeVisible();
+        if (!phone) await nav.getByRole("button", { name: label("Setup and access"), exact: true }).click();
         for (const href of ["/org/org-pilot", "/branch/pilot/dashboard-settings"]) await expect(nav.locator(`a[href="${href}"]`)).toHaveCount(1);
         for (const href of ["/account", "/onboarding", "/branch/pilot/ai/messages"]) await expect(nav.locator(`a[href="${href}"]`)).toHaveCount(0);
         await expect(nav.locator('nav[aria-label] a[href="/org/org-pilot"]')).toHaveCount(1);
         await nav.locator('a[href="/branch/pilot/dashboard-settings"]').scrollIntoViewIfNeeded();
+        await expect(nav.locator('a[href="/branch/pilot/dashboard-settings"]')).toBeInViewport();
         fs.mkdirSync(evidence, { recursive: true });
         if (language === "en") await page.screenshot({ path: `${evidence}/navigation-${info.project.name}.png`, animations: "disabled" });
         if (compact) await page.getByRole("button", { name: translateOwnedText(language, "Close navigation"), exact: true }).click();
-        await expect(page.locator('.rd-quick a[href="/branch/pilot/onboarding/import"]')).toHaveCount(1);
-        await expect(page.locator('.rd-quick a[href="/branch/pilot/ai/messages"]')).toHaveCount(0);
+        await expect(page.locator('main a[href="/branch/pilot/ai/messages"]')).toHaveCount(0);
         await expect(page.getByRole("combobox", { name: translateOwnedText(language, "Switch organization"), exact: true })).toHaveCount(0);
         await expect(page.getByLabel(translateOwnedText(language, "Current organization"), { exact: true })).toBeVisible();
-        await expect(page.locator('section[aria-label] a[href*="paymentId=payment-monthly-aarav"]').first()).toBeVisible();
+        await expect(page.locator('main a[href^="/branch/pilot/payments?paymentId=payment-monthly-aarav&"]')).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
         if (language === "hi") await page.screenshot({ path: `${evidence}/dashboard-hi-${info.project.name}.png`, fullPage: false, animations: "disabled" });
     }
@@ -123,29 +140,44 @@ test("WhatsApp initial failures stay visible and retry without enabling rollout 
 test("branch billing removal requires review and retains its exact retry identity before undo", async ({ page }) => {
     const fixture = await installSettingsRouteFixture(page);
     fixture.org.branches.push({ ...fixture.org.branches[0], id: "second", name: "Second branch" }); fixture.org._count.branches = 2;
-    const keys: string[] = []; let undone = false;
+    const keys: string[] = []; let undoCount = 0;
     await page.route("**/api/branches/pilot/billing-removal", async route => {
-        if (route.request().method() === "DELETE") { undone = true; return route.fulfill({ json: { undone: true } }); }
+        if (route.request().method() === "DELETE") { undoCount++; return route.fulfill({ json: { undone: true } }); }
+        expect(route.request().method()).toBe("POST");
         keys.push(route.request().headers()["idempotency-key"]);
         if (keys.length === 1) return route.abort("connectionreset");
         return route.fulfill({ status: 202, json: { action: "NONE", change: { id: "removal-pilot", effectiveAt: "2026-11-01T00:00:00Z" } } });
     });
-    await page.goto("/org/org-pilot/settings?mode=after&lang=en");
-    await page.getByRole("button", { name: "Schedule branch removal", exact: true }).first().click();
+    await page.goto("/account/billing?mode=after&lang=en&organizationId=org-pilot&branchId=pilot");
+    const billing = page.getByRole("region", { name: "Branch billing", exact: true });
+    const schedule = billing.getByRole("button", { name: "Schedule branch removal", exact: true });
+    await schedule.click();
     expect(keys).toEqual([]);
     let dialog = page.getByRole("dialog", { name: "Schedule branch removal", exact: true });
+    await expect(dialog).toContainText(fixture.org.branches[0].name);
+    await dialog.getByRole("button", { name: "Close", exact: true }).last().click();
+    await expect(dialog).toHaveCount(0);
+    expect(keys).toEqual([]);
+    await schedule.click();
     await dialog.getByRole("button", { name: "Confirm branch removal", exact: true }).click();
     await expect(dialog.getByRole("alert")).toBeVisible();
+    expect(keys).toHaveLength(1);
     await page.reload();
-    await page.getByRole("button", { name: "Resume branch removal", exact: true }).click();
-    dialog = page.getByRole("dialog", { name: "Schedule branch removal", exact: true });
+    await billing.getByRole("button", { name: "Resume branch removal", exact: true }).click();
+    await expect(dialog).toContainText(fixture.org.branches[0].name);
+    expect(keys).toHaveLength(1);
     await dialog.getByRole("button", { name: "Retry same request", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     expect(keys).toHaveLength(2); expect(keys[0]).toBeTruthy(); expect(keys[1]).toBe(keys[0]);
-    await page.getByRole("button", { name: "Undo branch removal", exact: true }).click();
+    await billing.getByRole("button", { name: "Undo branch removal", exact: true }).click();
     dialog = page.getByRole("dialog", { name: "Undo branch removal", exact: true });
+    await expect(dialog).toContainText(fixture.org.branches[0].name);
+    expect(undoCount).toBe(0);
     await dialog.getByRole("button", { name: "Undo branch removal", exact: true }).click();
-    await expect(dialog).toHaveCount(0); expect(undone).toBe(true);
+    await expect(dialog).toHaveCount(0);
+    await expect(schedule).toBeEnabled();
+    expect(undoCount).toBe(1);
+    expect(keys).toHaveLength(2);
 });
 
 test("saved recipes support explicit deletion and retain past-import context", async ({ page }) => {
@@ -167,20 +199,31 @@ test("saved recipes support explicit deletion and retain past-import context", a
 test("account settings retain read-only information and return directly to the workspace", async ({ page }, info) => {
     await installSettingsRouteFixture(page);
     await page.goto("/account?mode=after&lang=en&returnTo=%2Fbranch%2Fpilot%2Fpayments");
-    await expect(page.getByRole("heading", { name: "Account Settings", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Profile & security", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Switch branch", exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Current organization", { exact: true })).toHaveCount(0);
     await expect(page.locator('main a[href^="/org/"]')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Back to workspace', exact: true })).toHaveAttribute('href', '/branch/pilot/payments');
-    await expect(page.getByRole('button', { name: 'Open navigation', exact: true })).toHaveCount(0);
-    await expect(page.locator('aside')).toHaveCount(0);
     await expect(page.locator('a[href="/app"], a[href="/org"]')).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "System Info", exact: true })).toHaveCount(1);
     await expect(page.getByRole("heading", { name: "Access", exact: true })).toHaveCount(0);
-    await expect(page.locator('[data-app-design-pilot="workspace"]')).toHaveCount(1);
+    await expect(page.locator('[data-app-design-pilot="workspace"] main [data-account-profile]')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await page.screenshot({ path: `${evidence}/account-cleanup-${info.project.name}.png`, animations: "disabled" });
+    if (info.project.name !== "desktop-1440") await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    const account = page.getByRole("navigation", { name: "Account navigation", exact: true });
+    await expect(account).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Branch navigation", exact: true })).toHaveCount(0);
+    await expect(account.locator('a[href^="/branch/"], a[href^="/org/"]')).toHaveCount(0);
+    await account.getByRole("link", { name: "Preferences", exact: true }).click();
+    const system = page.getByRole("region", { name: "System Info", exact: true });
+    await expect(system).toBeVisible();
+    for (const label of ["User ID", "Member since", "Account email"]) await expect(system.getByText(label, { exact: true })).toBeVisible();
+    await expect(system.locator("input, select, textarea")).toHaveCount(0);
+    const back = page.getByRole("link", { name: "Back to workspace", exact: true });
+    await expect(back).toHaveAttribute("href", "/branch/pilot/payments");
+    await back.click();
+    await expect(page).toHaveURL(/\/branch\/pilot\/payments(?:\?|$)/);
     await page.goto('/account?mode=after&lang=en&returnTo=https%3A%2F%2Fevil.test');
     await expect(page.getByRole('link', { name: 'Back to workspace', exact: true })).toHaveAttribute('href', '/org/org-pilot');
 });
@@ -190,7 +233,7 @@ test("cold loading fills the light canvas and consent uses the current shared co
     const loading = page.locator('.ui-route-loading');
     await expect(loading).toBeVisible();
     expect((await loading.boundingBox())!.height).toBeGreaterThanOrEqual(page.viewportSize()!.height);
-    await expect(page.evaluate(() => getComputedStyle(document.body).backgroundColor)).resolves.toBe("rgb(255, 251, 244)");
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(247, 248, 246)");
     await page.goto("/branch/pilot?mode=after&lang=en&cookie=review");
     const consent = page.getByRole("complementary", { name: "Cookie preferences", exact: true });
     await expect(consent.locator('.ui-panel--compact')).toBeVisible();

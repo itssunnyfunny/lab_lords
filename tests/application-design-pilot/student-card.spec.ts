@@ -151,7 +151,6 @@ test("Edit keeps validation, language access, primary Save and blocked dismissal
 });
 
 test("QR seating refresh discards a stale selection and reloads capacity after another operator claims the seat", async ({ page }, info) => {
-    test.skip(info.project.name !== "desktop-1440", "One synthetic seat-conflict flow");
     await page.context().route("**/*", route => {
         const url = new URL(route.request().url());
         return url.hostname === "127.0.0.1" ? route.continue() : route.abort();
@@ -186,19 +185,24 @@ test("QR seating refresh discards a stale selection and reloads capacity after a
             { seatId: "qr-b", label: "QA2", occupied: false, occupiedBy: null }],
     } }));
     await page.goto("/branch/pilot/students?mode=after&lang=en");
-    await page.getByRole("button", { name: "QR applications" }).click();
-    const dialog = page.getByRole("dialog");
+    if (info.project.name.startsWith("mobile")) {
+        await page.getByRole("button", { name: "Tools", exact: true }).click();
+        await page.getByRole("menuitem", { name: "QR applications" }).click();
+    } else {
+        await page.getByRole("button", { name: "QR applications" }).click();
+    }
+    const dialog = page.getByRole("dialog", { name: "QR applications" });
     await dialog.getByRole("button", { name: /Synthetic QR member/ }).click();
     const shift = dialog.getByRole("button", { name: /QR Evening/ });
     await shift.click();
-    await dialog.getByRole("button", { name: "QA1" }).click();
+    await dialog.getByRole("button", { name: "Seat QA1", exact: true }).click();
     await dialog.getByRole("button", { name: "Assign seat" }).click();
     await expect(dialog.getByRole("alert")).toContainText("Seat assignment could not be confirmed");
     await dialog.getByRole("button", { name: "Refresh" }).click();
     await expect(shift).toHaveAttribute("aria-pressed", "false");
     await shift.click();
-    await expect(dialog.getByRole("button", { name: "QA1" })).toBeDisabled();
-    await dialog.getByRole("button", { name: "QA2" }).click();
+    await expect(dialog.getByRole("button", { name: /Seat QA1, Occupied/i })).toBeDisabled();
+    await dialog.getByRole("button", { name: "Seat QA2", exact: true }).click();
     await dialog.getByRole("button", { name: "Assign seat" }).click();
     await expect(dialog.getByText("No applications awaiting review or seating.")).toBeVisible();
     expect(writes).toEqual(["seat:qr-a", "seat:qr-b"]);

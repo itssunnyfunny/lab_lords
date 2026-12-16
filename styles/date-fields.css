@@ -1,0 +1,155 @@
+/* Authenticated form fields. The workspace switcher has its own text and caret. */
+:where([data-app-design-pilot="workspace"], .app-design-pilot-overlay, .bp-prototype, html:has([data-app-design-pilot="workspace"]) [data-dialog-overlay])
+  select:not([multiple], [size], :where(.ui-workspace-branch select)) {
+    appearance: none;
+    color-scheme: light;
+    min-height: 44px;
+    min-width: 0;
+    max-width: 100%;
+    padding-inline: 12px 34px;
+    text-overflow: ellipsis;
+    border-radius: var(--ui-radius-control);
+    background-image:
+      linear-gradient(45deg, transparent 43%, var(--ui-form-icon) 44% 64%, transparent 65%),
+      linear-gradient(-45deg, transparent 43%, var(--ui-form-icon) 44% 64%, transparent 65%);
+    background-position: right 17px center, right 12px center;
+    background-size: 6px 7px;
+    background-repeat: no-repeat;
+}
+:where([data-app-design-pilot="workspace"], .app-design-pilot-overlay, .bp-prototype, html:has([data-app-design-pilot="workspace"]) [data-dialog-overlay])
+  :is(select, input[type=time], input[type=datetime-local]):enabled:hover {
+    border-color: var(--ui-form-input-focus-border);
+}
+:where([data-app-design-pilot="workspace"], .app-design-pilot-overlay, .bp-prototype, html:has([data-app-design-pilot="workspace"]) [data-dialog-overlay])
+  :is(input[type=time], input[type=datetime-local]) {
+    color-scheme: light;
+    min-height: 44px;
+    min-width: 0;
+    max-width: 100%;
+    font-variant-numeric: tabular-nums;
+}
+:where([data-app-design-pilot="workspace"], .app-design-pilot-overlay, .bp-prototype, html:has([data-app-design-pilot="workspace"]) [data-dialog-overlay])
+  :is(input[type=time], input[type=datetime-local])::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    margin: 0;
+    padding: 8px;
+    opacity: .7;
+}
+.ui-calendar-field, .ui-calendar-control { min-width: 0; max-width: 100%; }
+@media (min-width: 640px) {
+    .ui-collection-history .ui-calendar-field { flex: 0 1 220px; min-width: 185px; }
+}
+.ui-calendar-field > label { display: block; margin-bottom: 5px; }
+.ui-calendar-control { position: relative; container-type: inline-size; }
+.ui-calendar-field .ui-calendar-control input {
+    display: block;
+    width: 100%;
+    height: 46px;
+    margin: 0;
+    padding: 0 44px 0 11px;
+    color-scheme: light;
+    font: 500 15px/1.4 var(--ui-font-body, system-ui, sans-serif);
+    font-variant-numeric: tabular-nums;
+    min-inline-size: 0;
+}
+.ui-calendar-control input::-webkit-calendar-picker-indicator { display: none; }
+.ui-calendar-control input::-webkit-datetime-edit { padding: 0; }
+.ui-calendar-control input::-webkit-date-and-time-value { text-align: start; }
+.ui-calendar-control input:enabled:hover { border-color: var(--ui-form-input-focus-border); }
+.ui-calendar-value {
+    position: absolute;
+    pointer-events: none;
+    inset: 2px 43px 2px 4px;
+    display: flex;
+    align-items: center;
+    padding-inline-start: 8px;
+    color: var(--ui-form-input-text);
+    font: 500 15px/1.3 var(--ui-font-body, system-ui, sans-serif);
+    font-variant-numeric: tabular-nums;
+    background-color: var(--ui-form-input-bg);
+}
+.ui-calendar-control input:focus + .ui-calendar-value { display: none; }
+.ui-calendar-value[data-empty="true"] { font-weight: 400; color: var(--text-secondary); }
+.ui-calendar-control input:disabled + .ui-calendar-value { color: var(--text-muted); }
+.ui-calendar-control .ui-calendar-trigger {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    right: 1px;
+    inset-block: 1px;
+    width: 44px;
+    color: var(--ui-form-accent);
+    border-radius: var(--ui-radius-control);
+}
+.ui-calendar-trigger:disabled, .ui-calendar-dialog button:disabled { opacity: var(--ui-control-disabled-opacity); }
+.ui-calendar-trigger:enabled:hover, .ui-calendar-trigger[aria-expanded=true] { background: var(--ui-form-surface-hover-bg); }
+@container (max-width: 170px) {
+    .ui-calendar-field .ui-calendar-control input { padding-inline-start: 5px; }
+    .ui-calendar-value { padding-inline-start: 2px; font-size: 14px; }
+}
+@container (max-width: 150px) {
+    .ui-calendar-value { font-size: 13px; }
+    .ui-calendar-field .ui-calendar-control input { padding-inline-start: 4px; }
+}
+.ui-calendar-dialog[data-dialog-placement] { max-width: 392px; padding: 18px; }
+.ui-calendar-dialog .ui-dialog-body { margin-top: 14px; }
+.ui-calendar-nav, .ui-calendar-grid { display: grid; align-items: center; }
+.ui-calendar-nav { grid-template-columns: 44px minmax(0, 1fr) minmax(80px,.74fr) 44px; gap: 5px; }
+.ui-calendar-nav:has(> :last-child:nth-child(3)) { grid-template-columns: 44px 1fr 44px; }
+.ui-calendar-dialog .ui-calendar-nav select:not([multiple], [size]) {
+    border: 1px solid var(--ui-form-input-border);
+    background-color: var(--ui-form-input-bg);
+    color: var(--ui-form-input-text);
+    font-size: 15px;
+    font-weight: 600;
+    padding-inline: 8px 26px;
+}
+.ui-calendar-dialog button { font-family: var(--ui-font-body); }
+.ui-calendar-dialog :is(.ui-calendar-nav, .ui-calendar-grid, .ui-dialog-footer) button {
+    display: grid;
+    place-items: center;
+    height: 44px;
+    font-size: 15px;
+    border-radius: var(--ui-radius-control);
+    font-weight: 500;
+    color: var(--text-primary);
+}
+.ui-calendar-grid {
+    grid-template-columns: repeat(7, minmax(0,1fr));
+    gap: 3px 1px;
+    margin-top: 10px;
+    font-variant-numeric: tabular-nums;
+}
+.ui-calendar-grid > span { text-align: center; font-size: 12px; color: var(--text-secondary); padding-block: 6px; }
+.ui-calendar-grid.ui-calendar-months { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+.ui-calendar-dialog button:enabled:hover { background-color: var(--ui-form-surface-hover-bg); }
+.ui-calendar-dialog .ui-calendar-grid button[aria-current=date] { border: 1px solid var(--ui-form-accent); }
+.ui-calendar-dialog .ui-calendar-grid button[aria-pressed=true] {
+    color: var(--ui-button-primary-text);
+    font-weight: 700;
+    background: var(--ui-button-primary-bg);
+}
+.ui-calendar-dialog .ui-calendar-grid button:focus-visible { outline-offset: -3px; outline-color: currentColor; }
+.ui-calendar-dialog .ui-dialog-footer {
+    margin-top: 10px;
+    padding-top: 8px;
+    flex-direction: row;
+    justify-content: space-between;
+}
+.ui-calendar-dialog .ui-dialog-footer button { padding-inline: 10px; color: var(--ui-form-accent); font-weight: 600; }
+@media (max-width: 639px) {
+    .ui-calendar-field .ui-calendar-control input { font-size: 16px; }
+    .ui-attendance-filters > .ui-calendar-field { min-width: 0; }
+    .ui-attendance-filters > .ui-calendar-field > label { margin-bottom: 4px; }
+}
+@media (max-width: 379px) {
+    .ui-calendar-nav { column-gap: 3px; }
+    .ui-calendar-dialog .ui-calendar-nav select:not([multiple], [size]) { background-position: right 11px center, right 6px center; padding-inline: 5px 19px; font-size: 14px; }
+    html:has([data-app-design-pilot="workspace"]) .ui-calendar-dialog[data-dialog-placement="center"] { padding-inline: 10px; }
+    .ui-attendance-filters > :is(.ui-calendar-field, label) { grid-column: 1 / -1; }
+}
+@media (forced-colors: active) {
+    .ui-calendar-dialog .ui-calendar-grid button[aria-pressed=true] { border: 2px solid Highlight; }
+    .ui-calendar-control input { forced-color-adjust: auto; }
+    .ui-calendar-value { display: none; }
+}

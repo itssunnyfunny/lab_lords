@@ -8,6 +8,7 @@ import { RecordListPage, RecordListSurface, RecordListState } from "@/components
 import { DataTable } from "@/components/tables/DataTable";
 import { StudentRecordCard, type StudentRecordCardProps } from "@/app/branch/[branchId]/students/StudentRecordCard";
 import { Avatar } from "@/components/ui/Avatar";
+import { StudentMark } from "@/components/ui/StudentMark";
 
 describe("shared record presentation contracts", () => {
     it("retains semantic row/column headings, caption and a keyboard scroll region at both densities", () => {
@@ -73,6 +74,15 @@ describe("Students card values and interaction boundaries", () => {
         expect(html).toMatch(/<article[^>]+data-student-record-card/); expect(html).toContain('aria-label="Edit Details · Literal &lt;student&gt;"');
         expect(html).toContain('aria-label="Actions"'); expect(html).not.toContain("ui-form-muted-surface"); expect(html).not.toContain("grid-cols-2");
         expect(html.match(/<button/g)).toHaveLength(2);
+    });
+    it("keeps student marks decorative and consistent across student and payment views", () => {
+        const render = (name: string) => renderToStaticMarkup(<StudentMark name={name} />);
+        expect(render(" Aarav Mehta ")).toBe(render("aarav mehta"));
+        expect(render("निशा वर्मा")).not.toContain("निशा");
+        const card = renderToStaticMarkup(<StudentRecordCard {...props} />);
+        expect(card).toContain(render(student.name));
+        expect(render(student.name)).toContain('aria-hidden="true"');
+        expect(render(student.name)).not.toMatch(/<text|<image|tabindex/i);
     });
     it("uses quiet initials only when requested, preserving existing avatar consumers", () => {
         const quiet = renderToStaticMarkup(<Avatar name="Aarav Mehta" tone="quiet" />);

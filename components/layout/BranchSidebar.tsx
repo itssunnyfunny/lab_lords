@@ -28,6 +28,7 @@ import { SidebarItem } from "./SidebarItem";
 import { SidebarGroup } from "./SidebarGroup";
 import { SidebarFrame } from "./SidebarFrame";
 import { useBranchAccess } from "@/hooks/useBranchAccess";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { StaffAction } from "@/types";
 import type { BillingFeatureKey } from "@/lib/billingPolicy";
 import { hasFeatureEntitlement } from "@/lib/billingPolicy";
@@ -50,6 +51,7 @@ export function BranchSidebar() {
     const branchId = segments[2];
     const basePath = `/branch/${branchId}`;
     const designPilot = isApplicationDesignPilotPath(pathname);
+    const phone = useMediaQuery("(max-width: 639px)");
     const { access } = useBranchAccess(branchId);
 
     if (!branchId) return null;
@@ -103,14 +105,21 @@ export function BranchSidebar() {
     const waiting: BranchNavItem = { icon: ListOrdered, label: "Shift waiting list", permission: "students", href: basePath + "/desk/waiting-list", active: current => current === basePath + "/desk/waiting-list" };
     const expenses: BranchNavItem = { icon: ReceiptText, label: "Branch expenses", permission: "view_payments", href: basePath + "/desk/expenses", active: current => current === basePath + "/desk/expenses" };
 
-    const pilotSections = [
+    const reportItems = [overviewItems[1], ...intelligenceItems, ...(canSee("view_payments") || canSee("students") ? [reportsItem] : [])];
+    // The daily bar already links to the four primary pages on phones.
+    const pilotSections = phone ? [
+        { label: "Daily work", items: [operationItems[1], followUpsItem, tasksItem, enquiries, operationItems[2]] },
+        { label: "Fees", items: [operationItems[7], operationItems[8], expenses] },
+        { label: "Seats & shifts", items: [operationItems[4], operationItems[5], waiting, ...lockerItems] },
+        { label: "Reports", items: reportItems },
+    ] : [
         { label: "Overview", items: [overviewItems[0]] },
         { label: "Students", items: [operationItems[0], enquiries, operationItems[2]] },
         { label: "Fees", items: [operationItems[6], operationItems[7], operationItems[8], expenses] },
         { label: "Seats & shifts", items: [operationItems[3], operationItems[4], operationItems[5], waiting, ...lockerItems] },
         { label: "Attendance", items: [operationItems[1]] },
         { label: "Follow-ups & tasks", items: [followUpsItem, tasksItem] },
-        { label: "Reports", items: [overviewItems[1], ...intelligenceItems, ...(canSee("view_payments") || canSee("students") ? [reportsItem] : [])] },
+        { label: "Reports", items: reportItems },
     ];
     const setupItems = [...(canOpenSettings ? [settingsItem] : []), ...(canOpenSetup ? [setupItem] : []), ...(canManageBranchSettings && canViewWhatsApp ? [{ ...settingsItem, icon: MessageSquare, label: "WhatsApp", href: `${basePath}/settings#whatsapp`, active: () => false }] : []), { ...operationItems[9], label: "Staff & Permissions" }];
 
@@ -131,6 +140,10 @@ export function BranchSidebar() {
         const visibleItems = items.filter(item => canSee(item.permission));
         if (visibleItems.length === 0) return null;
 
+        if (phone && designPilot) return <section className="ui-phone-section">
+            <h2>{t.owned(label)}</h2>
+            {renderItems(visibleItems)}
+        </section>;
         if (visibleItems.length === 1) return renderItems(visibleItems);
         return <SidebarGroup label={label} icon={visibleItems[0].icon} active={visibleItems.some(item => item.active(pathname))}>{renderItems(visibleItems)}</SidebarGroup>;
     };

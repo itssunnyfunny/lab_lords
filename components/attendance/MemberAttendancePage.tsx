@@ -51,7 +51,7 @@ export function MemberAttendancePage() {
         try { sessionStorage.removeItem(scanStorage); } catch { /* Storage can be unavailable. */ }
         setScan(null);
     }, []);
-    return <main data-app-design-pilot="workspace" className="min-h-dvh bg-[color:var(--bg-app)] px-4 py-8 text-[color:var(--text-primary)] sm:py-16">
+    return <main data-app-design-pilot="workspace" className="ui-attendance-member min-h-dvh bg-[color:var(--bg-app)] px-4 py-8 text-[color:var(--text-primary)] sm:py-16">
         <div className="mx-auto max-w-md space-y-4">
         <header className="flex items-center gap-3"><QrCode size={24} aria-hidden /><h1 className="text-2xl font-semibold">{t.owned("Student attendance")}</h1></header>
         <AppPanel density="compact" contentClassName="space-y-5 break-words p-5 sm:p-6">

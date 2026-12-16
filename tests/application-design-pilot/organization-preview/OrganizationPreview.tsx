@@ -65,7 +65,7 @@ function BillingPreview(){
  </div>}</PageShell>;
 }
 function Unavailable(){const state=useFixture(),t=useCopy();return <div className="op-empty" role="alert"><h1>{t("Branch unavailable")}</h1><p>{t("This destination is not available to this preview account.")}</p><Link className="op-button" href={state.role==="owner"?orgPath:"/branch/pilot"}>{t(state.role==="owner"?"Back to organization":"Return to workspace")}</Link></div>;}
-function AccountPreview(){const state=useFixture(),t=useCopy(),params=useSearchParams();const returnTo=accountReturnDestination(state,params.get("returnTo"));return <PageShell><div className="op-heading"><div><h1>{t("Personal account")}</h1><p>{t("Profile and language preferences")}</p></div></div><AppPanel><div className="op-account"><UserRound size={36}/><h2>{state.role==="owner"?"Amit Kumar":"Meera (staff)"}</h2><PreviewLanguage/><Link data-testid="account-return" className="op-button" href={returnTo}>{t("Return to workspace")}</Link></div></AppPanel></PageShell>;}
+function AccountPreview(){const state=useFixture(),t=useCopy(),params=useSearchParams();const returnTo=accountReturnDestination(state,params.get("returnTo"));return <PageShell><div className="op-heading"><div><h1>{t("Personal account")}</h1><p>{t("Profile and language preferences")}</p></div></div><AppPanel><div className="op-account" id="language"><UserRound size={36}/><h2>{state.role==="owner"?"Amit Kumar":"Meera (staff)"}</h2><PreviewLanguage/><Link data-testid="account-return" className="op-button" href={returnTo}>{t("Return to workspace")}</Link></div></AppPanel></PageShell>;}
 function LegacyDestination({href}:{href:string}) { const router=useRouter(); useEffect(()=>router.replace(href),[href,router]); return null; }
 function OrgSettings(){const t=useCopy();return <PageShell><div className="op-heading"><div><h1>{t("Organization settings")}</h1><p>{ORG_NAME}</p></div></div><AppPanel><div className="op-account"><p>{t("Manage branches and subscriptions from the organization. Seats, shifts and student fees belong in each branch’s Library setup.")}</p><Link className="op-button" href={orgPath}>{t("Your branches")}</Link><Link className="op-button" href={orgPath+"/billing"}>{t("Billing and plans")}</Link><Link className="op-button" href="/account">{t("Personal account")}</Link></div></AppPanel></PageShell>;}
 export function OrganizationPreview({fullSurface}:{fullSurface:ReactNode}){
@@ -75,6 +75,7 @@ export function OrganizationPreview({fullSurface}:{fullSurface:ReactNode}){
  const [ready,setReady]=useState(""),[recovered,setRecovered]=useState(false);
  useEffect(()=>{const timer=setTimeout(()=>setReady(key),state.scenario==="loading"?900:0);return()=>clearTimeout(timer);},[key,state.scenario]);
  const scope=path.match(/^\/org\/([^/]+)/)?.[1];
+ const account=path==="/account" || path==="/account/preferences";
  const restricted=state.role==="staff"&&path.startsWith("/org");
  const routeArea=path.split("/")[3]||"";
  const denied=state.role==="staff"&&!!branch&&!["","students"].includes(routeArea);
@@ -84,8 +85,8 @@ export function OrganizationPreview({fullSurface}:{fullSurface:ReactNode}){
  const content=generic?<Unavailable/>:loading||failed?<div className="op-empty" role={failed?"alert":"status"}><h1>{t(failed?"Workspaces unavailable":"Loading workspaces")}</h1>{failed&&<button className="op-button" onClick={()=>setRecovered(true)}>{t("Retry")}</button>}<Link className="op-button" href={state.role==="owner"?orgPath:"/branch/pilot"}>{t("Return to workspace")}</Link></div>:
  branch && ["account","subscription"].includes(routeArea)?<LegacyDestination href={routeArea==="account"?`/account?returnTo=${encodeURIComponent("/branch/"+branch.id)}`:billingHref(branch.id)}/>:branch?<div key={identityKey()+":"+branch.id+":"+branch.access} data-preview-branch={branch.id}>
  {branch.access==="BASIC"||branch.access==="NONE"?<BasicPrototype branch={branch}/>:<BranchWorkspaceShell branchId={branch.id}><PlanContext branch={branch}/>{fullSurface}</BranchWorkspaceShell>}
- </div>:path==="/account"?<AccountPreview/>:path.endsWith("/billing")?<BillingPreview key={params.get("branchId")||"none"}/>:path.endsWith("/settings")?<OrgSettings/>:<OrganizationHome/>;
+ </div>:account?<AccountPreview/>:path.endsWith("/billing")?<BillingPreview key={params.get("branchId")||"none"}/>:path.endsWith("/settings")?<OrgSettings/>:<OrganizationHome/>;
  return <UserPreferencesBoundary><div className="op-journey" onInputCapture={e=>{const target=e.target as HTMLElement;if(target.closest("form")&&!target.closest(".op-preview-notice"))markDraft();}}><PreviewNotice/>
- {branch?<>{content}</>:<AppShell designPilot sidebar={path==="/account"?undefined:state.role==="owner"?<OrgNavigation/>:<nav className="op-org-sidebar"><Link href="/branch/pilot">{t("Return to workspace")}</Link></nav>}>{content}</AppShell>}
+ {branch?<>{content}</>:<AppShell designPilot sidebar={account?undefined:state.role==="owner"?<OrgNavigation/>:<nav className="op-org-sidebar"><Link href="/branch/pilot">{t("Return to workspace")}</Link></nav>}>{content}</AppShell>}
  </div></UserPreferencesBoundary>;
 }

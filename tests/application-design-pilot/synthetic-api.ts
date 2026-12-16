@@ -542,6 +542,7 @@ export function createSyntheticApiMiddleware() {
         const roster = busy ? [...students, ...busyStudents] : students;
         const feeRows = busy ? [...payments, ...busyFees] : payments;
         const allocationRows = busy ? [allocationOne, allocationTwo, ...busyAllocations] : [allocationOne, allocationTwo];
+        const slotCapacity = seats.length * shifts.length;
         const seatRows = busy ? seats.map(seat => ({ ...seat, seatAllocations: allocationRows.filter(row => row.seatId === seat.id) })) : seats;
         const busyCollected = busy ? busyPaid.reduce((sum, amount) => sum + amount, 0) : 0;
         const busyOutstanding = busy ? busyFees.reduce((sum, fee) => sum + fee.amount - fee.collectedAmount, 0) : 0;
@@ -641,15 +642,15 @@ export function createSyntheticApiMiddleware() {
                     totalStudents: roster.length,
                     activeStudents: roster.filter(student => student.status === "ACTIVE").length,
                     assignedSeats: allocationRows.length,
-                    totalSeats: 16,
-                    occupancyRate: Math.round(allocationRows.length / 16 * 100),
+                    totalSeats: slotCapacity,
+                    occupancyRate: Math.round(allocationRows.length / slotCapacity * 100),
                     monthlyRevenue: 1500 + (busy ? 8000 : 0),
                     dueAmount: calm ? 0 : 2400 + busyOutstanding - extraCollected,
                     paidAmount: 1900 + busyCollected + extraCollected,
                     collectionRate: (1900 + busyCollected + extraCollected) / (busy ? 9500 : 1500) * 100,
                     seatDetails: {
                         totalUsedSlots: allocationRows.length,
-                        totalShiftCapacity: 16,
+                        totalShiftCapacity: slotCapacity,
                         shifts: [
                             { shiftId: "shift-morning", shiftName: "Morning", used: busy ? 5 : 1, capacity: 8, occupancyPercent: busy ? 63 : 13 },
                             { shiftId: "shift-evening", shiftName: "Evening", used: busy ? 5 : 1, capacity: 8, occupancyPercent: busy ? 63 : 13 },
@@ -663,9 +664,16 @@ export function createSyntheticApiMiddleware() {
                 if (fail || context.state === "trend-error") { sendJson(response, 503, { error: "Synthetic trend failure" }); return; }
                 const from = new Date(url.searchParams.get("from")!);
                 const to = new Date(url.searchParams.get("to")!);
+                const seatTrend = url.searchParams.get("type") === "seat";
                 const records = empty ? [] : [...existingCollections(busy), ...received];
                 const points = [];
                 for (const day = new Date(from); day <= to; day.setDate(day.getDate() + 1)) {
+                    if (seatTrend) {
+                        const date = day.toISOString();
+                        const occupied = empty ? 0 : allocationRows.filter(row => row.startDate <= date).length;
+                        points.push({ date, value: occupied / slotCapacity * 100, category: "Seat Utilization" });
+                        continue;
+                    }
                     const value = records.filter(record => record.collectedAt.slice(0, 10) <= day.toISOString().slice(0, 10)).reduce((sum, record) => sum + record.amount, 0);
                     points.push({ date: day.toISOString(), value, category: "Collected" });
                 }
@@ -893,7 +901,9 @@ export function createSyntheticApiMiddleware() {
             if (path === `/api/branches/${BRANCH_ID}/collections` && method === "GET") {
                 if (url.searchParams.get("dues") !== "true") {
                     if (fail) { sendJson(response, 503, { error: "Synthetic collection failure" }); return; }
-                    sendJson(response, 200, paged(empty ? [] : [...received, ...existingCollections(busy)]));
+                    const studentId = url.searchParams.get("studentId");
+                    const rows = [...received, ...existingCollections(busy)];
+                    sendJson(response, 200, paged(empty ? [] : rows.filter(row => !studentId || row.snapshot.studentId === studentId)));
                     return;
                 }
                 sendJson(response, 200, {

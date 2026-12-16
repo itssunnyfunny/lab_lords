@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, LoaderCircle, MonitorPause, QrCode } from "lucide-react";
 import { AppPanel, AppButton } from "@/components/ui";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { appActionClassName } from "@/components/ui/AppButton";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { memberAttendanceFetch } from "@/lib/api/memberAttendance";
 import { AttendanceRequestError } from "@/lib/api/attendance";
-import { memberAttendancePath, type AttendanceInviteStatus } from "@/lib/memberAttendance";
+import { memberAttendancePath, type AttendanceInviteStatus, type DeskAttendanceInput } from "@/lib/memberAttendance";
 
 type Code = { token: string; expiresAt: string };
 const subscribeLocation = () => () => {};
@@ -70,7 +71,7 @@ export function ReceptionDisplay({ branchId, branchName }: { branchId: string; b
         timer = setTimeout(() => void rotate(), 0);
         return () => { active = false; clearTimeout(timer); clearTimeout(expiry); };
     }, [open, branchId, attempt]);
-    return <main data-app-design-pilot="workspace" className="min-h-dvh bg-[color:var(--bg-app)] px-4 py-5 text-[color:var(--text-primary)] sm:px-8 sm:py-9">
+    return <main data-app-design-pilot="workspace" className="ui-attendance-reception min-h-dvh bg-[color:var(--bg-app)] px-4 py-5 text-[color:var(--text-primary)] sm:px-8 sm:py-9">
         <div className="mx-auto max-w-4xl space-y-5">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <p className="flex items-center gap-2 font-semibold"><QrCode size={20} aria-hidden />{branchName}</p>
@@ -82,7 +83,7 @@ export function ReceptionDisplay({ branchId, branchName }: { branchId: string; b
                     <h1 className="text-2xl font-semibold leading-tight sm:text-4xl">{t.owned(!open ? "Reception QR paused" : error ? "Attendance unavailable" : "Scan to check in or out")}</h1>
                 </div>
                 <div className="flex min-w-0 flex-col items-center gap-3 md:col-start-2 md:row-span-2 md:row-start-1">
-                    <div className="grid w-full max-w-[24rem] grid-cols-1 place-items-center rounded-xl border border-[color:var(--ui-panel-compact-border)] bg-white p-2 text-center text-slate-800">
+                    <div className="ui-reception-code grid w-full max-w-[24rem] grid-cols-1 place-items-center rounded-xl border border-[color:var(--ui-panel-compact-border)] bg-white p-2 text-center text-slate-800">
                         {!open ? <MonitorPause className="my-12" size={36} aria-hidden /> :
                             error ? <div role="alert" className="space-y-3 px-3"><p>{t.owned(error)}</p><AppButton density="compact" variant="secondary" onClick={() => { setError(""); setAttempt(v => v + 1); }}>{t("Retry")}</AppButton></div> :
                             code ? <ScannableCode key={code.token} code={code} purpose="desk" /> :
@@ -107,7 +108,9 @@ export function ReceptionDisplay({ branchId, branchName }: { branchId: string; b
     </main>;
 }
 
-export function MemberInvite({ branchId, studentId, active }: { branchId: string; studentId: string; active: boolean }) {
+export function MemberInvite({ branchId, studentId, studentName, active }: {
+    branchId: string; studentId: string; studentName: string; active: boolean;
+}) {
     const t = useTranslation();
     const endpoint = `/api/branches/${encodeURIComponent(branchId)}/attendance/reception`;
     const [status, setStatus] = useState<AttendanceInviteStatus | null>(null);
@@ -116,6 +119,16 @@ export function MemberInvite({ branchId, studentId, active }: { branchId: string
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
     const [confirm, setConfirm] = useState(false);
+    const [removeError, setRemoveError] = useState("");
+    const statusHeading = useRef<HTMLParagraphElement>(null);
+    const focusResult = useRef(false);
+    const removeAction = status === "pending" ? "Cancel account invitation" : "Remove member access";
+    useEffect(() => {
+        if (!focusResult.current || busy || confirm || (!status && !readError)) return;
+        focusResult.current = false;
+        // Wait for the nested dialog to release the inert parent and restore its trigger.
+        queueMicrotask(() => statusHeading.current?.focus());
+    }, [busy, confirm, status, readError, code]);
     useEffect(() => {
         let current = true;
         memberAttendanceFetch<{ status: AttendanceInviteStatus }>(endpoint + "?studentId=" + encodeURIComponent(studentId))
@@ -142,17 +155,40 @@ export function MemberInvite({ branchId, studentId, active }: { branchId: string
         poll = setTimeout(checkClaim, 5000);
         return () => { activeRequest = false; clearTimeout(poll); clearTimeout(expiry); };
     }, [code, endpoint, studentId, status, busy]);
-    async function act(kind: "INVITE" | "REVOKE") {
-        setBusy(true); setMessage(""); setConfirm(false); setCode(null);
+    async function act(command: Exclude<DeskAttendanceInput, { kind: "DISPLAY" }>) {
+        if (busy) return;
+        setBusy(true); setMessage(""); setRemoveError(""); setCode(null);
         try {
-            const result = await memberAttendanceFetch<Code | { revoked: true }>(endpoint, { kind, studentId });
+            const result = await memberAttendanceFetch<Code | { revoked: true }>(endpoint, command);
+            focusResult.current = true;
             if ("token" in result) { setCode(result); setStatus("pending"); }
-            else { setStatus("none"); setMessage("Member attendance access removed."); }
-        } catch (err) { setMessage(err instanceof Error ? err.message : "Attendance unavailable"); refresh(); }
-        finally { setBusy(false); }
+            else {
+                setConfirm(false); setStatus("none");
+                setMessage(command.kind === "REVOKE" && command.expectedStatus === "pending"
+                    ? "Account invitation cancelled." : "Member attendance access removed.");
+            }
+        } catch (err) {
+            const error = err instanceof Error ? err.message : "Attendance unavailable";
+            if (command.kind === "REVOKE") {
+                // A pending invitation may have been accepted while the request was in flight.
+                // Only offer the same removal again if the desk still sees the same state.
+                const latest = await memberAttendanceFetch<{ status: AttendanceInviteStatus }>(
+                    endpoint + "?studentId=" + encodeURIComponent(studentId)
+                ).catch(() => null);
+                if (latest?.status === command.expectedStatus) { setRemoveError(error); return; }
+                if (latest) {
+                    focusResult.current = true;
+                    setMessage(error); setConfirm(false); setStatus(latest.status);
+                    return;
+                }
+            }
+            focusResult.current = true;
+            setMessage(error);
+            refresh();
+        } finally { setBusy(false); }
     }
-    return <AppPanel density="compact" contentClassName="space-y-3">
-        {readError ? <p role="alert">{t.owned("Could not load invitation status.")}</p> : <p role="status" className="text-sm font-semibold">{t.owned(
+    return <AppPanel density="compact" className="ui-attendance-invite" contentClassName="space-y-3">
+        {readError ? <p role="alert" ref={statusHeading} tabIndex={-1}>{t.owned("Could not load invitation status.")}</p> : <p ref={statusHeading} tabIndex={-1} role="status" className="text-sm font-semibold">{t.owned(
             status === "linked" ? "Student account linked." : status === "pending" ? "Account invitation pending." : status === "none" ? "No account linked." : "Loading…")}</p>}
         {!active && <p>{t.owned("Only active students can receive an invitation.")}</p>}
         {active && status === "none" && <p className="text-sm leading-5">{t.owned("Check the student’s identity at the desk. Show the invitation only to that student. It expires in ten minutes.")}</p>}
@@ -164,18 +200,26 @@ export function MemberInvite({ branchId, studentId, active }: { branchId: string
         </div>}
         {active && status === "linked" && <div className="space-y-3"><p className="text-sm leading-5">{t.owned("This student can now scan the reception QR when arriving and leaving.")}</p>
             <a className={appActionClassName("primary")} href={"/student-attendance/reception/" + encodeURIComponent(branchId)} target="_blank" rel="noopener noreferrer">{t.owned("Show reception QR")}<span className="sr-only">{t.owned("Opens in a new tab")}</span></a></div>}
-        {active && !code && (status === "none" || status === "pending") && <AppButton density="compact" variant="primary" disabled={busy} onClick={() => void act("INVITE")}>
+        {active && !code && (status === "none" || status === "pending") && <AppButton density="compact" variant="primary" disabled={busy} onClick={() => void act({ kind: "INVITE", studentId })}>
             {t.owned(status === "pending" ? "Replace account invitation" : "Create account invitation")}</AppButton>}
         {readError && <AppButton density="compact" variant="secondary" disabled={busy} onClick={refresh}>{t("Retry")}</AppButton>}
         {(status === "linked" || status === "pending") && <details key={status} className="ui-context-help text-sm">
             <summary className="min-h-11">{t.owned(status === "linked" ? "Manage account access" : "Manage invitation")}</summary>
             <div className="flex flex-wrap gap-2 pt-2">
-                <AppButton density="compact" variant="secondary" disabled={busy} onClick={() => setConfirm(!confirm)}>
-                    {t.owned(status === "pending" ? "Cancel account invitation" : "Remove member access")}</AppButton>
+                <AppButton density="compact" variant="secondary" disabled={busy} onClick={() => { setRemoveError(""); setConfirm(true); }}>
+                    {t.owned(removeAction)}</AppButton>
                 {!code && <AppButton density="compact" variant="secondary" disabled={busy} onClick={() => { setMessage(""); refresh(); }}>{t("Refresh")}</AppButton>}
-                {confirm && <AppButton density="compact" variant="secondary" disabled={busy} onClick={() => void act("REVOKE")}>{t.owned("Confirm removal of account and invitation")}</AppButton>}
             </div>
         </details>}
-        {message && <p role="status">{t.owned(message)}</p>}
+        {confirm && (status === "linked" || status === "pending") && <ConfirmDialog
+            isOpen title={removeAction} confirmText={removeAction} variant="danger" loading={busy}
+            className="ui-attendance-removal" onClose={() => setConfirm(false)} onConfirm={() => act({ kind: "REVOKE", studentId, expectedStatus: status })}
+            description={<>
+                <strong className="block">{studentName}</strong>
+                {t.owned(status === "pending" ? "The student will need a new invitation to link their account." : "This student will lose self check-in access.")}
+                {removeError && <span role="alert" className="mt-2 block text-[color:var(--ui-form-error-text)]">{t.owned(removeError)}</span>}
+            </>}
+        />}
+        {message && <p role={message === "Member attendance access removed." || message === "Account invitation cancelled." ? "status" : "alert"}>{t.owned(message)}</p>}
     </AppPanel>;
 }
