@@ -13,6 +13,7 @@ import { downloadFeeReceipt, feeReceiptFile } from "@/lib/feeReceiptPdf";
 import { financialCalendarDate, receiptCollectedAt, receiptPeriodDate } from "@/lib/feeReceiptDates";
 import { remainingFee } from "@/lib/feeBalance";
 import { BasicDialog } from "./BasicDialog";
+import { matchesStudentSearch } from "./studentSearch";
 import { StudentMark } from "@/components/ui/StudentMark";
 
 export function useBasicFormat() {
@@ -89,10 +90,7 @@ export function BasicFees({ fees, students, collectedThisMonth, disabled, onReco
     const [filter, setFilter] = useState<"All" | "Due" | "Overdue">("All");
     const [limit, setLimit] = useState(50);
     const accounts = useMemo(() => groupFees(fees, students, t("Student")), [fees, students, t]);
-    const term = query.trim().toLowerCase();
-    const digits = /^[+\d\s()-]+$/.test(term) ? term.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "") : "";
-    const matches = accounts.filter(account => account.name.toLowerCase().includes(term)
-        || (digits && account.phone?.replace(/\D/g, "").includes(digits)));
+    const matches = accounts.filter(matchesStudentSearch(query));
     const groups = {
         All: matches,
         Due: matches.filter(account => account.balance > 0),

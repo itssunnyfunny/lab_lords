@@ -5,6 +5,7 @@ import { StudentMark } from "@/components/ui/StudentMark";
 import { remainingFee } from "@/lib/feeBalance";
 import { activeAllocations, type BasicData } from "./data";
 import { useBasicFormat } from "./BasicFees";
+import { matchesStudentSearch } from "./studentSearch";
 
 const statuses = ["ALL", "ACTIVE", "INACTIVE"] as const;
 export type RosterView = { status: typeof statuses[number]; query: string; limit: number };
@@ -20,10 +21,7 @@ export function BasicRoster({ students, fees, showSeats, view, onView, onOpen }:
 }) {
     const t = useTranslation();
     const { money } = useBasicFormat();
-    const query = view.query.trim().toLocaleLowerCase();
-    const number = /^[+\d\s()-]+$/.test(query) ? query.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "") : "";
-    const matches = students.filter(student => !query || student.name.toLocaleLowerCase().includes(query)
-        || (number && student.phone?.replace(/\D/g, "").includes(number)));
+    const matches = students.filter(matchesStudentSearch(view.query));
     const visible = view.status === "ALL" ? matches : matches.filter(student => student.status === view.status);
     const balances = new Map<string, number>();
     for (const fee of fees ?? []) {
