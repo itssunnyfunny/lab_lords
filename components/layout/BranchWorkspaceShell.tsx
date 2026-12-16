@@ -64,22 +64,37 @@ function watchLocation(notify: () => void) {
     };
 }
 
+type WorkspaceDrafts = { path: string; editors: Element[] };
+
+function hasWorkspaceDraft(drafts: WorkspaceDrafts | null, pathname: string) {
+    // An editor may close, save in place or revert without another input event.
+    return drafts?.path === pathname && drafts.editors.some(editor =>
+        editor.isConnected && editor.getAttribute("data-workspace-dirty") !== "false"
+    );
+}
+
 function WorkspaceContent({children,designPilot}:{children:ReactNode;designPilot:boolean}) {
     const workspace=useWorkspaceAccess(), t=useTranslation(), pathname=usePathname();
     const location = useSyncExternalStore(watchLocation, () => window.location.search + window.location.hash, () => "");
     const notice = new URLSearchParams(location.split("#")[0]).get("workspaceNotice") === "area-unavailable";
-    const [fullDraft, setFullDraft] = useState<{ path: string; form: Element } | null>(null);
+    const [fullDraft, setFullDraft] = useState<WorkspaceDrafts | null>(null);
     const [settingsDraft, setSettingsDraft] = useState({ dirty: false, pending: false });
     const [leave, setLeave] = useState<{ resume: () => void } | null>(null);
     const [confirmTransition,setConfirmTransition]=useState(false);
-    // A closed editor can leave the route unchanged. Only retain its draft while mounted.
+    // A live feature gate may remove an editor on downgrade. Preserve the
+    // confirmation across that unmount, never the previous access snapshot.
+    const [downgradePath, setDowngradePath] = useState<string | null>(null);
     const returningToBasic = workspace?.presentation === "simple" && (
-        (fullDraft?.path === pathname && fullDraft.form.isConnected) ||
+        downgradePath === pathname || hasWorkspaceDraft(fullDraft, pathname) ||
         (pathname.endsWith("/settings") && (settingsDraft.dirty || settingsDraft.pending))
     );
+    if (returningToBasic && downgradePath !== pathname) setDowngradePath(pathname);
+    if (!returningToBasic && downgradePath !== null) setDowngradePath(null);
+    if (fullDraft && (fullDraft.path !== pathname || workspace?.accessDenied)) setFullDraft(null);
     const [interaction,setInteraction]=useState({dirty:false,pending:false});
     const leavingBasic=workspace?.presentation==="full"&&(interaction.dirty||interaction.pending);
     const transitioning=leavingBasic||returningToBasic;
+    if (!transitioning && confirmTransition) setConfirmTransition(false);
     const transitionPending = interaction.pending || settingsDraft.pending;
     const deskRoute = pathname?.split("/")[3] === "desk";
     const sharedImport = /^\/branch\/[^/]+\/onboarding\/import(?:\/|$)/.test(pathname ?? "");
@@ -95,7 +110,7 @@ function WorkspaceContent({children,designPilot}:{children:ReactNode;designPilot
         if (!deskRoute && (workspace?.presentation !== "full" || sharedImport || fullDraft?.path !== pathname || settingsDraft.dirty || settingsDraft.pending)) return;
         function protect(event: Event) {
             // Desk dialogs render into a body portal outside the workspace wrapper.
-            const dirty = deskRoute ? hasUnsavedDeskForm(document) : fullDraft?.form.isConnected;
+            const dirty = deskRoute ? hasUnsavedDeskForm(document) : hasWorkspaceDraft(fullDraft, pathname);
             if (!dirty) return;
             const resume = (event as CustomEvent<WorkspaceNavigationRequest>).detail?.resume;
             if (resume) {
@@ -127,7 +142,6 @@ function WorkspaceContent({children,designPilot}:{children:ReactNode;designPilot
         </BranchActivationGate>;
     } else {
         const area = pathname.split("/")[3] ?? "";
-        const coreRoute = ["", "students", "payments", "fees", "seats", "shifts", "allocations", "settings"].includes(area);
         surface = <div inert={transitioning || !!workspace.error}>
             <AppShell simpleWorkspace={simple} sidebar={simple ? <BasicSidebar access={workspace.access} area={area} /> : <BranchSidebar />} designPilot={designPilot}
                 onContentInput={event => {
@@ -135,13 +149,17 @@ function WorkspaceContent({children,designPilot}:{children:ReactNode;designPilot
                     // Observe the edit after it reaches its field; header search is outside main.
                     // A read-only history filter may itself be inside a drawer.
                     if (!(event.target instanceof HTMLElement) || event.target.closest("[data-workspace-filter]")) return;
-                    // A settings editor can be replaced on save while its desk stays open.
-                    const form = event.target.closest("form,[data-workspace-editor],[role=dialog]");
-                    if (form && (fullDraft?.form !== form || fullDraft.path !== pathname)) {
-                        setFullDraft({ path: pathname, form });
-                    }
+                    const editor = event.target.closest("form,[data-workspace-editor],[role=dialog]");
+                    if (!editor) return;
+                    // A second editor can open and close over an unsaved first editor.
+                    setFullDraft(current => {
+                        const editors = current?.path === pathname ? current.editors : [];
+                        if (editors.includes(editor)) return current;
+                        return { path: pathname, editors: [...editors.filter(node => node.isConnected), editor] };
+                    });
                 }}>
-                <BranchActivationGate>{!simple || coreRoute ? children : null}</BranchActivationGate>
+                {/* Keep the current page behind the confirmation, subject to its live access gates. */}
+                <BranchActivationGate>{children}</BranchActivationGate>
             </AppShell>
         </div>;
     }
@@ -155,7 +173,14 @@ function WorkspaceContent({children,designPilot}:{children:ReactNode;designPilot
             destination?.resume();
         }} />
         {transitioning&&<Dialog open overlayClassName={designPilot ? "app-design-pilot-overlay" : undefined} title={t.owned("Workspace access changed")} onClose={()=>{}} showCloseButton={false} dismissOnEscape={false} dismissOnBackdrop={false}><p>{t.owned("Finish the current operation before switching. Saved recovery requests will not be retried automatically.")}</p><AppButton variant="primary" disabled={transitionPending} onClick={()=>setConfirmTransition(true)}>{t.owned("Continue to the updated workspace")}</AppButton></Dialog>}
-        <ConfirmDialog overlayClassName={designPilot ? "app-design-pilot-overlay" : undefined} isOpen={transitioning && confirmTransition} title="Workspace access changed" description="Continue with unsaved changes? Saved recovery requests remain available when you return." confirmText="Continue to the updated workspace" loading={transitionPending} onClose={()=>setConfirmTransition(false)} onConfirm={()=>{if(transitionPending)return;setConfirmTransition(false);setSettingsDraft({dirty:false,pending:false});setInteraction({dirty:false,pending:false});setFullDraft(null);}} />
+        <ConfirmDialog overlayClassName={designPilot ? "app-design-pilot-overlay" : undefined} isOpen={transitioning && confirmTransition} title="Workspace access changed" description="Continue with unsaved changes? Saved recovery requests remain available when you return." confirmText="Continue to the updated workspace" loading={transitionPending} onClose={()=>setConfirmTransition(false)} onConfirm={()=>{
+            if (transitionPending) return;
+            setConfirmTransition(false);
+            setDowngradePath(null);
+            setSettingsDraft({dirty:false,pending:false});
+            setInteraction({dirty:false,pending:false});
+            setFullDraft(null);
+        }} />
         {workspace.error&&<Dialog open overlayClassName={designPilot ? "app-design-pilot-overlay" : undefined} title={t.owned("Access could not be refreshed")} onClose={()=>{}} showCloseButton={false} dismissOnEscape={false} dismissOnBackdrop={false}>
             <p>{t.owned("Access could not be refreshed. Your draft is still here. Retry before continuing.")}</p><AppButton variant="primary" onClick={()=>void workspace.refresh()}>{t("Retry")}</AppButton>
         </Dialog>}

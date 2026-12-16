@@ -1,4 +1,5 @@
 "use client";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 import { LocalizedError, useTranslation } from "@/components/settings/LocalizedText";
 
 import { Check, ChevronDown, Search } from "lucide-react";
@@ -220,7 +221,7 @@ export function AppSelect({
     useLayoutEffect(() => {
         const selected = pendingSelection.current;
         pendingSelection.current = null;
-        if (selected === value) triggerRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
+        if (selected === value && triggerRef.current) notifyWorkspaceEdit(triggerRef.current);
     }, [open, value]);
 
     useLayoutEffect(() => {

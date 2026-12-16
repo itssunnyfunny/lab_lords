@@ -1,6 +1,11 @@
 export const WORKSPACE_NAVIGATION_REQUEST = "lablords:before-workspace-navigation";
 export type WorkspaceNavigationRequest = { resume?: () => void };
 
+/** Custom choices report an edit from their owning control, like a native input. */
+export function notifyWorkspaceEdit(target: HTMLElement) {
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 /** A draft guard can defer this exact navigation until its dialog is confirmed. */
 export function canNavigateWorkspace(resume?: () => void) {
     return typeof window === "undefined" || window.dispatchEvent(new CustomEvent<WorkspaceNavigationRequest>(WORKSPACE_NAVIGATION_REQUEST, {

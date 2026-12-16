@@ -1,4 +1,5 @@
 "use client";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type KeyboardEvent } from "react";
@@ -50,7 +51,7 @@ export function DateField({ id, label, value, type = "date", today, onValueChang
     useLayoutEffect(() => {
         const selected = calendarEdit.current;
         calendarEdit.current = null;
-        if (selected === value) field.current?.dispatchEvent(new Event("input", { bubbles: true }));
+        if (selected === value && field.current) notifyWorkspaceEdit(field.current);
     }, [open, value]);
     const disabled = input.disabled || input.readOnly;
     const name = input["aria-label"] || label || t("Date");

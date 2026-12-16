@@ -1,4 +1,5 @@
 "use client";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 import { LocalizedError } from "@/components/settings/LocalizedText";
 import { useTranslation } from "@/components/settings/LocalizedText";
 
@@ -387,12 +388,6 @@ export function SeatPicker({
     );
 }
 
-// Button choices don't emit input like native controls. Notify the editor
-// only for user choices, never for filtering or an availability refresh.
-function notifySelection(button: HTMLButtonElement) {
-    button.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
 // A large map needs a quick way to find a label. Keep the complete map in
 // SeatPicker for availability checks, even if a filter hides a seat.
 function SeatChoices({
@@ -447,7 +442,7 @@ function SeatChoices({
                             ].filter(Boolean).join(", ")}
                             onClick={event => {
                                 onSelectSeat(isSelected ? null : seat.seatId);
-                                notifySelection(event.currentTarget);
+                                notifyWorkspaceEdit(event.currentTarget);
                             }}
                             onMouseEnter={() => setHoveredSeat(seat.seatId)}
                             onMouseLeave={() => setHoveredSeat(null)}
@@ -526,7 +521,7 @@ function ShiftCard({
             onClick={event => {
                 if (blocked) return;
                 onToggle(shift);
-                notifySelection(event.currentTarget);
+                notifyWorkspaceEdit(event.currentTarget);
             }}
         >
             {/* Checkmark */}
