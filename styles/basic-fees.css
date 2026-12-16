@@ -57,6 +57,7 @@
 }
 .bp-account-balance { text-align: right; }
 .bp-account-balance strong { font-size: 20px; font-weight: 650; }
+.bp-account-balance strong span { font-size: 14px; font-weight: 500; }
 .bp-prototype :is(.bp-account-person, .bp-account-balance, .bp-ledger-entry, .bp-payment-editor) small {
     display: block;
     font-size: 13px;

@@ -9,13 +9,25 @@ import { hasBranchCapability } from "@/lib/branchCapabilities";
 export type BasicSummary = { branchId: string; today: string; activeStudents: number | null; money: { collectedThisMonth: number; pendingDues: number } | null };
 export type BasicData = { branch: Branch; students: StudentListItem[]; allocationStudents: {id:string;name:string;seatAllocations?:StudentSeatAllocation[]}[]; shifts: Shift[]; payments: PaymentListItem[]; summary: BasicSummary };
 export type SeatMap = { totalSeats: number; availableCount: number; seats: { seatId: string; label: string; occupied: boolean; occupiedBy: string | null; repairReason?: string | null; repairRevision?: number; hasActiveAllocation?: boolean }[] };
+async function loadBasicFees(branchId: string): Promise<PaymentListItem[]> {
+    // The all-time list excludes waived fees. If a fee changes between reads,
+    // keep its waiver once and never offer the earlier balance for collection.
+    const [regular, waived] = await Promise.all([
+        payments.listAll(branchId),
+        payments.listAll(branchId, { status: "WAIVED" }),
+    ]);
+    const byId = new Map(regular.map(fee => [fee.id, fee]));
+    for (const fee of waived) byId.set(fee.id, fee);
+    return Array.from(byId.values());
+}
+
 export async function loadBasicData(access: BranchAccess): Promise<BasicData> {
     const id = access.branchId;
     const [branch, roster, shifts, fees, summary] = await Promise.all([
         branches.getDetails(id),
         hasBranchCapability(access, "studentsView") ? students.listAll(id) : Promise.resolve([]),
         hasBranchCapability(access, "shiftsView") ? branches.getShifts(id) : Promise.resolve([]),
-        hasBranchCapability(access, "paymentsView") ? payments.listAll(id) : Promise.resolve([]),
+        hasBranchCapability(access, "paymentsView") ? loadBasicFees(id) : Promise.resolve([]),
         apiClient.get<never, BasicSummary>("/branches/" + id + "/basic-overview"),
     ]);
     if (branch.id !== id || summary.branchId !== id) throw new Error("Branch access is unavailable.");

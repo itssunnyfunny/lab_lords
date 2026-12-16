@@ -19,7 +19,61 @@ test.beforeEach(async ({ page, context }) => {
     await page.route("**/api/branches/pilot/basic-overview", route => route.fulfill({ json: {
         branchId: "pilot", today: "2026-09-22", activeStudents: 3, money: { collectedThisMonth: 100, pendingDues: 650 },
     } }));
-    await page.route("**/api/branches/pilot/payments?*", route => route.fulfill({ json: { items: [locker, monthly], nextCursor: null } }));
+    await page.route("**/api/branches/pilot/payments?*", route => {
+        const status = new URL(route.request().url()).searchParams.get("status");
+        return route.fulfill({ json: { items: status === "WAIVED" ? [] : [locker, monthly], nextCursor: null } });
+    });
+});
+
+test("Basic separates overdue balances from current dues even when filtered by phone or overdue status", async ({ page }) => {
+    await page.route("**/api/branches/pilot/collections*", route => route.fulfill({ json: { items: [], nextCursor: null } }));
+    await page.goto(path);
+    const balances = page.locator(".bp-account-balance");
+    await expect(balances.locator("strong")).toHaveText("Total due ₹650");
+    await expect(balances.locator(".bp-fee-overdue")).toHaveText("Overdue ₹450");
+    const search = page.getByLabel("Search fees");
+    await search.fill("098765 43210");
+    await page.getByRole("button", { name: /Overdue 1/ }).click();
+    await expect(balances.locator(".bp-fee-overdue")).toHaveText("Overdue ₹450");
+    await expect(balances.locator("strong")).toHaveText("Total due ₹650");
+    await search.fill("098765 43211");
+    await expect(balances).toHaveCount(0);
+});
+
+test("Basic includes paged waivers exactly once without offering them for collection", async ({ page }) => {
+    const waivedLocker = { ...locker, status: "WAIVED", waivedAmount: 200 };
+    const settled = {
+        ...monthly, id: "settled", status: "WAIVED", isOverdue: false, collectedAmount: 0, waivedAmount: 600,
+        studentId: "settled-student", student: { id: "settled-student", name: "Riya Shah" },
+    };
+    await page.route("**/api/branches/pilot/payments?*", route => {
+        const params = new URL(route.request().url()).searchParams;
+        // The locker was waived between the all-time read and the waiver read.
+        if (params.get("status") !== "WAIVED") return route.fallback();
+        const second = params.get("cursor") === "next";
+        return route.fulfill({ json: { items: second ? [settled] : [waivedLocker], nextCursor: second ? null : "next" } });
+    });
+    await page.route("**/api/branches/pilot/collections*", route => route.fulfill({ json: { items: [], nextCursor: null } }));
+    await page.goto(path);
+    const rows = page.locator(".bp-fee-row");
+    const paidUp = rows.filter({ hasText: settled.student.name });
+    await expect(paidUp).toContainText("No outstanding dues");
+    await expect(paidUp.getByRole("button", { name: "Record payment" })).toHaveCount(0);
+    await paidUp.getByText("Fee balances and waivers").click();
+    await expect(paidUp.locator("dl > div").filter({ hasText: "Waived" })).toContainText("₹600");
+    await page.getByRole("button", { name: /^Due 1/ }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText(student.name);
+    await expect(page.locator(".bp-fee-summary strong").first()).toHaveText("₹450");
+    await rows.getByText("Fee balances and waivers").click();
+    const rent = rows.locator(".bp-ledger-entry").filter({ hasText: "B-24" });
+    await expect(rent).toHaveCount(1);
+    await expect(rent.locator("dl > div").filter({ hasText: "Waived" })).toContainText("₹200");
+    await rows.getByRole("button", { name: "Record payment" }).click();
+    const dialog = page.getByRole("dialog", { name: "Record a payment" });
+    await expect(dialog.getByRole("checkbox")).toHaveCount(1);
+    await expect(dialog).not.toContainText("B-24");
+    await expect(dialog.getByLabel("Amount received", { exact: true })).toHaveValue("450");
 });
 
 test("Basic keeps a typed instalment when dues change and clears the guard after reverting all edits", async ({ page }) => {

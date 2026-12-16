@@ -35,7 +35,7 @@ type FeeAccount = {
     fees: PaymentListItem[];
     balance: number;
     oldest?: PaymentListItem;
-    overdue: boolean;
+    overdue: number;
 };
 
 function oldestFirst(a: PaymentListItem, b: PaymentListItem) {
@@ -58,7 +58,7 @@ function groupFees(fees: PaymentListItem[], students: StudentListItem[], fallbac
             const student = roster.get(id);
             account = {
                 id, name: fee.student?.name ?? student?.name ?? fallbackName, phone: fee.student?.phone ?? student?.phone,
-                fees: [], balance: 0, overdue: false,
+                fees: [], balance: 0, overdue: 0,
             };
             accounts.set(id, account);
         }
@@ -66,7 +66,7 @@ function groupFees(fees: PaymentListItem[], students: StudentListItem[], fallbac
         const due = remainingFee(fee);
         if (due > 0) {
             account.balance += due;
-            account.overdue ||= !!fee.isOverdue;
+            if (fee.isOverdue) account.overdue += due;
             if (!account.oldest || oldestFirst(fee, account.oldest) < 0) account.oldest = fee;
         }
     }
@@ -94,7 +94,7 @@ export function BasicFees({ fees, students, collectedThisMonth, disabled, onReco
     const groups = {
         All: matches,
         Due: matches.filter(account => account.balance > 0),
-        Overdue: matches.filter(account => account.overdue),
+        Overdue: matches.filter(account => account.overdue > 0),
     };
     const results = groups[filter];
     function search(value: string) {
@@ -131,10 +131,13 @@ export function BasicFees({ fees, students, collectedThisMonth, disabled, onReco
                         </div>
                         {account.oldest ? <>
                             <div className="bp-account-balance">
-                                <strong>{money(account.balance)}</strong>
-                                <small className={account.overdue ? "bp-fee-overdue" : undefined}>
-                                    {account.overdue ? t("Overdue") : t("Due")} · {feeDate(account.oldest.dueDate)}
-                                </small>
+                                <strong><span>{t.owned("Total due")}</span> {money(account.balance)}</strong>
+                                <div>
+                                    {account.overdue > 0 && <small className="bp-fee-overdue">
+                                        {t("Overdue")} {money(account.overdue)}
+                                    </small>}
+                                    <small>{t.owned("Oldest due date")} · {feeDate(account.oldest.dueDate)}</small>
+                                </div>
                             </div>
                             <button type="button" className="bp-button bp-button-secondary" disabled={disabled} onClick={() => onRecord(account.id)}>
                                 {t.owned("Record payment")}

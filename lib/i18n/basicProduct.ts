@@ -354,6 +354,8 @@ export const basicProductMessages = {
     "लेना बाकी है",
     "Lena baaki hai"
   ],
+  "Total due": ["कुल बकाया", "Kul bakaaya"],
+  "Oldest due date": ["सबसे पुरानी देय तारीख", "Sabse purani due date"],
   "Received this month": [
     "इस महीने मिला",
     "Is mahine mila"
