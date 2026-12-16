@@ -32,7 +32,7 @@ export function IntakeFormSettings({ saved, branchName, locked, onSave }: {
                 <AppButton variant="secondary" aria-expanded={preview} onClick={() => { setPreview(!preview); setPreviewResult(""); }}>
                     {t(preview ? "Close form preview" : "Preview student form")}</AppButton>
             </div>
-            {preview && <form aria-label={t("Preview student form")} className="space-y-3 rounded-md border border-[var(--border-subtle)] p-3"
+            {preview && <form data-workspace-filter aria-label={t("Preview student form")} className="space-y-3 rounded-md border border-[var(--border-subtle)] p-3"
                 onSubmit={event => {
                     event.preventDefault();
                     const checked = readApplicantFields(new FormData(event.currentTarget), draft);
