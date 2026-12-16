@@ -15,11 +15,17 @@ async function open(page: Page, path: string) {
 
 async function checkFieldSizes(fields: Locator) {
     await expect(fields.first()).toBeVisible();
-    expect(await fields.evaluateAll(nodes => nodes.every(node => {
+    // The dialog enters at 98% scale. Measure the final touch targets.
+    await fields.first().evaluate(async node => {
+        const animations = node.closest('[role="dialog"]')?.getAnimations() ?? [];
+        await Promise.all(animations.map(animation => animation.finished));
+    });
+    expect(await fields.evaluateAll(nodes => nodes.flatMap(node => {
         const box = node.getBoundingClientRect();
-        return box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&
-            parseFloat(getComputedStyle(node).fontSize) >= 16;
-    }))).toBe(true);
+        const fontSize = parseFloat(getComputedStyle(node).fontSize);
+        return box.height >= 44 && box.left >= 0 && box.right <= innerWidth && fontSize >= 16
+            ? [] : [{ id: node.id, height: box.height, left: box.left, right: box.right, fontSize }];
+    }))).toEqual([]);
 }
 
 test("student admission and editing lead back to the first invalid field", async ({ page }, info) => {

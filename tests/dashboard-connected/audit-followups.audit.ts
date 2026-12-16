@@ -68,8 +68,8 @@ for (const language of ["en", "hi", "hinglish"] as const) {
             });
             await open(page, `/branch/${branch.id}/allocations?changeStudentId=${student.id}`);
             const move = page.getByRole("dialog", { name: t("Change seat or shift"), exact: true });
-            await move.getByRole("button", { name: "A2", exact: true }).click();
-            await move.getByRole("button", { name: t("Update"), exact: true }).click();
+            await move.getByRole("button", { name: t("Seat {label}", { label: "A2" }), exact: true }).click();
+            await move.getByRole("button", { name: t("Save changes"), exact: true }).click();
             await expect(move.getByRole("button", { name: t("Check seat change"), exact: true })).toBeVisible();
             expect((await db.seatAllocation.findFirstOrThrow({ where: { studentId: student.id, endDate: null } })).seatId).toBe(seats[1].id);
             await move.getByRole("button", { name: t("Check seat change"), exact: true }).click();
@@ -89,10 +89,20 @@ for (const language of ["en", "hi", "hinglish"] as const) {
             const admission = page.getByRole("dialog", { name: t("Add new student"), exact: true });
             await admission.locator("#add-student-name").fill(`Synthetic admission ${suffix}`);
             await admission.locator("#add-student-phone").fill("9000000001");
-            await admission.getByRole("checkbox", { name: t("Allocate seat now (Optional)") }).check();
+            const allocate = admission.getByRole("checkbox", { name: t("Allocate seat now (Optional)") });
+            const monthlyFee = admission.locator("#add-student-monthly-fee");
+            const linkFee = admission.getByRole("checkbox", { name: t("Link monthly fee to {feeLinkLabel} price", { feeLinkLabel: t("selected shift") }), exact: true });
+            await allocate.check();
             await admission.getByRole("button", { name: /Audit Morning/ }).click();
-            await admission.getByRole("checkbox", { name: t("Link monthly fee to {feeLinkLabel} price", { feeLinkLabel: "selected shift" }), exact: true }).check();
-            await admission.getByRole("button", { name: "A1", exact: true }).click();
+            await linkFee.check();
+            await expect(monthlyFee).toBeDisabled();
+            await allocate.uncheck();
+            await expect(monthlyFee).toBeEditable();
+            await expect(monthlyFee).toHaveAttribute("placeholder", t("Branch default"));
+            await allocate.check();
+            await expect(linkFee).not.toBeChecked();
+            await linkFee.check();
+            await admission.getByRole("button", { name: t("Seat {label}", { label: "A1" }), exact: true }).click();
             const failedAllocation = page.waitForResponse(response => response.request().method() === "POST"
                 && new URL(response.url()).pathname === `/api/branches/${branch.id}/seat-allocations` && response.status() === 409);
             await admission.getByRole("button", { name: t("Save & Allocate"), exact: true }).click();

@@ -25,6 +25,97 @@ async function toggleSeatTwice(dialog: Locator) {
     await expect(seat).toHaveAttribute("aria-pressed", "false");
 }
 
+test.describe("Monthly fee choices", () => {
+    for (const scenario of [
+        { action: "allow editing a manual fee to zero", initial: "1234", final: "0" },
+        { action: "allow clearing a manual fee", initial: "1234", final: "" },
+        { action: "drop an ineligible single-shift link", initial: null, final: "" },
+    ]) {
+        test(`independent shifts ${scenario.action}`, async ({ page }) => {
+            const { session, dialog } = await changeAllocation(page);
+            const moves: unknown[] = [];
+            const fees: unknown[] = [];
+            await page.route("**/api/seat-allocations/*", route => {
+                if (route.request().method() !== "PATCH") return route.fallback();
+                moves.push(route.request().postDataJSON());
+                return route.fulfill({ json: { current: true, replayed: false, allocations: [] } });
+            });
+            await page.route("**/api/branches/pilot/students", route => {
+                if (route.request().method() !== "PATCH") return route.fallback();
+                fees.push(route.request().postDataJSON());
+                return route.fulfill({ json: { id: "student-aarav" } });
+            });
+            const fee = dialog.locator("#update-allocation-fee");
+            if (scenario.initial !== null) await fee.fill(scenario.initial);
+            if (scenario.final === "") {
+                const link = dialog.getByRole("checkbox");
+                await link.check();
+                await expect(fee).toBeDisabled();
+                await expect(fee).toHaveValue("");
+                await expect(fee).toHaveAttribute("placeholder", "Linked to shift price");
+                if (scenario.initial !== null) {
+                    await link.uncheck();
+                    await expect(fee).toHaveValue(scenario.initial);
+                }
+            }
+            await dialog.locator(".ui-shift-choice").filter({ hasText: "Evening" }).first().click();
+            await expect(fee).toBeVisible();
+            await expect(fee).toBeEditable();
+            await expect(fee).toHaveValue(scenario.initial ?? "");
+            await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+            if (scenario.initial !== null) await fee.fill(scenario.final);
+            await dialog.getByRole("button", { name: "Seat A2", exact: true }).click();
+            await dialog.getByRole("button", { name: "Save changes" }).click();
+            await expect(dialog).toHaveCount(0);
+            expect(moves).toEqual([expect.objectContaining({ seatId: "seat-a2", shiftIds: ["shift-morning", "shift-evening"] })]);
+            expect(moves[0]).not.toHaveProperty("multiShiftId");
+            expect(fees).toEqual(scenario.final === "" ? [] : [{
+                id: "student-aarav", monthlyFee: Number(scenario.final), feeLinkedShiftId: null, feeLinkedMultiShiftId: null,
+            }]);
+            expect(session.writes).toHaveLength(scenario.final === "" ? 1 : 2);
+        });
+    }
+
+    for (const amount of ["", "1250"]) {
+        test(`disabling optional seating restores the ${amount ? "manual fee" : "branch default"} before admission`, async ({ page }) => {
+            const session = await openWorkspace(page, "students");
+            const admissions: unknown[] = [];
+            await page.route("**/api/branches/pilot/students", route => {
+                if (route.request().method() !== "POST") return route.fallback();
+                admissions.push(route.request().postDataJSON());
+                return route.fulfill({ status: 201, json: { id: "student-new" } });
+            });
+            await page.getByRole("button", { name: "Add student", exact: true }).click();
+            const dialog = page.getByRole("dialog", { name: "Add new student" });
+            const fee = dialog.locator("#add-student-monthly-fee");
+            const allocate = dialog.locator("#add-student-allocation");
+            const link = dialog.getByRole("checkbox", { name: /Link monthly fee/ });
+            await dialog.locator("#add-student-name").fill("Sample student");
+            await dialog.locator("#add-student-phone").fill("9876543219");
+            if (amount) await fee.fill(amount);
+            await allocate.check();
+            await dialog.locator(".ui-shift-choice").filter({ hasText: "Evening" }).first().click();
+            await link.check();
+            await expect(fee).toBeDisabled();
+            await expect(fee).toHaveValue("");
+            await expect(fee).toHaveAttribute("placeholder", "Linked to shift price");
+            await allocate.uncheck();
+            await expect(fee).toBeEditable();
+            await expect(fee).toHaveValue(amount);
+            if (!amount) await expect(fee).toHaveAttribute("placeholder", "Branch default");
+            await allocate.check();
+            await expect(link).not.toBeChecked();
+            await allocate.uncheck();
+            await dialog.locator('button[form="add-student-form"]').click();
+            await expect(dialog).toHaveCount(0);
+            expect(session.writes).toEqual(["POST /api/branches/pilot/students"]);
+            expect(admissions[0]).toMatchObject({ feeLinkedShiftId: null, feeLinkedMultiShiftId: null });
+            if (amount) expect(admissions[0]).toHaveProperty("monthlyFee", Number(amount));
+            else expect(admissions[0]).not.toHaveProperty("monthlyFee");
+        });
+    }
+});
+
 test.describe("Seat drafts", () => {
     test("resetting optional seating on a new student preserves independent profile and fee edits", async ({ page }) => {
         const session = await openWorkspace(page, "students");
