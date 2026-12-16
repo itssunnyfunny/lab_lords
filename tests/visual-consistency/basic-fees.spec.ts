@@ -148,6 +148,99 @@ test("Basic keeps a frozen payment across a truncated success and a malformed lo
     expect(await page.evaluate(() => sessionStorage.getItem("basic-operation:v1:pilot-owner:pilot"))).toContain(keys[0]);
 });
 
+test("Basic reviews changed balances before submitting a typed instalment", async ({ page }) => {
+    let changed = false;
+    const writes: unknown[] = [];
+    await page.route("**/api/branches/pilot/access", async route => {
+        const response = await route.fetch({ maxRetries: 2 });
+        const access = await response.json();
+        if (changed) access.branchName = "Renamed library";
+        await route.fulfill({ response, json: access });
+    });
+    await page.route("**/api/branches/pilot/payments?*", route => {
+        if (!changed || new URL(route.request().url()).searchParams.get("status") === "WAIVED") return route.fallback();
+        return route.fulfill({ json: { items: [locker, { ...monthly, collectedAmount: 150 }], nextCursor: null } });
+    });
+    await page.route("**/api/branches/pilot/collections*", route => {
+        if (route.request().method() !== "POST") return route.fulfill({ json: { items: [], nextCursor: null } });
+        writes.push(route.request().postDataJSON());
+        return route.fulfill({ status: 400, json: { error: "Synthetic rejection" } });
+    });
+    await page.goto(path);
+    await page.getByRole("button", { name: "Record payment", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Record a payment" });
+    const amount = dialog.getByLabel("Amount received", { exact: true });
+    const submit = dialog.getByRole("button", { name: "Record payment", exact: true });
+    await amount.fill("125");
+    await expect(submit).toBeEnabled();
+    changed = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("billing-access-changed")));
+    await expect(dialog.getByRole("alert")).toContainText("The unpaid fees changed.");
+    await expect(dialog).toContainText("₹475");
+    await expect(amount).toHaveValue("125");
+    await expect(submit).toBeDisabled();
+    expect(writes).toHaveLength(0);
+    await dialog.getByRole("button", { name: "I reviewed the updated dues" }).click();
+    await submit.click();
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0]).toMatchObject({ studentId: student.id, amount: 125, paymentIds: [monthly.id, locker.id] });
+});
+
+test("Basic distinguishes historical paid fees from downloadable receipts", async ({ page }) => {
+    const historical = { ...monthly, status: "PAID", isOverdue: false, ledgerBacked: false, collectedAmount: 0, waivedAmount: 0 };
+    await page.route("**/api/branches/pilot/payments?*", route => {
+        const status = new URL(route.request().url()).searchParams.get("status");
+        return route.fulfill({ json: { items: status === "WAIVED" ? [] : [historical], nextCursor: null } });
+    });
+    await page.route("**/api/branches/pilot/collections*", route => route.fulfill({ json: { items: [], nextCursor: null } }));
+    await page.goto(path);
+    const account = page.locator(".bp-fee-row");
+    await account.getByText("Fee balances and waivers").click();
+    await expect(account).toContainText("Historical record · no generated receipt");
+    await expect(account.getByRole("button", { name: "Record payment" })).toHaveCount(0);
+    await expect(page.locator(".bp-history")).toContainText("No receipts recorded yet.");
+});
+
+test("Basic does not download a receipt after the cashier closes it during PDF generation", async ({ page }) => {
+    const receipt = {
+        id: "first", receiptNumber: "LL-001", amount: 50, method: "CASH",
+        snapshot: {
+            studentName: student.name, studentId: student.id, branchName: "Pilot", organizationName: "Library",
+            collectedAt: "2026-09-20T11:00:00Z", recordedBy: "Staff", amount: 50, method: "CASH",
+            allocations: [], remainingBalance: 600,
+        },
+    };
+    await page.route("**/api/branches/pilot/collections*", route => route.fulfill({ json: { items: [receipt], nextCursor: null } }));
+    await page.route("**/api/branches/pilot/collections/first", route => route.fulfill({ json: receipt }));
+    await page.goto(path);
+    await page.getByRole("button", { name: /View receipt/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Fee receipt" });
+    // Pause rendering after the receipt has been rechecked, then observe the completed file and any download.
+    await page.evaluate(() => {
+        const load = document.fonts.load.bind(document.fonts);
+        document.fonts.load = (font, text) => text !== "फीस की रसीद" ? load(font, text) : new Promise<FontFace[]>(resolve => {
+            document.body.dataset.rendering = "true";
+            window.addEventListener("release-pdf", () => resolve([]), { once: true });
+        });
+        window.File = new Proxy(File, {
+            construct(target, args) {
+                const file = Reflect.construct(target, args) as File;
+                if (file.type === "application/pdf") document.body.dataset.rendered = file.name;
+                return file;
+            },
+        });
+        HTMLAnchorElement.prototype.click = function () { document.body.dataset.download = this.download; };
+    });
+    await dialog.getByRole("button", { name: "Download PDF" }).click();
+    const body = page.locator("body");
+    await expect(body).toHaveAttribute("data-rendering", "true");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.evaluate(() => window.dispatchEvent(new Event("release-pdf")));
+    await expect(body).toHaveAttribute("data-rendered", "LL-001.pdf");
+    await expect(body).not.toHaveAttribute("data-download");
+});
+
 test("Basic retries the same history page without dropping or repeating earlier receipts", async ({ page }) => {
     let fail = true;
     await page.route("**/api/branches/pilot/collections*", route => {

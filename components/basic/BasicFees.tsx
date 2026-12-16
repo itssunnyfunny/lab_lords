@@ -1,6 +1,6 @@
 "use client";
 import { receiptFeeLabel, studentFeeLabel } from "@/lib/studentFeeLabel";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Check, ChevronRight, Download, Search, X } from "lucide-react";
 import { useTranslation } from "@/components/settings/LocalizedText";
 import { useUserPreferences } from "@/components/settings/UserPreferencesApplier";
@@ -11,7 +11,7 @@ import type { PaymentListItem } from "@/lib/api/payments";
 import type { FeeCollectionView } from "@/lib/feeCollections";
 import { downloadFeeReceipt, feeReceiptFile } from "@/lib/feeReceiptPdf";
 import { financialCalendarDate, receiptCollectedAt, receiptPeriodDate } from "@/lib/feeReceiptDates";
-import { remainingFee } from "@/lib/feeBalance";
+import { remainingFee, reviewFee } from "@/lib/feeBalance";
 import { BasicDialog } from "./BasicDialog";
 import { matchesStudentSearch } from "./studentSearch";
 import { StudentMark } from "@/components/ui/StudentMark";
@@ -173,6 +173,7 @@ export function FeeDetails({ fees }: { fees: PaymentListItem[] }) {
                         {fee.isOverdue && <span>{t("Overdue")}</span>}
                     </div>
                     <small>{t("Due date")} · {feeDate(fee.dueDate)}</small>
+                    {!fee.ledgerBacked && fee.status !== "DUE" && <small>{t("Historical record · no generated receipt")}</small>}
                     {fee.periodStart && fee.periodEnd && <small>{t("Fee period")} · {feeDate(fee.periodStart)} – {feeDate(fee.periodEnd)}</small>}
                 </div>
                 <dl>
@@ -205,6 +206,11 @@ export function BasicPaymentForm({ name, fees, pending, locked, error, onRecord,
     const { money, feeDate } = useBasicFormat();
     const dues = fees.filter(fee => remainingFee(fee) > 0).sort(oldestFirst);
     const defaults = dues.slice(0, selectionLimit);
+    // A background refresh may replace a selected fee, even if the total stays the same.
+    // Keep the cashier's typed amount and review the current balances in allocation order.
+    const balances = JSON.stringify(dues.map(reviewFee));
+    const [reviewed, setReviewed] = useState(balances);
+    const changed = balances !== reviewed;
     const [draft, setDraft] = useState<PaymentDraft>(() => ({
         selected: new Set(defaults.map(fee => fee.id)), amount: null, method: "CASH",
     }));
@@ -226,7 +232,7 @@ export function BasicPaymentForm({ name, fees, pending, locked, error, onRecord,
     }
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (disabled || !valid) return;
+        if (disabled || changed || !valid) return;
         onRecord(Number(amount), draft.method, selected.map(fee => fee.id));
     }
 
@@ -236,7 +242,7 @@ export function BasicPaymentForm({ name, fees, pending, locked, error, onRecord,
                 <StudentMark className="bp-avatar" name={name} />
                 <div><strong>{name}</strong>{phone && <small>{phone}</small>}</div>
             </div>
-            <fieldset disabled={disabled}>
+            <fieldset disabled={disabled || dues.length === 0}>
                 <legend>{t.owned("Amount left to pay")} <strong>{money(outstanding)}</strong></legend>
                 <div className="bp-payment-choices">
                     {dues.map(fee => {
@@ -278,16 +284,23 @@ export function BasicPaymentForm({ name, fees, pending, locked, error, onRecord,
                         onValueChange={value => update({ method: value as Method })} />
                 </div>
                 <div aria-live="polite">
-                    {!valid && !locked ? <p className="bp-error">{balance ? t("Enter a positive whole-rupee amount within the selected balance.") : t.owned("Choose at least one fee.")}</p>
+                    {!dues.length && !locked ? <p>{t.owned("No outstanding dues")}</p>
+                        : !valid && !locked ? <p className="bp-error">{balance ? t("Enter a positive whole-rupee amount within the selected balance.") : t.owned("Choose at least one fee.")}</p>
                         : valid && <p className="bp-payment-total">{t.owned("Balance after payment")} <strong>{money(outstanding - Number(amount))}</strong></p>}
                 </div>
                 <small>{t.owned("Record money you have already received.")} {t.owned("A part payment is fine. We’ll keep track of the rest.")}</small>
             </fieldset>
+            {!disabled && changed && dues.length > 0 && <>
+                <p className="bp-warning" role="alert">{t("The unpaid fees changed. Review the current balance and confirm again.")}</p>
+                <button type="button" className="bp-button bp-button-secondary" onClick={() => setReviewed(balances)}>
+                    {t.owned("I reviewed the updated dues")}
+                </button>
+            </>}
             {error && <p role="alert" className="bp-error">{t.error(error)}</p>}
             {onRecover && !pending && <button type="button" className="bp-button bp-button-secondary" onClick={onRecover}>{t.owned("Check saved operation")}</button>}
             <footer className="bp-dialog-footer">
                 <button className="bp-button bp-button-quiet" type="button" disabled={pending} onClick={onClose}>{t("Cancel")}</button>
-                <button className="bp-button bp-button-primary" disabled={disabled || !valid}><Check size={17} aria-hidden="true" />{t.owned(pending ? "Recording…" : "Record payment")}</button>
+                <button className="bp-button bp-button-primary" disabled={disabled || changed || !valid}><Check size={17} aria-hidden="true" />{t.owned(pending ? "Recording…" : "Record payment")}</button>
             </footer>
         </form>
     </BasicDialog>;
@@ -301,18 +314,24 @@ export function BasicReceipt({ branchId, receipt: initial, onClose }: { branchId
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const snap = receipt.snapshot;
+    // Closing the dialog or losing payment access must also cancel a late download.
+    const downloadId = useRef(0);
+    useLayoutEffect(() => () => { downloadId.current++; }, [branchId, initial.id]);
 
     async function download() {
+        const id = ++downloadId.current;
         setBusy(true);
         setError("");
         try {
             const current = await feeCollections.get(branchId, receipt.id);
+            if (id !== downloadId.current) return;
             setReceipt(current);
-            downloadFeeReceipt(await feeReceiptFile(current, documentLanguage));
+            const file = await feeReceiptFile(current, documentLanguage);
+            if (id === downloadId.current) downloadFeeReceipt(file);
         } catch {
-            setError("Receipt action could not be completed. Your collection remains recorded. Retry the receipt action below.");
+            if (id === downloadId.current) setError("Receipt action could not be completed. Your collection remains recorded. Retry the receipt action below.");
         } finally {
-            setBusy(false);
+            if (id === downloadId.current) setBusy(false);
         }
     }
 
@@ -395,7 +414,7 @@ function HistoryList({ branchId, studentId, onReceipt }: Omit<HistoryProps, "rev
         </button>)}
         {loading && <p role="status">{t("Loading…")}</p>}
         {error && <p role="alert">{t.error("Unable to load payment history.")}</p>}
-        {!loading && !error && !items.length && <p>{t.owned("No payments recorded yet.")}</p>}
+        {!loading && !error && !items.length && <p>{t.owned("No receipts recorded yet.")}</p>}
         {!loading && (error || cursor) && <button className="bp-button bp-fee-more" type="button" onClick={() => { setError(false); setLoading(true); setRequest(cursor ? { cursor } : {}); }}>
             {error ? t("Retry") : t("Load more")}
         </button>}

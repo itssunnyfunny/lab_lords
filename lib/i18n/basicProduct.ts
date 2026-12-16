@@ -1,4 +1,6 @@
 export const basicProductMessages = {
+"I reviewed the updated dues":["मैंने बदली हुई बकाया राशि जाँच ली है","Maine updated dues check kar liye hain"],
+"No receipts recorded yet.":["अभी कोई रसीद दर्ज नहीं है।","Abhi koi receipt record nahi hui hai."],
 "This seat change was recorded, but the allocation has changed since. Review the current assignment.":["सीट का बदलाव दर्ज हुआ था। उसके बाद आवंटन बदल गया है। मौजूदा आवंटन जाँचें।","Seat ka badlav record hua tha. Uske baad allocation badal gaya hai. Abhi ka allocation check karein."],
 "This student's seat in {shift} overlaps the selected time. Choose another shift or change the existing seat.":["इस विद्यार्थी की {shift} शिफ्ट का समय चुने हुए समय से टकराता है। दूसरी शिफ्ट चुनें या मौजूदा सीट बदलें।","Is student ki {shift} shift ka samay chune hue samay se takrata hai. Doosri shift chunein ya maujooda seat badlein."],
 "You no longer have access to student records. Ask someone with access to check this admission before submitting it again.":[
