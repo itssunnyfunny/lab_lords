@@ -118,6 +118,36 @@ test("Basic keeps a typed instalment when dues change and clears the guard after
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test("Basic keeps a frozen payment across a truncated success and a malformed lookup", async ({ page }) => {
+    const keys: string[] = [];
+    let lookups = 0;
+    await page.route("**/api/branches/pilot/collections*", route => {
+        const request = route.request();
+        if (request.method() === "POST") {
+            keys.push(request.postDataJSON().idempotencyKey);
+            expect(request.headers()["x-collection-account"]).toBe("pilot-owner");
+            return route.fulfill({ status: 201, body: "{" });
+        }
+        if (request.url().includes("recoveryKey=")) {
+            lookups++;
+            return route.fulfill({ status: 200, body: "{" });
+        }
+        return route.fulfill({ json: { items: [], nextCursor: null } });
+    });
+    await page.goto(path);
+    await page.getByRole("button", { name: "Record payment", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Record a payment" });
+    const submit = dialog.getByRole("button", { name: "Record payment", exact: true });
+    await submit.click();
+    const check = dialog.getByRole("button", { name: "Check saved operation" });
+    await check.click();
+    await expect.poll(() => lookups).toBe(1);
+    await expect(check).toBeEnabled();
+    await expect(submit).toBeDisabled();
+    expect(keys).toHaveLength(1);
+    expect(await page.evaluate(() => sessionStorage.getItem("basic-operation:v1:pilot-owner:pilot"))).toContain(keys[0]);
+});
+
 test("Basic retries the same history page without dropping or repeating earlier receipts", async ({ page }) => {
     let fail = true;
     await page.route("**/api/branches/pilot/collections*", route => {

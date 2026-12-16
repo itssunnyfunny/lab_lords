@@ -122,14 +122,16 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     }
     useEffect(() => { if (!modal) dirtyRef.current = false; }, [modal]);
     const confirmed = useCallback(() => { clean(); setRevision(v=>v+1); }, [clean]);
-    const operation = useBasicOperation(scope, confirmed);
+    const operation = useBasicOperation(ownerKey, access, confirmed);
+    const recovery = operation.saved ?? operation.readablePayment;
+    const [checking, setChecking] = useState(false);
     const admissionWithoutAccess = operation.saved?.kind === "student" && !hasBranchCapability(access, "studentsView");
     // A read started before revocation must not restore hidden records or reopen a closed recovery.
     const recoveryRead = useRef(0);
-    useEffect(() => () => { recoveryRead.current++; }, [access, operation.saved?.key]);
-    const pending = operation.pending || shared.pending > 0;
+    useEffect(() => () => { recoveryRead.current++; }, [access, blocked, pathname, recovery?.key]);
+    const pending = operation.pending || checking || shared.pending > 0;
     const can = (capability: BranchCapabilityKey) => !blocked && hasBranchCapability(access,capability);
-    const disabled = operation.pending || !!operation.saved || blocked;
+    const disabled = operation.pending || checking || !!operation.saved || blocked || loading || !!error;
     const selected = data?.allocationStudents.find(s=>s.id===selectedStudent);
     const currentStudent = data?.students.find(s=>s.id===studentId);
     const assignments = activeAllocations(selected);
@@ -226,7 +228,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         if (allowNavigation(navigate)) navigate();
     }
     function close() {
-        if (operation.pending) return;
+        if (pending) return;
         if (dirtyRef.current) { requestConfirmation("Close with unsaved changes?", () => setModal(null)); return; }
         clean(); setModal(null);
     }
@@ -295,34 +297,66 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         const row = assignments.find(a => a.id === id);
         if (row) setShift(row.shiftId);
     }
+    function refreshRejectedSeat() {
+        // Another operator may have taken the seat or marked it for repair.
+        setAvailability(null);
+        setRevision(value => value + 1);
+    }
     async function assign() {
         if (!readyToAssign || !seat || !selected) return;
+        setNotice("");
         const moving=sourceRows.length>0;
         const body={branchId:access.branchId,studentId:selected.id,seatId:seat.seatId,shiftIds:sourceAllocation?.multiShiftId ? sourceRows.map(a=>a.shiftId):[activeShift],
             ...(moving?{allocationIds:sourceRows.map(a=>a.id)}:{}),...(sourceAllocation?.multiShiftId?{multiShiftId:sourceAllocation.multiShiftId}:{})};
-        const result=await operation.run(operation.command(moving?"move":"assign",moving?"/seat-allocations/"+sourceRows[0].id:"/branches/"+access.branchId+"/seat-allocations",moving?"PATCH":"POST",body));
-        if(result) {setNotice(t.owned("Seat assignment confirmed."));setSeat(null);setSource("");}
+        const command = operation.command(moving ? "move" : "assign", moving
+            ? "/seat-allocations/" + sourceRows[0].id
+            : "/branches/" + access.branchId + "/seat-allocations", moving ? "PATCH" : "POST", body);
+        const result = await operation.run<{ current?: boolean }>(command, refreshRejectedSeat);
+        if (result) {
+            setNotice(t.owned(moving && result.current === false
+                ? "This seat change was recorded, but the allocation has changed since. Review the current assignment."
+                : "Seat assignment confirmed."));
+            setSeat(null);
+            setSource("");
+        }
     }
     async function recover() {
-        const command=operation.saved;
-        if(!command || operation.pending || blocked || admissionWithoutAccess) return;
-        if(command.kind==="payment") {
-            try {
-                const receipt=await basicRequest<FeeCollectionView|null>(command.url+"?recoveryKey="+encodeURIComponent(command.key));
-                if(receipt) {operation.clear();confirmed();setModal({kind:"receipt",receipt});return;}
-                if(!can("paymentsRecord")) {operation.setError("No receipt was found. Recording is unavailable with current access.");return;}
-            } catch(cause) {operation.setError(cause instanceof Error?cause.message:"Unable to check the saved payment.");return;}
-        }
-        if(command.kind==="payment" || command.kind==="move") {
-            const result=await operation.run<FeeCollectionView>(command);
-            if(result && command.kind==="payment") setModal({kind:"receipt",receipt:result});
-            else if(result) {setSeat(null);setSource("");setModal(null);setNotice(t.owned("Saved operation confirmed. Current records have been refreshed."));}
-            return;
-        }
-        // Non-command legacy services are never blindly re-posted. Resolve their actual
-        // committed records first; a new action requires an explicit owner review.
+        const command = recovery;
+        if (!command || pending || blocked || admissionWithoutAccess) return;
         const read = ++recoveryRead.current;
+        setChecking(true);
         try {
+            if (command.kind === "payment") {
+                const receipt = await basicRequest<FeeCollectionView | null>(command.url + "?recoveryKey=" + encodeURIComponent(command.key));
+                if (read !== recoveryRead.current) return;
+                if (receipt) {
+                    operation.clear(command);
+                    confirmed();
+                    setModal({ kind: "receipt", receipt });
+                    return;
+                }
+                if (!can("paymentsRecord")) {
+                    operation.setError("No receipt was found. Recording is unavailable with current access.");
+                    return;
+                }
+                const result = await operation.run<FeeCollectionView>(command);
+                if (result) setModal({ kind: "receipt", receipt: result });
+                return;
+            }
+            if (command.kind === "move") {
+                if (!can("allocationsManage")) return;
+                const result = await operation.run<{ current?: boolean }>(command, refreshRejectedSeat);
+                if (result) {
+                    setSeat(null);
+                    setSource("");
+                    setModal(null);
+                    setNotice(t.owned(result.current === false
+                        ? "This seat change was recorded, but the allocation has changed since. Review the current assignment."
+                        : "Saved operation confirmed. Current records have been refreshed."));
+                }
+                return;
+            }
+            // Legacy writes have no receipt. Read the committed records without replaying them.
             const latest=await loadBasicData(access), body=command.body;
             if (read !== recoveryRead.current) return;
             let found=false;
@@ -353,7 +387,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
             else operation.setError("The result is not confirmed. Review the current records before starting another operation.");
         } catch(cause) {
             if (read === recoveryRead.current) operation.setError(cause instanceof Error?cause.message:"Unable to check the saved operation.");
-        }
+        } finally { setChecking(false); }
     }
     const visibleAreas = areas.filter(a => hasBranchCapability(access, a.capability));
     const sidebar = <BasicSidebar access={access} area={area} />;
@@ -378,7 +412,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                 </p>}
                 {navigationNotice && pending && <p role="status" className="bp-warning">{t.owned("Wait for the current operation to finish.")}</p>}
                 {notice && <p role="status" className="bp-notice"><Check size={17}/>{notice}</p>}
-                {operation.saved && !operation.pending && <section role="alert" className="bp-recovery">
+                {recovery && !operation.pending && <section role="alert" className="bp-recovery">
                     <strong>{t.owned("An operation needs confirmation")}</strong>
                     {admissionWithoutAccess ? <>
                         <p>{t.owned("You no longer have access to student records. Ask someone with access to check this admission before submitting it again.")}</p>
@@ -387,11 +421,11 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                         </button>
                     </> : <>
                         <p>{t.error(operation.error || "Check the saved operation before making another change.")}</p>
-                        <button className="bp-button bp-button-secondary" disabled={blocked} onClick={()=>void recover()}>{t.owned("Check saved operation")}</button>
+                        <button className="bp-button bp-button-secondary" disabled={blocked || pending || (dirty && !operation.saved)} onClick={()=>void recover()}>{t.owned("Check saved operation")}</button>
                     </>}
-                    {!["payment","move","student"].includes(operation.saved.kind) && <button className="bp-text-button" onClick={()=>requestConfirmation("Have you reviewed the current records? Clearing recovery does not undo an operation.", () => { operation.clear(); setModal(null); })}>{t.owned("I reviewed the records")}</button>}
+                    {!["payment","move","student"].includes(recovery.kind) && <button className="bp-text-button" onClick={()=>requestConfirmation("Have you reviewed the current records? Clearing recovery does not undo an operation.", () => { operation.clear(); setModal(null); })}>{t.owned("I reviewed the records")}</button>}
                 </section>}
-                {operation.error && !operation.saved && <p className="bp-error" role="alert">{t.error(operation.error)}</p>}
+                {operation.error && !recovery && <p className="bp-error" role="alert">{t.error(operation.error)}</p>}
                 {!pageAllowed ? <div className="bp-empty"><h1>{access.branchName}</h1><p>{t.owned(blockedPageReason)}</p>{pageDecision.recoveryHref && <Link className="bp-button bp-button-primary" href={pageDecision.recoveryHref}>{t.owned("Manage branch plan")}</Link>}<Link className="bp-button" href={root}>{t.owned("Back to overview")}</Link></div>
                 : loading && !data ? <p role="status" className="bp-empty">{t.owned("Loading workspace")}</p>
                 : error ? <div className="bp-empty" role="alert"><p>{t.error(error)}</p><button className="bp-button" onClick={()=>setRevision(v=>v+1)}>{t("Retry")}</button></div>
@@ -614,9 +648,9 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
             </BasicDrafts.Provider>
         </div></div>
         <nav className="bp-mobile-nav" aria-label={t("Daily navigation")}>{visibleAreas.map(({key,label,icon:Icon})=><Link key={key} href={root+(key?"/"+key:"")} aria-current={area===key?"page":undefined}><Icon size={20} aria-hidden="true"/><span>{t.owned(label)}</span></Link>)}</nav>
-        {modal?.kind==="student"&&data&&<BasicStudentForm key={modal.id??"new"} student={modalStudent} defaultFee={data.branch.defaultFee??0} admissionFee={data.branch.defaultAdmissionFee??0} pending={operation.pending} locked={!!operation.saved||!can("studentsManage")} error={operation.error} onSave={(input,next)=>void saveStudent(input,next)} onRecover={operation.saved?()=>void recover():undefined} onClose={close} scope={scope} canAssign={can("allocationsManage")} onDirtyChange={changed=>changed?markDirty():clean()}/>}
-        {modal?.kind==="payment"&&<BasicPaymentForm key={modal.id} name={paymentStudent?.name??feeRows.find(p=>p.studentId===modal.id)?.student?.name??t("Student")} fees={studentFees(modal.id)} pending={operation.pending} locked={!!operation.saved||!can("paymentsRecord")} error={operation.error} onRecord={(amount,method,ids)=>void recordPayment(amount,method,ids)} onRecover={operation.saved?()=>void recover():undefined} onClose={close} onDirtyChange={changed=>changed?markDirty():clean()}/>}
-        {modal?.kind==="status"&&data&&<BasicStudentStatus key={modal.id} name={data.students.find(s=>s.id===modal.id)?.name??t("Student")} status={modal.status} pending={operation.pending} locked={!!operation.saved||!can("studentsManage")} error={operation.error} onDirtyChange={changed=>changed?markDirty():clean()} onConfirm={date=>void changeStatus(date)} onRecover={operation.saved?()=>void recover():undefined} onClose={close}/>}
+        {modal?.kind==="student"&&data&&<BasicStudentForm key={modal.id??"new"} student={modalStudent} defaultFee={data.branch.defaultFee??0} admissionFee={data.branch.defaultAdmissionFee??0} pending={pending} locked={disabled||!can("studentsManage")} error={operation.error} onSave={(input,next)=>void saveStudent(input,next)} onRecover={operation.saved?()=>void recover():undefined} onClose={close} scope={scope} canAssign={can("allocationsManage")} onDirtyChange={changed=>changed?markDirty():clean()}/>}
+        {modal?.kind==="payment"&&<BasicPaymentForm key={modal.id} name={paymentStudent?.name??feeRows.find(p=>p.studentId===modal.id)?.student?.name??t("Student")} fees={studentFees(modal.id)} pending={pending} locked={disabled||!can("paymentsRecord")} error={operation.error} onRecord={(amount,method,ids)=>void recordPayment(amount,method,ids)} onRecover={operation.saved?()=>void recover():undefined} onClose={close} onDirtyChange={changed=>changed?markDirty():clean()}/>}
+        {modal?.kind==="status"&&data&&<BasicStudentStatus key={modal.id} name={data.students.find(s=>s.id===modal.id)?.name??t("Student")} status={modal.status} pending={pending} locked={disabled||!can("studentsManage")} error={operation.error} onDirtyChange={changed=>changed?markDirty():clean()} onConfirm={date=>void changeStatus(date)} onRecover={operation.saved?()=>void recover():undefined} onClose={close}/>}
         {modal?.kind === "enrollments" && <BasicDialog title="Enrollment history" onClose={close}>
             <StudentEnrollmentHistory key={modal.id} branchId={access.branchId} studentId={modal.id} />
         </BasicDialog>}

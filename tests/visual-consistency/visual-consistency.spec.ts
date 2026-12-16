@@ -342,6 +342,83 @@ test("Basic blocks overlapping student shifts but permits adjacent times", async
     expect(writes).toEqual([]);
 });
 
+test("Basic refreshes an occupied seat after a rejection before the next assignment", async ({ page }) => {
+    const { evening } = await basicBundleFixture(page);
+    const attempts: string[] = [];
+    await page.route("**/api/branches/pilot/shifts/*/seat-map*", route => route.fulfill({ json: {
+        seats: [
+            { seatId: "b5", label: "B5", occupied: attempts.length > 0, occupiedBy: null },
+            { seatId: "c2", label: "C2", occupied: attempts.length > 1, occupiedBy: null },
+        ], totalSeats: 2, availableCount: 2 - attempts.length,
+    } }));
+    await page.route("**/api/branches/pilot/seat-allocations", route => {
+        attempts.push(route.request().postDataJSON().seatId);
+        return attempts.length === 1
+            ? route.fulfill({ status: 400, json: { error: "Seat is already occupied during this time" } })
+            : route.fulfill({ status: 201, json: [{ id: "new-assignment" }] });
+    });
+    await readyBasic(page, "seats");
+    await chooseBasicStudent(page, "Meera Singh");
+    await evening.click();
+    await page.getByRole("button", { name: "Seat B5, Available" }).click();
+    const assign = page.getByRole("button", { name: "Assign seat", exact: true });
+    await assign.click();
+    await expect(page.getByRole("button", { name: "Seat B5, Occupied" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Clear seat" })).toHaveCount(0);
+    await expect(assign).toBeDisabled();
+    expect(attempts).toEqual(["b5"]);
+    await page.getByRole("button", { name: "Seat C2, Available" }).click();
+    await assign.click();
+    await expect(page.getByText("Seat assignment confirmed.", { exact: true })).toBeVisible();
+    expect(attempts).toEqual(["b5", "c2"]);
+});
+
+test("Basic unlocks a move if the target went under repair but keeps ambiguous conflicts frozen", async ({ page }) => {
+    const { allocation } = await basicBundleFixture(page);
+    let attempts = 0;
+    await page.route("**/api/branches/pilot/shifts/*/seat-map*", route => route.fulfill({ json: {
+        seats: [
+            { seatId: "b5", label: "B5", occupied: false, occupiedBy: null, repairReason: attempts ? "Broken" : null },
+            { seatId: "c2", label: "C2", occupied: false, occupiedBy: null },
+        ], totalSeats: 2, availableCount: attempts ? 1 : 2,
+    } }));
+    await page.route("**/api/seat-allocations/*", route => route.fulfill({ status: 409, json: {
+        error: ++attempts === 1 ? "Seat is under repair." : "This change request was already used with different details.",
+    } }));
+    await readyBasic(page, "seats");
+    await chooseBasicStudent(page, "Meera Singh");
+    await allocation.click();
+    await page.getByRole("option", { name: "A1 · Morning + Afternoon" }).click();
+    await page.getByRole("button", { name: "Seat B5, Available" }).click();
+    const change = page.getByRole("button", { name: "Change seat", exact: true });
+    const fresh = page.waitForResponse("**/shifts/*/seat-map*");
+    await change.click();
+    await fresh;
+    await expect(change).toBeDisabled();
+    await page.getByRole("button", { name: "Seat C2, Available" }).click();
+    expect(await page.evaluate(key => sessionStorage.getItem(key), operationKey)).toBeNull();
+    await change.click();
+    await expect(page.getByRole("button", { name: "Check saved operation" })).toBeVisible();
+    await expect(change).toBeDisabled();
+    expect(attempts).toBe(2);
+});
+
+test("Basic distinguishes a recorded move from the current assignment", async ({ page }) => {
+    const { allocation } = await basicBundleFixture(page);
+    await page.route("**/api/branches/pilot/shifts/*/seat-map*", route => route.fulfill({ json: {
+        seats: [{ seatId: "b5", label: "B5", occupied: false, occupiedBy: null }], totalSeats: 1, availableCount: 1,
+    } }));
+    await page.route("**/api/seat-allocations/*", route => route.fulfill({ json: { replayed: true, current: false, allocations: [] } }));
+    await readyBasic(page, "seats");
+    await chooseBasicStudent(page, "Meera Singh");
+    await allocation.click();
+    await page.getByRole("option", { name: "A1 · Morning + Afternoon" }).click();
+    await page.getByRole("button", { name: "Seat B5, Available" }).click();
+    await page.getByRole("button", { name: "Change seat", exact: true }).click();
+    await expect(page.getByText(/the allocation has changed since/)).toBeVisible();
+    await expect(page.getByText("Seat assignment confirmed.", { exact: true })).toHaveCount(0);
+});
+
 test("Basic refreshes the map after recovering a committed seat without replaying the assignment", async ({ page }) => {
     let writes = 0;
     const shift = { id: "morning", name: "Morning", status: "ACTIVE" };
@@ -832,6 +909,104 @@ test("Basic lets staff close a frozen admission without student access or anothe
     expect(admissions).toBe(1);
 });
 
+async function saveUncertainCommand(page: Page, kind: "payment" | "move") {
+    await readyBasic(page, "setup");
+    const key = "frozen-" + kind;
+    const command = { version: 1, scope: "pilot-owner:pilot", kind, key, ...(kind === "payment"
+        ? { method: "POST", url: "/branches/pilot/collections", body: { amount: 125, paymentIds: ["original"], idempotencyKey: key } }
+        : { method: "PATCH", url: "/seat-allocations/original", body: { seatId: "old-target" } }) };
+    await page.evaluate(({ operationKey, command }) => sessionStorage.setItem(operationKey, JSON.stringify(command)), { operationKey, command });
+    await page.reload();
+    await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+    return command;
+}
+
+for (const kind of ["payment", "move"] as const) {
+    test(`Basic preserves an uncertain ${kind} across a different save after permission loss`, async ({ page }) => {
+        let allowed = false;
+        const writes: string[] = [];
+        let saves = 0;
+        await page.route("**/api/branches/pilot/access", async route => {
+            const response = await route.fetch({ maxRetries: 2 });
+            const access = await response.json();
+            access.isOwner = false;
+            access.permissions[kind === "payment" ? "mark_payment_paid" : "seat_allocation"] = allowed;
+            await route.fulfill({ response, json: access });
+        });
+        await page.route("**/api/branches/pilot", async route => {
+            if (route.request().method() !== "PATCH") return route.fallback();
+            saves++;
+            return route.fulfill({ json: { id: "pilot", name: draftName } });
+        });
+        const command = await saveUncertainCommand(page, kind);
+        await page.route("**/api" + command.url + "*", route => {
+            if (route.request().method() === "GET") return route.fulfill({ body: "null", contentType: "application/json" });
+            if (kind === "payment") expect(route.request().headers()["x-collection-account"]).toBe("pilot-owner");
+            writes.push(route.request().headers()["idempotency-key"]);
+            return kind === "move" ? route.fulfill({ json: { current: false, replayed: true } })
+                : route.fulfill({ status: 400, json: { error: "The unpaid fees changed. Review the current balance and confirm again." } });
+        });
+        const check = page.getByRole("button", { name: "Check saved operation" });
+        if (kind === "payment") {
+            await check.click();
+            await expect(page.getByText(/No receipt was found/)).toBeVisible();
+        } else await expect(check).toHaveCount(0);
+        await page.getByRole("textbox", { name: "Library name", exact: true }).fill(draftName);
+        await page.getByRole("button", { name: "Save setup", exact: true }).click();
+        await expect(page.getByText("Library setup saved.")).toBeVisible();
+        expect(saves).toBe(1);
+        await page.reload();
+        await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+        expect(JSON.parse((await page.evaluate(key => sessionStorage.getItem(key), operationKey))!)).toEqual(command);
+        expect(writes).toEqual([]);
+        allowed = true;
+        const refresh = page.waitForResponse("**/api/branches/pilot/basic-overview");
+        await page.evaluate(() => window.dispatchEvent(new Event("billing-access-changed")));
+        await refresh;
+        await check.click();
+        await expect(check).toHaveCount(0);
+        if (kind === "move") await expect(page.getByText(/the allocation has changed since/)).toBeVisible();
+        else await expect(page.getByText(/The unpaid fees changed/)).toBeVisible();
+        expect(writes).toEqual([command.key]);
+        expect(await page.evaluate(key => sessionStorage.getItem(key), operationKey)).toBeNull();
+    });
+}
+
+test("Basic cancels a pending receipt lookup on permission loss before it can post", async ({ page }) => {
+    let revoked = false;
+    let writes = 0;
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/branches/pilot/access", async route => {
+        const response = await route.fetch({ maxRetries: 2 });
+        const access = await response.json();
+        if (revoked) {
+            access.isOwner = false;
+            access.permissions.view_payments = false;
+        }
+        await route.fulfill({ response, json: access });
+    });
+    await saveUncertainCommand(page, "payment");
+    await page.route("**/api/branches/pilot/collections*", async route => {
+        if (route.request().method() === "POST") writes++;
+        await held;
+        await route.fulfill({ body: "null", contentType: "application/json" });
+    });
+    const check = page.getByRole("button", { name: "Check saved operation" });
+    const lookup = page.waitForRequest("**/collections?recoveryKey=*");
+    await check.click();
+    await lookup;
+    await expect(check).toBeDisabled();
+    revoked = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("billing-access-changed")));
+    await expect(check).toHaveCount(0);
+    release();
+    await expect(page.locator("#bp-main")).toHaveAttribute("aria-busy", "false");
+    await expect(page.getByRole("button", { name: "Save setup", exact: true })).toBeEnabled();
+    expect(writes).toBe(0);
+    expect(await page.evaluate(key => sessionStorage.getItem(key), operationKey)).toContain("frozen-payment");
+});
+
 test("Basic access refresh errors and presentation changes retain the draft until confirmed", async ({ page }, info) => {
     let fail = false;
     let full = false;
@@ -1073,6 +1248,28 @@ test.describe("calendar access refresh", () => {
         // The underlying desk is inert until transition, but its selected value must survive Cancel.
         await expect(page.locator(".ui-admission-desk .ui-choice-value").filter({ hasText: selection })).toHaveCount(1);
         expect(session.writes).toEqual([]);
+    });
+
+    test("Basic preserves QR settings when the workspace refresh after publishing fails", async ({ page }) => {
+        const { desk } = await openApplications(page, false, "BASIC");
+        let failed = false;
+        await page.route("**/api/branches/pilot/basic-overview", route => {
+            if (failed) return route.fallback();
+            failed = true;
+            return route.fulfill({ status: 503, json: { error: "Unavailable" } });
+        });
+        await desk.getByText("QR form settings", { exact: true }).click();
+        const preference = desk.getByRole("combobox", { name: "Preferred shift" });
+        await preference.click();
+        await page.getByRole("option", { name: "Staff fill at the desk" }).click();
+        await desk.getByText("Branch intake link", { exact: true }).click();
+        await desk.getByRole("button", { name: "Enable intake link" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
+        await desk.getByRole("button", { name: "Retry" }).click();
+        await expect(desk.getByRole("button", { name: "Save form settings" })).toBeEnabled();
+        await expect(preference).toHaveText("Staff fill at the desk");
+        expect(await canLeaveBranch(page)).toBe(false);
+        await cancel(page);
     });
 
     test("Basic QR preview stays clean and settings survive a switch to Pro", async ({ page }) => {
