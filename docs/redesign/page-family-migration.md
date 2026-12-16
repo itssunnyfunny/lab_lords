@@ -1,5 +1,45 @@
 # Application page-family migration
 
+## QR sample forms and seat search · 16 December 2026
+
+At 390px on `8dad55ea`, typing a name in the QR preview replaced the
+settings draft. Closing the preview lost the edited requirement on the
+next Basic refresh. Typing in an open preview without changing a setting
+also gave a false warning, as did clearing a search on a 16-seat map. All three
+checks failed before the fix. The preview form and search group now opt out of tracking.
+
+With only those two exclusions, a downgrade could still discard a seat
+or shift selection after searching. Two additional checks caught this.
+Seat and shift buttons now notify the workspace of a choice. Searching,
+toggling Available only and clearing leave a real edit intact. The checks
+also cover a changed monthly fee and cancelling the transition with an
+unsaved QR setting. The guard itself and the public intake form are unchanged.
+
+The Windows launcher ran the checks serially with synthetic data.
+Browser commands below use
+`pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=2`
+at 320, 390, 834 and 1440px. Evidence is under `test-results/draft-guard-1216`.
+
+- `visual-consistency.spec.ts -g 'QR |seat search and clearing|seat selection alone|student fee history search|calendar-only rejoining'`
+  passed 48 cases.
+- `visual-consistency.spec.ts -g 'QR preview|seat search and clearing|seat selection alone'`
+  passed 24 overlapping cases after expanding the write check to cover the seat allocation endpoint.
+- `mobile-allocations.spec.ts join-retry.spec.ts waiting-list-retry.spec.ts`
+  passed 38 cases and skipped 10 phone-only cases at wider widths.
+- `pnpm test:unit BranchWorkspaceShell AppSelect UpdateAllocationDialog AllocateSeatDialog AddStudentDialog allocation-student-selector desk-form-draft workspace-navigation-guard`
+  passed 43 tests in seven files.
+- `pnpm exec eslint components/allocations/SeatPicker.tsx components/admissions/IntakeFormSettings.tsx tests/visual-consistency/visual-consistency.spec.ts`,
+  `node tests/shared-system/check-presentation.mjs 8dad55ea`,
+  `git diff --check` and `node scripts/verify-offline-build.mjs` passed.
+- `node .agents/skills/lab-lords-ui/scripts/review.mjs components/admissions/IntakeFormSettings.tsx components/allocations/SeatPicker.tsx`
+  identifies the access refresh tests for both controls. The local gallery and
+  interactive guide passed checks for all 16 comparison pairs, sample
+  isolation and reset.
+
+Home, Features, Pricing and FAQ need no copy changes. The same signed-in
+actions and permissions remain available. No schema, migration or environment
+changes. Live Clerk, device and owner review remain separate.
+
 ## Locker fees, applications, attendance and seating · 15 December 2026
 
 On `62463c6f` a 390px access refresh dropped a dropdown-only change in

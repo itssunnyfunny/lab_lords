@@ -90,6 +90,11 @@ the workspace can retain the draft when access changes. Browsing, cancelling
 and choosing the same date must leave the draft alone. Keep filters outside
 mutation forms. Mark a read-only filter group inside a drawer with
 `data-workspace-filter` so the dialog guard ignores those fields.
+Use the same marker on the QR sample form and seat search controls only.
+Temporary inputs must never replace the draft of an outer editor. Seat
+and shift buttons notify the workspace when the user makes a selection.
+Test a plan change after closing a preview, after clearing a search and
+after making a selection without typing.
 Native time and local date-time fields keep their existing timezone semantics.
 Short editor actions may share a row. Leave destructive confirmations enough
 space for separate, fully labeled targets.
