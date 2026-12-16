@@ -210,6 +210,10 @@ export async function fetchBranchWhatsAppOverview(input: {
   };
 }
 
+function initialSenderId(response: WhatsAppBranchAssignmentResponse) {
+  return response.assignment?.sender?.id ?? response.availableSenders[0]?.id ?? "";
+}
+
 export function BranchWhatsAppReadiness({
   response,
   settings = null,
@@ -288,7 +292,7 @@ export function BranchWhatsAppReadiness({
       </div>
 
       {canManage ? (
-        <div className="space-y-3 px-5 py-4">
+        <div data-workspace-editor data-workspace-dirty={selectedSenderId !== initialSenderId(response)} className="space-y-3 px-5 py-4">
           <SettingsField label={t("Branch sender assignment")} description={t("Assignment alone does not enable delivery or automation.")}>
             <SettingsSelect
               value={selectedSenderId}
@@ -399,7 +403,7 @@ export function BranchWhatsAppSettingsEditor({
     && requiredTemplateKeys(["FEE_DUE_TODAY"], settings.defaultTone).every(key => approvedKeys.has(key));
 
   return (
-    <>
+    <div data-workspace-editor data-workspace-dirty={hasChanges} className="divide-y divide-[color:var(--ui-form-section-divider)]">
       <SettingsField label={t("Default language")} description={t("Only Lab Lords-managed English (India) and Hindi Utility templates are supported.")}>
         <SettingsSelect
           value={form.defaultLanguage}
@@ -525,7 +529,7 @@ export function BranchWhatsAppSettingsEditor({
           </>
         ) : null}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -604,7 +608,7 @@ export function BranchWhatsAppPanel({
   const [response, setResponse] = useState<WhatsAppBranchAssignmentResponse | null>(null);
   const [settings, setSettings] = useState<WhatsAppBranchSettings | null>(null);
   const [form, setForm] = useState<BranchSettingsForm | null>(null);
-  const [selectedSenderId, setSelectedSenderId] = useState("");
+  const [senderChoice, setSenderChoice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [automationConfirmed, setAutomationConfirmed] = useState(false);
@@ -636,7 +640,7 @@ export function BranchWhatsAppPanel({
     );
     setIncidentResponse(overview.incidents);
     setServiceNoticeResponse(overview.serviceNotices);
-    setSelectedSenderId(overview.assignment.assignment?.sender?.id ?? overview.assignment.availableSenders[0]?.id ?? "");
+    setSenderChoice(current => overview.assignment.availableSenders.some(sender => sender.id === current) ? current : null);
     availabilityHandlerRef.current(overview.assignment.enabled);
   }, []);
 
@@ -649,6 +653,7 @@ export function BranchWhatsAppPanel({
     let cancelled = false;
     availabilityHandlerRef.current(canView);
     setResponse(null);
+    setSenderChoice(null);
     setSettings(null);
     setForm(null);
     setReportSubscriptionResponse(null);
@@ -682,6 +687,7 @@ export function BranchWhatsAppPanel({
   </SettingsPanel>;
   const mayManageBranch = canManage;
   const mayManageAssignment = isOwner && response.canManage;
+  const selectedSenderId = senderChoice ?? initialSenderId(response);
   const branchReportSubscription = reportSubscriptionResponse?.subscription
     ? {
         ...reportSubscriptionResponse.subscription,
@@ -706,7 +712,7 @@ export function BranchWhatsAppPanel({
     allowed: boolean,
     message: string,
     operation: () => Promise<unknown>,
-    resetForm = false
+    savedEditor?: "settings" | "sender"
   ) => {
     if (mutationRef.current || busy || !allowed) return;
     mutationRef.current = true;
@@ -714,7 +720,10 @@ export function BranchWhatsAppPanel({
     setNotice({ tone: "status", message });
     try {
       await operation();
-      await reload(resetForm);
+      // Each editor saves independently. Refreshing one must not erase the other.
+      const keepSettingsDraft = form && settings && hasSettingsChanges(form, settings);
+      await reload(savedEditor === "settings" || !keepSettingsDraft);
+      if (savedEditor === "sender") setSenderChoice(null);
       setAutomationConfirmed(false);
       setNotice({ tone: "status", message: "WhatsApp branch settings were updated." });
     } catch {
@@ -742,7 +751,7 @@ export function BranchWhatsAppPanel({
       maxAutomaticCollectionMessagesPerCycle: cycleLimit,
       monthlyBudgetMinor: budgetMinor,
       rules: WHATSAPP_AUTOMATION_STAGES.map(stage => ({ stage, enabled: form.rules[stage] })),
-    }), true);
+    }), "settings");
   };
 
   return (
@@ -760,9 +769,9 @@ export function BranchWhatsAppPanel({
         selectedSenderId={selectedSenderId}
         busy={busy}
         canManage={mayManageAssignment}
-        onSelectedSenderChange={setSelectedSenderId}
-        onAssign={() => void runMutation(mayManageAssignment, "Assigning the organization-owned sender…", () => whatsapp.assignBranch(organizationId, branchId, selectedSenderId), true)}
-        onUnassign={() => void runMutation(mayManageAssignment, "Removing the sender assignment…", () => whatsapp.unassignBranch(organizationId, branchId), true)}
+        onSelectedSenderChange={id => setSenderChoice(id === initialSenderId(response) ? null : id)}
+        onAssign={() => void runMutation(mayManageAssignment, "Assigning the organization-owned sender…", () => whatsapp.assignBranch(organizationId, branchId, selectedSenderId), "sender")}
+        onUnassign={() => void runMutation(mayManageAssignment, "Removing the sender assignment…", () => whatsapp.unassignBranch(organizationId, branchId), "sender")}
       />
       {settings && form ? (
         <BranchWhatsAppSettingsEditor

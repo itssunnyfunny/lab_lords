@@ -191,6 +191,8 @@ export function WhatsAppServiceNoticeComposer({
   const [previewState, setPreviewState] = useState<{ draft: WhatsAppServiceNoticeDraft; preview: WhatsAppServiceNoticePreviewView; idempotencyKey: string } | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [queueResult, setQueueResult] = useState<WhatsAppServiceNoticeQueueResultView | null>(null);
+  const hasChanges = !queueResult && (Object.keys(initialDraft) as (keyof WhatsAppServiceNoticeDraft)[])
+    .some(field => (draft[field] ?? "") !== (initialDraft[field] ?? ""));
   const [cancelTarget, setCancelTarget] = useState<WhatsAppServiceNoticeHistoryItemView | null>(null);
   const [busy, setBusy] = useState<"preview" | "queue" | "cancel" | null>(null);
   const [notice, setNotice] = useState<{ tone: "status" | "error"; text: string } | null>(null);
@@ -290,7 +292,7 @@ export function WhatsAppServiceNoticeComposer({
       {!canManage ? <div className={cn("px-4 py-3 text-sm", formWarningBannerClass)} role="status">{blockedReason || "You need WhatsApp management and sending permission to manage branch-wide notices."}</div> : null}
       {notice ? <p className={cn("px-3 py-2 text-sm", notice.tone === "error" ? formErrorBannerClass : formSuccessBannerClass)} role={notice.tone === "error" ? "alert" : "status"} aria-live={notice.tone === "error" ? "assertive" : "polite"}>{notice.tone === "error" ? t.error(notice.text) : t.owned(notice.text)}</p> : null}
 
-      <div className="overflow-hidden rounded-[var(--ui-radius-control)] border border-[color:var(--ui-form-section-divider)]">
+      <div data-workspace-editor data-workspace-dirty={hasChanges} className="overflow-hidden rounded-[var(--ui-radius-control)] border border-[color:var(--ui-form-section-divider)]">
         <SettingsField label={t("Notice type")} description={t("Only the fixed operational catalogue is available.")}>
           <SettingsSelect
             value={draft.type}

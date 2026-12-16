@@ -136,6 +136,7 @@ export function WhatsAppReportSubscription({
   const [phoneE164, setPhoneE164] = useState("");
   const [language, setLanguage] = useState<WhatsAppReportLanguage>("en_IN");
   const [sendTimeLocal, setSendTimeLocal] = useState("21:00");
+  const hasChanges = phoneE164 !== "" || language !== "en_IN" || sendTimeLocal !== "21:00";
   const [challenge, setChallenge] = useState<WhatsAppReportChallengeResult | null>(null);
   const [busy, setBusy] = useState<BusyAction | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -179,6 +180,8 @@ export function WhatsAppReportSubscription({
     const result = await onCreate({ phoneE164: phoneE164.trim(), language, sendTimeLocal });
     setChallenge(result);
     setPhoneE164("");
+    setLanguage("en_IN");
+    setSendTimeLocal("21:00");
     setNotice({ tone: "status", text: "Pending confirmation. Send the exact command shown below from the intended phone." });
   });
 
@@ -252,7 +255,7 @@ export function WhatsAppReportSubscription({
       ) : null}
 
       {canCreate ? (
-        <div className="overflow-hidden rounded-[var(--ui-radius-control)] border border-[color:var(--ui-form-section-divider)]">
+        <div data-workspace-editor data-workspace-dirty={hasChanges} className="overflow-hidden rounded-[var(--ui-radius-control)] border border-[color:var(--ui-form-section-divider)]">
           <SettingsField label={t("Your WhatsApp phone")} description={t("Enter your own phone in E.164 format. It is not trusted until the inbound challenge succeeds.")}>
             <SettingsInput type="tel" inputMode="tel" autoComplete="tel" placeholder="+919876543210" value={phoneE164} onChange={event => setPhoneE164(event.target.value)} disabled={!canManage || busy !== null} aria-label={t("Report recipient phone")} />
           </SettingsField>

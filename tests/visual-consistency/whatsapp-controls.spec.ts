@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { installSettingsRouteFixture } from "../application-design-pilot/settings-route-closeout-fixture";
+import { canLeaveBranch, openWorkspace, stayWithDraft } from "./workspace-drafts";
 import type { WhatsAppBranchSettings, WhatsAppSenderSummary } from "../../lib/api/whatsapp";
 
 const sender: WhatsAppSenderSummary = {
@@ -11,8 +12,11 @@ const sender: WhatsAppSenderSummary = {
   templateCounts: { approved: 2, pending: 0, rejected: 0, other: 0, total: 2 }, assignedBranches: [],
 };
 
-async function fixture(page: Page, input: { enabled?: boolean; failSenders?: boolean } = {}) {
+async function fixture(page: Page, input: { enabled?: boolean; failSenders?: boolean; extraEditors?: boolean } = {}) {
   await installSettingsRouteFixture(page);
+  const availableSenders = input.extraEditors
+    ? [sender, { ...sender, id: "alternate", verifiedName: "Second fixture sender" }]
+    : [sender];
   const settings: WhatsAppBranchSettings = {
     branchId: "pilot", enabled: input.enabled ?? false, automationEnabled: false, automationEnabledAt: null,
     defaultLanguage: "en_IN", defaultTone: "polite", sendTimeLocal: "10:00", dailyAutomaticMessageLimit: 20,
@@ -39,7 +43,7 @@ async function fixture(page: Page, input: { enabled?: boolean; failSenders?: boo
     if (path.endsWith("/managed-templates/install")) return route.fulfill({ json: { installation: { catalogVersion: 1, languages: [], templates: [] } } });
     if (path.endsWith("/branch-assignments")) {
       if (method === "DELETE") { settings.sender = null; settings.enabled = false; settings.automationEnabled = false; }
-      return route.fulfill({ json: { enabled: true, canManage: true, operationsUiEnabled: false, serviceNoticesEnabled: false, safeReason: null, assignment: { branchId: "pilot", sender: settings.sender, defaultLanguage: "en_IN", defaultTone: "polite", automationEnabled: false }, availableSenders: [sender] } });
+      return route.fulfill({ json: { enabled: true, canManage: true, operationsUiEnabled: false, serviceNoticesEnabled: Boolean(input.extraEditors), safeReason: null, assignment: { branchId: "pilot", sender: settings.sender, defaultLanguage: "en_IN", defaultTone: "polite", automationEnabled: false }, availableSenders } });
     }
     if (path.endsWith("/settings")) {
       if (method === "PATCH") Object.assign(settings, request.postDataJSON());
@@ -53,7 +57,14 @@ async function fixture(page: Page, input: { enabled?: boolean; failSenders?: boo
       settings.automationEnabled = path.endsWith("/enable");
       return route.fulfill({ json: { enabled: settings.automationEnabled } });
     }
-    if (path.endsWith("/report-subscription")) return route.fulfill({ json: { operationsUiEnabled: false, subscription: null } });
+    if (path.endsWith("/report-subscription")) return route.fulfill({ json: { operationsUiEnabled: Boolean(input.extraEditors), subscription: null } });
+    if (input.extraEditors && path.endsWith("/service-notices/preview")) return route.fulfill({ json: {
+      renderedPreview: "Sample closure", eligibleRecipientCount: 1, suppressedCount: 0,
+      estimatedCostMicros: "0", currency: "INR", rateCardVersion: null, scheduledFor: "2026-12-20T05:30:00Z",
+      budgetRemainingAfterMicros: null, estimateDisclaimer: "Sample estimate",
+    } });
+    if (input.extraEditors && path.endsWith("/service-notices")) return route.fulfill({ json: method === "GET" ? { notices: [] }
+      : { noticeId: "sample", status: "QUEUED", queuedMessageCount: 1, suppressedCount: 0 } });
     if (path.endsWith("/messages")) return route.fulfill({ json: { items: [], nextCursor: null } });
     // No unhandled operation can reach a DB, auth service or messaging provider.
     return route.fulfill({ status: 404, json: { error: "Fixture route unavailable" } });
@@ -65,6 +76,85 @@ test.beforeEach(async ({ context }) => {
   await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
 });
 
+test("WhatsApp sender and settings edits survive each other's saves and release on reversion or discard", async ({ page }) => {
+  await fixture(page, { extraEditors: true });
+  await page.goto("/branch/pilot/settings?mode=after&lang=en");
+  const panel = page.locator("#whatsapp");
+  const choice = panel.getByRole("combobox", { name: "Branch sender assignment" });
+  const budget = panel.getByLabel("Monthly estimated usage budget in INR");
+  await choice.click();
+  await page.getByRole("option", { name: /Second fixture sender/ }).click();
+  await stayWithDraft(page);
+  await budget.fill("120");
+  await panel.getByRole("button", { name: "Save WhatsApp settings", exact: true }).click();
+  await expect(panel.getByText("WhatsApp settings are saved.", { exact: true })).toBeVisible();
+  await expect(choice).toContainText("Second fixture sender");
+  await stayWithDraft(page);
+  await choice.click();
+  await page.getByRole("option", { name: /Fixture study hall/ }).click();
+  expect(await canLeaveBranch(page)).toBe(true);
+  await budget.fill("130");
+  await panel.getByRole("button", { name: "Unassign sender", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Unassign sender", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Unassign sender", exact: true })).toHaveCount(0);
+  await expect(budget).toHaveValue("130");
+  await stayWithDraft(page);
+  await panel.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(budget).toHaveValue("120");
+  expect(await canLeaveBranch(page)).toBe(true);
+});
+
+test("branch notices stay protected through preview, and report choices can be reverted independently", async ({ page }) => {
+  const { commands } = await fixture(page, { extraEditors: true });
+  await page.goto("/branch/pilot/settings?mode=after&lang=en");
+  const language = page.getByRole("combobox", { name: "Report language" });
+  await language.click();
+  await page.getByRole("option", { name: "Hindi", exact: true }).click();
+  await stayWithDraft(page);
+  await language.click();
+  await page.getByRole("option", { name: "English (India)", exact: true }).click();
+  expect(await canLeaveBranch(page)).toBe(true);
+  await page.getByLabel("Closure local date", { exact: true }).fill("2026-12-20");
+  await page.getByLabel("Resume local date", { exact: true }).fill("2026-12-21");
+  await page.getByRole("button", { name: "Preview typed notice" }).click();
+  const consent = page.getByRole("checkbox", { name: /I reviewed the fixed operational wording/ });
+  await expect(consent).toBeVisible();
+  await stayWithDraft(page);
+  await consent.check();
+  await page.getByRole("button", { name: "Confirm charges and queue notice" }).click();
+  await expect(page.getByText(/Notice status: queued/)).toBeVisible();
+  expect(await canLeaveBranch(page)).toBe(true);
+  expect(commands.map(command => command.path)).toEqual([
+    "/api/branches/pilot/whatsapp/service-notices/preview", "/api/branches/pilot/whatsapp/service-notices",
+  ]);
+});
+
+test("losing WhatsApp access hides the editor without skipping either workspace confirmation", async ({ page }) => {
+  const { commands } = await fixture(page);
+  const session = await openWorkspace(page, "settings", "PRO");
+  const budget = page.locator('#whatsapp input[inputmode="decimal"]');
+  await budget.fill("120");
+  await session.switchToBasic();
+  const title = { name: "Workspace access changed", exact: true };
+  const proceed = { name: "Continue to the updated workspace", exact: true };
+  const transition = page.getByRole("dialog", title);
+  const confirmation = page.getByRole("alertdialog", title);
+  const basic = page.locator("[data-basic-workspace]");
+  await expect(transition).toBeVisible();
+  await expect(budget).toHaveCount(0);
+  await transition.getByRole("button", proceed).click();
+  await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(transition).toBeVisible();
+  await expect(basic).toHaveCount(0);
+  await expect(budget).toHaveCount(0);
+  await transition.getByRole("button", proceed).click();
+  await confirmation.getByRole("button", proceed).click();
+  await expect(basic).toBeVisible();
+  await expect(transition).toHaveCount(0);
+  await expect(budget).toHaveCount(0);
+  expect(commands).toEqual([]);
+});
+
 test("drafts must be saved or discarded before activation", async ({ page }, info) => {
   const { commands } = await fixture(page);
   await page.goto("/branch/pilot/settings?mode=after&lang=en");
@@ -74,13 +164,16 @@ test("drafts must be saved or discarded before activation", async ({ page }, inf
   await budget.fill("120");
   await expect(enable).toBeDisabled();
   await expect(panel.getByRole("status").filter({ hasText: "unsaved WhatsApp settings" })).toBeVisible();
+  await stayWithDraft(page);
   await panel.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(budget).toHaveValue("100");
+  expect(await canLeaveBranch(page)).toBe(true);
   await expect(enable).toBeEnabled();
   await budget.fill("120");
   await panel.getByRole("button", { name: "Save WhatsApp settings", exact: true }).click();
   await expect(panel.getByText("WhatsApp settings are saved.", { exact: true })).toBeVisible();
   await expect(budget).toHaveValue("120");
+  expect(await canLeaveBranch(page)).toBe(true);
   await enable.click();
   await expect(panel.getByRole("button", { name: "Disable branch delivery", exact: true })).toBeEnabled();
   await panel.getByRole("checkbox", { name: /I understand messages may incur charges/ }).check();
