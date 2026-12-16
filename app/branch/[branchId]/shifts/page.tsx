@@ -45,6 +45,7 @@ import {
     Users, ArrowRight, RefreshCw, Ban, Layers,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 import { parseNullableTime, timesOverlap } from "@/utils/shiftTime";
 import {
     FORM_LIMITS,
@@ -143,6 +144,10 @@ function ShiftDialog({ isOpen, mode, initial, branchId, existingShifts, onClose,
             resetFieldErrors();
         }
     }, [isOpen, initial, resetFieldErrors]);
+
+    const hasChanges = name !== (initial?.name ?? "") || startTime !== (initial?.startTime ?? "")
+        || endTime !== (initial?.endTime ?? "") || price !== String(initial?.price ?? 0)
+        || isReserved !== (initial?.isReserved ?? false);
 
     // In "add" mode we always check (no saved times to defer from).
     // In "edit" mode we only check after the user touches a time input.
@@ -269,7 +274,7 @@ function ShiftDialog({ isOpen, mode, initial, branchId, existingShifts, onClose,
                 </>
             )}
         >
-                <div className="space-y-4" aria-describedby={error ? "shift-submit-error" : undefined}>
+                <div className="space-y-4" data-workspace-editor data-workspace-dirty={hasChanges} aria-describedby={error ? "shift-submit-error" : undefined}>
                     <div className="space-y-1.5">
                         <label htmlFor="shift-name" className={formCompactLabelClass}>{t("Shift name *")}</label>
                         <input
@@ -277,7 +282,10 @@ function ShiftDialog({ isOpen, mode, initial, branchId, existingShifts, onClose,
                             type="text"
                             value={name}
                             onChange={e => { setName(e.target.value); setError(null); }}
-                            onBlur={() => markTouched("name")}
+                            onBlur={() => {
+                                // Auto-focus alone must not insert an error and move the next click target.
+                                if (name !== (initial?.name ?? "")) markTouched("name");
+                            }}
                             placeholder={t("e.g. Morning, Afternoon")}
                             data-dialog-initial-focus
                             className={cn(formControlClass, "px-4 py-2.5 text-sm", fieldErrorClass(nameError))}
@@ -348,7 +356,10 @@ function ShiftDialog({ isOpen, mode, initial, branchId, existingShifts, onClose,
                             aria-checked={isReserved}
                             aria-labelledby="shift-reserved-label"
                             aria-describedby="shift-reserved-help"
-                            onClick={() => setIsReserved(v => !v)}
+                            onClick={event => {
+                                setIsReserved(v => !v);
+                                notifyWorkspaceEdit(event.currentTarget);
+                            }}
                             className={cn(
                                 "ui-shift-reserved w-10 h-5 rounded-full relative transition-colors",
                                 isReserved ? "bg-[color:var(--ui-form-toggle-checked-bg)]" : "bg-[color:var(--ui-form-toggle-bg)]"
@@ -954,6 +965,8 @@ function MultiShiftDialog({ isOpen, mode, initial, branchId, primaryShifts, exis
 
     // Validation
     const selectedSorted = [...selectedShiftIds].sort().join(",");
+    const hasChanges = name !== (initial?.name ?? "") || price !== String(initial?.price ?? 0)
+        || selectedSorted !== (initial?.components ?? []).map(c => c.shiftId).sort().join(",");
     const duplicateCombo = existingMultiShifts.find(ms => {
         if (ms.id === initial?.id) return false;
         return [...ms.components].map(c => c.shiftId).sort().join(",") === selectedSorted;
@@ -1054,7 +1067,7 @@ function MultiShiftDialog({ isOpen, mode, initial, branchId, primaryShifts, exis
                 </>
             )}
         >
-                <div className="space-y-5" aria-describedby={error ? "multi-shift-submit-error" : undefined}>
+                <div className="space-y-5" data-workspace-editor data-workspace-dirty={hasChanges} aria-describedby={error ? "multi-shift-submit-error" : undefined}>
                     <div className="space-y-1.5">
                         <label htmlFor="multi-shift-name" className={formCompactLabelClass}>{t("Bundle name *")}</label>
                         <input
@@ -1062,7 +1075,7 @@ function MultiShiftDialog({ isOpen, mode, initial, branchId, primaryShifts, exis
                             type="text"
                             value={name}
                             onChange={e => { setName(e.target.value); setError(null); }}
-                            onBlur={() => markTouched("name")}
+                            onBlur={() => { if (name !== (initial?.name ?? "")) markTouched("name"); }}
                             placeholder={t("e.g. Full Time")}
                             data-dialog-initial-focus
                             className={cn(formControlClass, "px-4 py-2.5 text-sm", fieldErrorClass(nameError))}
@@ -1099,7 +1112,10 @@ function MultiShiftDialog({ isOpen, mode, initial, branchId, primaryShifts, exis
                                 <button
                                     key={s.id}
                                     type="button"
-                                    onClick={() => toggleShift(s.id)}
+                                    onClick={event => {
+                                        toggleShift(s.id);
+                                        notifyWorkspaceEdit(event.currentTarget);
+                                    }}
                                     aria-pressed={selectedShiftIds.includes(s.id)}
                                     className={cn(
                                         "flex cursor-pointer items-center justify-between rounded-[var(--ui-radius-control)] border px-3 py-2 text-left transition-all",

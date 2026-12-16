@@ -59,6 +59,10 @@ export function AddSeatDialog({ isOpen, onClose, onSuccess, branchId }: AddSeatD
 
     if (!isOpen) return null;
 
+    const numberingChanged = seatNumbering.mode === "SIMPLE"
+        ? seatNumbering.count !== 0
+        : JSON.stringify(seatNumbering) !== JSON.stringify(createRangeSeatNumbering());
+
     const validateForm = () => {
         const errors: Partial<Record<"label" | "seatNumbering", string>> = {};
         const labelResult = mode === "single"
@@ -134,6 +138,7 @@ export function AddSeatDialog({ isOpen, onClose, onSuccess, branchId }: AddSeatD
         >
                     <form
                         id="add-seat-form"
+                        data-workspace-dirty={!!label || numberingChanged}
                         onSubmit={handleSubmit}
                         aria-describedby={error ? "add-seat-submit-error" : undefined}
                         noValidate

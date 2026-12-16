@@ -20,6 +20,7 @@ import {
     type SeatNumberingSeparator,
 } from "@/lib/seatNumbering";
 import { cn } from "@/lib/utils";
+import { notifyWorkspaceEdit } from "@/lib/workspaceNavigationGuard";
 
 interface SeatNumberingBuilderProps {
     value: SeatNumberingConfig;
@@ -249,7 +250,10 @@ export function SeatNumberingBuilder({
                                         variant="quiet"
                                         size="icon"
                                         disabled={disabled || value.ranges.length <= 1}
-                                        onClick={() => removeRange(index)}
+                                        onClick={event => {
+                                            removeRange(index);
+                                            notifyWorkspaceEdit(event.currentTarget);
+                                        }}
                                         className="sm:h-11 sm:w-11"
                                         aria-label={t("Remove range")}
                                     >
@@ -266,7 +270,10 @@ export function SeatNumberingBuilder({
                         density="compact"
                         icon={Plus}
                         disabled={disabled}
-                        onClick={addRange}
+                        onClick={event => {
+                            addRange();
+                            notifyWorkspaceEdit(event.currentTarget);
+                        }}
                     >
                         {t("Add range")}</AppButton>
                 </div>
