@@ -90,9 +90,11 @@ function mount(kind: "terms" | "expectations", writable = true, target = "") {
         permissions: { ...buildOwnerPermissions(), manage_branch: writable }, effectivePlan: "PRO", entitlements: [] } as BranchAccess;
     const component = nodes(DashboardSettingsContent({ branchId: "branch", access }))
         .find(node => typeof node.type === "function" && node.type.name === (kind === "terms" ? "Terms" : "Expectations"))!;
+    // Keep the child editor's hook slots separate from the parent's saving state.
+    const editorStart = hooks.cursor;
     const render = () => {
         for (let attempt = 0; attempt < 10; attempt++) {
-            hooks.cursor = 0; hooks.dirty = false;
+            hooks.cursor = editorStart; hooks.dirty = false;
             const view = (component.type as (props: Record<string, unknown>) => ReactElement)(component.props);
             hooks.effects.splice(0).forEach(effect => effect());
             if (!hooks.dirty) return nodes(view);
