@@ -115,6 +115,15 @@ fails. Disable further writes until Retry reads a fresh baseline. Keep
 pending QR and repair editors open, including on Back, and retain the
 entered values when a write fails.
 
+Use `shiftFeeSelection` to keep admission and seat changes consistent.
+Staff can link the monthly fee to a single shift or a priced bundle.
+For independent shifts, keep the authorized manual amount visible and
+editable. A blank amount leaves the current fee alone on a move and uses
+the branch default on admission. Zero is an explicit fee. A linked price
+replaces manual input and its validation until staff unlink it. Disabling
+optional seating before admission clears the link. Once the profile has
+saved, a seat retry must preserve the saved fee source.
+
 Test navigation and a plan change after closing a preview, after clearing
 a search, after a button-only choice and after saving a second editor.
 Cancel the transition and check the actual retained values. Permission

@@ -1,5 +1,68 @@
 # Application page-family migration
 
+## Monthly fee choices during seat changes · 16 December 2026
+
+At `1733c708` the 390px browser checks reproduced two mismatches.
+Adding an independent shift hid the manual fee on a move. Unchecking
+optional seating left the admission fee source locked to a shift even
+though the student request no longer included a link.
+
+All three seat dialogs now use `shiftFeeSelection`. One shift or a priced
+bundle can supply a linked price. Otherwise, an authorized manual amount
+stays visible. Linking pauses the manual draft and its validation.
+Unlinking restores it. Turning off optional seating clears an unsaved
+link without changing the fee on a student already saved before a seat
+retry. Blank uses the branch default for a new student and leaves the
+fee alone on a move. Zero explicitly sets the recurring fee to zero.
+
+### Local verification
+
+Checks ran serially through the Windows launcher on
+`codex/mobile-workspace-ui`. Reports are under `test-results/fee-choices-1216`.
+
+- All 69 unit tests passed. They include a rejected move, an interrupted
+  fee update, bundle pricing, permission checks and admission recovery.
+- All 40 seating and draft cases passed at 320, 390, 834 and 1440px.
+  The fee cases check the visible input and actual intercepted payloads.
+- Seven of eight adjacent phone cases passed initially. The 320px Edit
+  Student size check could measure during the dialog entrance. After waiting
+  for the animation it passed three times at each phone width with the same
+  44px target and 16px font requirements.
+- ESLint on the changed TypeScript files, the review helper, the presentation
+  guard, the whitespace check and the provider-isolated production build passed.
+- The comparison verified 16 original and updated pairs, including a failed
+  fee update followed by a fee-only retry. The guide initially tried to click
+  below the phone viewport. Scrolling the frame into view fixed the check.
+  Phone and desktop guide checks passed, along with keyboard toggles in
+  Hindi and Hinglish at 320px.
+
+<details>
+<summary>Reproduction commands</summary>
+
+```powershell
+pnpm test:unit AddStudentDialog UpdateAllocationDialog allocation-student-selector allocation-capacity seat-picker student.service student-validation formValidation allocation seatPicker students-api fee-source
+pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=1 --output test-results/fee-choices-1216/seating '--reporter=list,json' seat-drafts.spec.ts --timeout=45000 --project=mobile-390 --project=desktop-1440 --project=mobile-320 --project=tablet-834
+pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=1 --output test-results/fee-choices-1216/adjacent '--reporter=list,json' mobile-allocations.spec.ts mobile-student-forms.spec.ts -g 'student admission and editing|selected seat stays|120-seat map|active allocation cards' --project=mobile-320 --project=mobile-390 --timeout=45000
+pnpm exec eslint 'components/allocations/shiftFeeSelection.ts' 'components/allocations/UpdateAllocationDialog.tsx' 'components/allocations/AllocateSeatDialog.tsx' 'app/branch/[branchId]/students/AddStudentDialog.tsx' 'tests/visual-consistency/seat-drafts.spec.ts' 'tests/unit/components/AddStudentDialog.test.tsx' 'tests/unit/components/UpdateAllocationDialog.test.tsx'
+node scripts/verify-offline-build.mjs
+pnpm exec playwright test --config tests/visual-consistency/playwright.config.ts --workers=1 --output test-results/fee-choices-1216/mobileRepeat '--reporter=list,json' mobile-student-forms.spec.ts -g 'student admission and editing' --project=mobile-320 --project=mobile-390 --repeat-each=3 --timeout=45000
+pnpm exec eslint 'tests/visual-consistency/mobile-student-forms.spec.ts' 'tests/dashboard-connected/audit-followups.audit.ts'
+node .agent/interactive-review/fee-choices/pair.mjs --verify --resume
+node .agents/skills/lab-lords-ui/scripts/review.mjs --base 1733c708
+node tests/shared-system/check-presentation.mjs 1733c708
+git diff --check 1733c708
+```
+
+</details>
+
+The connected admission audit now uses the localized link and seat names
+and checks fee restoration before the saved-profile retry. Its disposable
+Clerk and database fixture was unavailable, so it was not run. Browser
+checks used synthetic records in Chromium. Physical device checks, owner
+acceptance and deployment remain separate. No public promise changed on
+Home, Features, Pricing or FAQ. No billing rules, access checks, schemas,
+schedules, dependencies or environment settings changed.
+
 ## Draft recovery and saved dashboard values · 16 December 2026
 
 At `57c820b3`, the browser checks reproduced the Basic confirmation loop

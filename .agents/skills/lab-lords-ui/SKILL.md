@@ -59,6 +59,9 @@ node .agents/skills/lab-lords-ui/scripts/review.mjs
   then use Forward and check a fresh edit. Reselect the current record and undo
   a seat choice while another field is edited. After a successful write, fail
   the next read. Check the displayed values and that Retry only reads.
+- For optional fees, compare the visible amount or price link with the request.
+  Try zero and blank, change one shift to multiple independent shifts, turn
+  seating off and back on, then retry after only part of the save succeeds.
 - For desk actions reuse DeskField inside DeskAction. Preserve native form
   names, initial values, required checks and draft protection. Verify that
   reverting a choice clears the warning and retry sends the intended payload.
