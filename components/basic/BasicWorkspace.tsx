@@ -87,6 +87,18 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const modalAccess = modal?.kind === "payment" || modal?.kind === "receipt" ? "paymentsView" : "studentsView";
     const [shift,setShift] = useState(""), [selectedStudent,setSelectedStudent] = useState(""), [source,setSource] = useState("");
     const [seat,setSeat] = useState<BasicSeatChoice | null>(null);
+    const seatScope = area === "seats" ? scope : null;
+    const [previousSeatScope, setPreviousSeatScope] = useState(seatScope);
+    // Overview shares the shift, never the student or allocation being moved.
+    // Reset on departure so an explicit seat or student picked on entry survives.
+    if (previousSeatScope !== seatScope) {
+        setPreviousSeatScope(seatScope);
+        if (previousSeatScope !== null) {
+            setSelectedStudent("");
+            setSource("");
+            setSeat(null);
+        }
+    }
     const [availability,setAvailability]=useState<{available:number;total:number;shift:string}|null>(null);
     const [notice,setNotice] = useState(""), [editorDirty,setDirty] = useState(false);
     const setup = useBasicSetupDrafts();
@@ -125,15 +137,16 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const sameSeat = sourceAllocation && seat?.seatId === sourceAllocation.seatId && activeShift === sourceAllocation.shiftId;
     // A refresh can remove the selected shift or allocation. Never reuse its
     // seat with the first remaining shift or convert a move into a new booking.
-    if (data && !loading && (seat && seat.shiftId !== activeShift || source && !sourceAllocation)) {
+    const staleSource = !!source && (!sourceAllocation || (!!sourceAllocation.multiShiftId && sourceAllocation.shiftId !== activeShift));
+    if (data && !loading && (seat && seat.shiftId !== activeShift || staleSource)) {
         setSeat(null);
-        if (!sourceAllocation) setSource("");
+        if (staleSource) setSource("");
         setNotice(t.owned("The allocation changed. Choose a seat again."));
     }
     const shiftTaken = activeAllocations(selected).some(row => row.shiftId === activeShift
         && !sourceRows.some(sourceRow => sourceRow.id === row.id));
     const readyToAssign = !loading && !seatLocked && !sameSeat && !shiftTaken && seat?.shiftId === activeShift && !!selected && !!activeShift
-        && (!source || !!sourceAllocation) && availability?.shift === activeShift;
+        && !staleSource && availability?.shift === activeShift;
     const phones = new Map(area === "seats" && can("studentsView") ? data?.students.map(s => [s.id, s.phone]) : []);
     const sourceIds = sourceRows.map(a=>a.id).join(",");
     const feeRows = data?.payments ?? [];

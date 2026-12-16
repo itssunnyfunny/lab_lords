@@ -214,6 +214,88 @@ test("Basic seat selection from overview requires a single confirmation to leave
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
 });
 
+async function basicBundleFixture(page: Page) {
+    const shifts = ["Morning", "Afternoon", "Evening"].map(name => ({ id: name.toLowerCase(), name, status: "ACTIVE" }));
+    const multiShift = { id: "bundle", name: "Morning + Afternoon" };
+    const student = {
+        id: "meera", name: "Meera Singh", status: "ACTIVE", monthlyFee: 1000,
+        seatAllocations: shifts.slice(0, 2).map(shift => ({
+            id: "allocation-" + shift.id, seat: { id: "a1", label: "A1" }, seatId: "a1",
+            shift, shiftId: shift.id, multiShift, multiShiftId: multiShift.id, endDate: null,
+        })),
+    };
+    await page.route("**/api/branches/pilot/shifts", route => route.fulfill({ json: shifts }));
+    await page.route("**/api/branches/pilot/students?*", route => route.fulfill({ json: { items: [student], nextCursor: null } }));
+    await page.route("**/api/branches/pilot/shifts/*/seat-map*", route => {
+        const params = new URL(route.request().url()).searchParams;
+        const moving = params.has("multiShiftId") || params.has("excludeAllocationIds");
+        return route.fulfill({ json: {
+            seats: [{ seatId: "b5", label: "B5", occupied: moving, occupiedBy: null }],
+            totalSeats: 1, availableCount: moving ? 0 : 1,
+        } });
+    });
+    const writes: { method: string; body: unknown }[] = [];
+    await page.route(/\/api\/(?:branches\/pilot\/)?seat-allocations(?:\/|$)/, route => {
+        const request = route.request();
+        if (request.method() === "GET") return route.fallback();
+        writes.push({ method: request.method(), body: request.postDataJSON() });
+        return route.fulfill({ status: 201, json: { id: "assigned" } });
+    });
+    const allocation = page.getByRole("combobox", { name: "Allocation to change" });
+    const evening = page.getByRole("button", { name: /^Evening/ });
+    async function beginMove() {
+        await allocation.click();
+        await page.getByRole("option", { name: "A1 · Morning + Afternoon" }).click();
+        await expect(evening).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Seat B5, Occupied" })).toBeDisabled();
+    }
+    return { beginMove, allocation, evening, writes };
+}
+
+test("Basic leaves a bundled move behind when opening Evening availability from Overview", async ({ page }) => {
+    const { beginMove, allocation, evening, writes } = await basicBundleFixture(page);
+    await page.goto("/branch/pilot" + basic);
+    await page.getByRole("link", { name: /Available seats · Morning/ }).click();
+    await chooseBasicStudent(page, "Meera Singh");
+    await beginMove();
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Your library overview" })).toBeVisible();
+    await evening.click();
+    await page.getByRole("link", { name: /Available seats · Evening/ }).click();
+    await expect(page.getByRole("combobox", { name: "Student", exact: true })).toHaveText("Choose a student");
+    await expect(allocation).toHaveCount(0);
+    await expect(evening).toHaveAttribute("aria-pressed", "true");
+    await chooseBasicStudent(page, "Meera Singh");
+    await expect(allocation).toHaveText("Add a shift and keep current seats");
+    await page.getByRole("button", { name: "Seat B5, Available" }).click();
+    await expect(page.locator(".bp-chosen-seat")).toContainText("Evening");
+    expect(writes).toEqual([]);
+    await page.getByRole("button", { name: "Assign seat", exact: true }).click();
+    await expect(page.getByText("Seat assignment confirmed.", { exact: true })).toBeVisible();
+    expect(writes).toEqual([{ method: "POST", body: {
+        branchId: "pilot", studentId: "meera", seatId: "b5", shiftIds: ["evening"],
+    } }]);
+});
+
+test("Basic clears a previous move on profile re-entry and browser Back and Forward", async ({ page }) => {
+    const { beginMove, allocation, evening, writes } = await basicBundleFixture(page);
+    await readyBasic(page, "students/meera");
+    const open = page.getByRole("button", { name: "Choose or change a seat" });
+    await open.click();
+    await beginMove();
+    await page.getByRole("button", { name: "Review student fees" }).click();
+    await open.click();
+    await expect(allocation).toHaveText("Add a shift and keep current seats");
+    await beginMove();
+    await page.goBack();
+    await expect(open).toBeVisible();
+    await page.goForward();
+    await expect(page.getByRole("combobox", { name: "Student", exact: true })).toHaveText("Choose a student");
+    await expect(allocation).toHaveCount(0);
+    await expect(evening).toBeEnabled();
+    expect(writes).toEqual([]);
+});
+
 test("Basic refreshes the map after recovering a committed seat without replaying the assignment", async ({ page }) => {
     let writes = 0;
     const shift = { id: "morning", name: "Morning", status: "ACTIVE" };
