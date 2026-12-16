@@ -1,11 +1,12 @@
 "use client";
 import { AdmissionDeskButton } from "@/components/admissions/AdmissionDesk";
-import { studentFeeLabel } from "@/lib/studentFeeLabel";
+import { BasicRoster, initialRoster } from "./BasicRoster";
+import { AppSelect } from "@/components/ui/AppSelect";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { RouteTitleUpdater } from "@/components/layout/RouteTitleUpdater";
 import { usePathname, useRouter } from "next/navigation";
-import { PhoneCall, ListOrdered, ReceiptText, Armchair, ArrowLeft, ArrowRight, Check, ChevronRight, House, IndianRupee, Plus, Search, Settings, UploadCloud, Users } from "lucide-react";
+import { PhoneCall, ListOrdered, ReceiptText, Armchair, ArrowLeft, ArrowRight, Check, ChevronRight, House, IndianRupee, Plus, Settings, UploadCloud, Users } from "lucide-react";
 import { WorkspaceSwitcher } from "@/components/layout/WorkspaceSwitcher";
 import { SidebarFrame } from "@/components/layout/SidebarFrame";
 import { SidebarItem } from "@/components/layout/SidebarItem";
@@ -34,6 +35,7 @@ import { StudentEnrollmentHistory } from "@/components/students/StudentEnrollmen
 import { parseStudentRejoiningDate, validateStudentRejoiningDate } from "@/utils/studentRejoiningDate";
 import { BasicAdmissionReview } from "./BasicAdmissionReview";
 import "@/styles/basic-product.css";
+import "@/styles/basic-workspace.css";
 import "@/styles/basic-forms.css";
 import "@/styles/basic-seats.css";
 import "@/styles/basic-fees.css";
@@ -71,7 +73,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const t = useTranslation(), { money, date } = useBasicFormat(), { ownerKey } = useUserPreferences();
     const compactLayout = useMediaQuery("(max-width: 1023px)");
     const phoneLayout = useMediaQuery("(max-width: 680px)");
-    const assignmentStudent = useRef<HTMLSelectElement>(null);
+    const [rosterView, setRosterView] = useState(initialRoster);
     const shiftButton = useRef<HTMLButtonElement>(null);
     const [navigationOpen, setNavigationOpen] = useState(false);
     const pathname = usePathname(), router = useRouter(), root = "/branch/" + access.branchId;
@@ -81,7 +83,8 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const area = rawArea === "onboarding" && pathname.split("/")[4] === "import" ? "imports" : rawArea === "payments" ? "fees" : ["settings","shifts"].includes(rawArea) ? "setup" : rawArea === "allocations" ? "seats" : rawArea;
     const studentId = area === "students" ? pathname.split("/")[4] : undefined;
     const [data,setData] = useState<BasicData | null>(null), [loading,setLoading] = useState(true), [error,setError] = useState("");
-    const [revision,setRevision] = useState(0), [modal,setModal] = useState<Modal>(null), [query,setQuery] = useState(""), [limit,setLimit] = useState(50);
+    const [revision,setRevision] = useState(0), [modal,setModal] = useState<Modal>(null);
+    const modalAccess = modal?.kind === "payment" || modal?.kind === "receipt" ? "paymentsView" : "studentsView";
     const [shift,setShift] = useState(""), [selectedStudent,setSelectedStudent] = useState(""), [source,setSource] = useState("");
     const [seat,setSeat] = useState<BasicSeatChoice | null>(null);
     const [availability,setAvailability]=useState<{available:number;total:number;shift:string}|null>(null);
@@ -90,12 +93,21 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const [shared, setShared] = useState({ dirty: 0, pending: 0 });
     const [editorVersion, setEditorVersion] = useState(0);
     const approvedLeave = useRef<{ scope: string; pathname: string; operationKey: string | null; resume: () => void } | null>(null);
-    const dirty = editorDirty || setup.dirty || shared.dirty > 0;
+    const seatDraft = area === "seats" && !!seat;
+    const dirty = seatDraft || editorDirty || setup.dirty || shared.dirty > 0;
     const [confirmation, setConfirmation] = useState<{ scope: string; pathname: string; operationKey: string | null; description: string; action: () => void } | null>(null);
     const [navigationNotice, setNavigationNotice] = useState(false);
     const dirtyRef = useRef(false);
     const markDirty = () => { dirtyRef.current = true; setDirty(true); };
     const clean = useCallback(() => { dirtyRef.current = false; setDirty(false); }, []);
+    // A temporary transition can block writes while the viewer still has access.
+    // A revoked view permission must also close the corresponding portal.
+    if (modal && !hasBranchCapability(access, modalAccess)) {
+        setModal(null);
+        setConfirmation(null);
+        setDirty(false);
+    }
+    useEffect(() => { if (!modal) dirtyRef.current = false; }, [modal]);
     const confirmed = useCallback(() => { clean(); setRevision(v=>v+1); }, [clean]);
     const operation = useBasicOperation(scope, confirmed);
     const pending = operation.pending || shared.pending > 0;
@@ -105,11 +117,28 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const currentStudent = data?.students.find(s=>s.id===studentId);
     const sourceAllocation = activeAllocations(selected).find(a=>a.id===source);
     const sourceRows = sourceAllocation ? activeAllocations(selected).filter(a=>a.id===source || (sourceAllocation.multiShiftId && a.multiShiftId===sourceAllocation.multiShiftId && a.seatId===sourceAllocation.seatId)) : [];
-    const activeShift = shift || data?.shifts.find(s=>s.status==="ACTIVE")?.id || "";
+    const activeShifts = data?.shifts.filter(item => item.status === "ACTIVE") ?? [];
+    const currentShift = activeShifts.find(item => item.id === shift) ?? activeShifts[0];
+    const activeShift = currentShift?.id ?? "";
+    const shiftName = currentShift?.name;
+    const seatLocked = disabled || shared.pending > 0 || !can("allocationsManage");
+    const sameSeat = sourceAllocation && seat?.seatId === sourceAllocation.seatId && activeShift === sourceAllocation.shiftId;
+    // A refresh can remove the selected shift or allocation. Never reuse its
+    // seat with the first remaining shift or convert a move into a new booking.
+    if (data && !loading && (seat && seat.shiftId !== activeShift || source && !sourceAllocation)) {
+        setSeat(null);
+        if (!sourceAllocation) setSource("");
+        setNotice(t.owned("The allocation changed. Choose a seat again."));
+    }
+    const shiftTaken = activeAllocations(selected).some(row => row.shiftId === activeShift
+        && !sourceRows.some(sourceRow => sourceRow.id === row.id));
+    const readyToAssign = !loading && !seatLocked && !sameSeat && !shiftTaken && seat?.shiftId === activeShift && !!selected && !!activeShift
+        && (!source || !!sourceAllocation) && availability?.shift === activeShift;
+    const phones = new Map(area === "seats" && can("studentsView") ? data?.students.map(s => [s.id, s.phone]) : []);
     const sourceIds = sourceRows.map(a=>a.id).join(",");
     const feeRows = data?.payments ?? [];
     const studentFees = (id: string) => feeRows.filter(p=>p.studentId===id);
-    const balance = (id: string) => studentFees(id).reduce((sum,p)=>sum+remainingFee(p),0);
+    const studentBalance = currentStudent ? studentFees(currentStudent.id).reduce((sum, p) => sum + remainingFee(p), 0) : 0;
 
     useEffect(() => {
         let current = true;
@@ -125,7 +154,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     }
     function allowNavigation(resume: () => void) {
         if (pending) { setNavigationNotice(true); return false; }
-        if (dirtyRef.current || setup.dirtyRef.current || shared.dirty > 0) {
+        if (seatDraft || dirtyRef.current || setup.dirtyRef.current || shared.dirty > 0) {
             requestConfirmation(modal?.kind === "student" ? "Leave with unsaved changes? Your student draft is saved for this branch." : "Your edits belong to this branch. Leave without saving?", () => {
                 setup.clear();
                 setModal(null);
@@ -134,9 +163,8 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                     setSource("");
                     setSelectedStudent("");
                 }
-                if (!shared.dirty) return resume();
-                // The nested dialogs own their values. Unmount them so each
-                // unregisters its draft before the guard sees the replay.
+                if (!shared.dirty && !seatDraft) return resume();
+                // Replay after the selected seat and any nested draft have cleared.
                 approvedLeave.current = { scope, pathname, operationKey: operation.saved?.key ?? null, resume };
                 setEditorVersion(version => version + 1);
             });
@@ -155,7 +183,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     }, [scope, pathname, operation.saved?.key, pending, blocked, dirty, shared.dirty]);
     useEffect(()=>{onInteractionState?.({dirty:dirty || !!operation.saved,pending});},[dirty,operation.saved,pending,onInteractionState]);
     function go(path: string) {
-        const navigate = () => { setModal(null); setQuery(""); setLimit(50); router.push(path); };
+        const navigate = () => { setModal(null); router.push(path); };
         if (allowNavigation(navigate)) navigate();
     }
     function close() {
@@ -189,7 +217,11 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         const result=await operation.run<StudentListItem>(operation.command("status","/branches/"+access.branchId+"/students","PATCH",{
             id:modal.id,status:modal.status,dueResolution:"KEEP",...(rejoinedOn ? { rejoinedOn } : {}),
         }));
-        if(result) { setModal(null);setNotice(t(result.status==="INACTIVE" ? "Student left. Enrollment ended." : "Student reactivated. Choose an available seat and shift.")); }
+        if (result) {
+            setModal(null);
+            setNotice(t.owned(result.status === "INACTIVE" ? "Student left. Enrollment ended."
+                : can("allocationsManage") ? "Student reactivated. Choose an available seat and shift." : "Student reactivated."));
+        }
     }
     function finishAdmissionReview() {
         requestConfirmation("Close recovery without confirming this admission? Your draft stays saved. Review existing records before submitting it again.", () => {
@@ -203,25 +235,29 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         const receipt=await operation.run<FeeCollectionView>(command);
         if(receipt) setModal({kind:"receipt",receipt});
     }
+    function focusAssignment() {
+        const student = document.getElementById("bp-assignment-student");
+        student?.focus({ preventScroll: true });
+        student?.scrollIntoView({ block: "center" });
+    }
     function chooseStudent(id: string) {
-        // Keep the first phone seat pick only when the student has no current
-        // allocation. Switching a student or starting a move needs a fresh pick.
+        if (id === selectedStudent) return;
         const candidate = data?.allocationStudents.find(student => student.id === id);
         setSelectedStudent(id);
         setSource("");
-        if (phoneLayout && area === "seats" && seat && !selectedStudent && !source
-            && candidate?.seatAllocations && !activeAllocations(candidate).length) {
-            markDirty();
-            return;
-        }
+        // A first pick is safe to carry forward only for a known, unseated student.
+        if (!selectedStudent && !source && candidate?.seatAllocations && !activeAllocations(candidate).length) return;
         setSeat(null);
-        clean();
     }
     function chooseSource(id: string) {
-        setSource(id);setSeat(null); const row=activeAllocations(selected).find(a=>a.id===id); if(row)setShift(row.shiftId); clean();
+        if (source === id) return;
+        setSource(id);
+        setSeat(null);
+        const row = activeAllocations(selected).find(a => a.id === id);
+        if (row) setShift(row.shiftId);
     }
     async function assign() {
-        if(!selected || !seat || !activeShift || !can("allocationsManage") || disabled) return;
+        if (!readyToAssign || !seat || !selected) return;
         const moving=sourceRows.length>0;
         const body={branchId:access.branchId,studentId:selected.id,seatId:seat.seatId,shiftIds:sourceAllocation?.multiShiftId ? sourceRows.map(a=>a.shiftId):[activeShift],
             ...(moving?{allocationIds:sourceRows.map(a=>a.id)}:{}),...(sourceAllocation?.multiShiftId?{multiShiftId:sourceAllocation.multiShiftId}:{})};
@@ -241,7 +277,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
         if(command.kind==="payment" || command.kind==="move") {
             const result=await operation.run<FeeCollectionView>(command);
             if(result && command.kind==="payment") setModal({kind:"receipt",receipt:result});
-            else if(result) {setModal(null);setNotice(t.owned("Saved operation confirmed. Current records have been refreshed."));}
+            else if(result) {setSeat(null);setSource("");setModal(null);setNotice(t.owned("Saved operation confirmed. Current records have been refreshed."));}
             return;
         }
         // Non-command legacy services are never blindly re-posted. Resolve their actual
@@ -273,6 +309,7 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
             if(found) {
                 if(command.kind==="edit")sessionStorage.removeItem("basic-student-draft:v1:"+scope+":"+String(body.id));
                 if(command.kind==="setup") setup.clear(command.url);
+                if(command.kind==="assign") {setSeat(null);setSource("");setRevision(v => v + 1);}
                 operation.clear();clean();setModal(null);setNotice(t.owned("Saved operation confirmed. Current records have been refreshed."));
             }
             else operation.setError("The result is not confirmed. Review the current records before starting another operation.");
@@ -284,7 +321,6 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
     const pageDecision = getBranchCapabilityDecision(access, pageCapability);
     const blockedPageReason = pageDecision.reason ?? "This feature requires the Standard plan.";
     const pageAllowed=area==="imports" ? hasBranchCapability(access,"importView") : area==="setup" ? access.permissions.manage_branch : areas.some(a=>a.key===area && hasBranchCapability(access,a.capability));
-    const roster=(data?.students??[]).filter(s=>(s.name+" "+(s.phone??"")).toLowerCase().includes(query.toLowerCase()));
     const modalStudent=modal?.kind==="student"?data?.students.find(s=>s.id===modal.id):undefined;
     const paymentStudent=modal?.kind==="payment" && hasBranchCapability(access, "studentsView") ? data?.students.find(s=>s.id===modal.id):undefined;
     return <div className="bp-prototype" data-basic-workspace><RouteTitleUpdater basic />
@@ -311,9 +347,50 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                 : error ? <div className="bp-empty" role="alert"><p>{t.error(error)}</p><button className="bp-button" onClick={()=>setRevision(v=>v+1)}>{t("Retry")}</button></div>
                 : data && <>
                     {area==="imports" && <div data-app-design-pilot="workspace" className="min-w-0">{importContent}</div>}
-                    {area==="" && <><div className="bp-page-heading"><div><p className="bp-eyebrow">{t.owned("A LITTLE MORE ORGANISED, EVERY DAY")}</p><h1>{t.owned("Your library overview")}</h1></div><span className="bp-date">{date(data.summary.today+"T12:00:00",{month:"long",year:"numeric"})}</span></div>
-                        <div className="bp-metrics">{can("seatsView")&&<div><span><Armchair size={24}/></span><dl><dt>{t.owned("Available seats")} · {data.shifts.find(s=>s.id===activeShift)?.name}</dt><dd>{availability?.shift===activeShift?availability.available:"—"} <small>/ {availability?.shift===activeShift?availability.total:"—"}</small></dd></dl></div>}{data.summary.activeStudents!==null&&<div><span><Users size={24}/></span><dl><dt>{t("Active students")}</dt><dd>{data.summary.activeStudents}</dd></dl></div>}{data.summary.money&&<div><span><IndianRupee size={24}/></span><dl><dt>{t.owned("Fees collected this month")}</dt><dd>{money(data.summary.money.collectedThisMonth)}</dd></dl></div>}</div>
-                        {can("seatsView")&&<BasicSeatMap onAvailability={setAvailability} branchId={access.branchId} shifts={data.shifts} shiftId={activeShift} selected="" sourceIds="" revision={revision} onShift={setShift} onSeat={choice=>{setSeat(choice);go(root+"/seats");}}/>}
+                    {area === "" && <>
+                        <div className="bp-page-heading bp-overview-heading">
+                            <div>
+                                <p className="bp-today">{date(data.summary.today + "T12:00:00", { weekday: "long", day: "numeric", month: "long" })}</p>
+                                <h1>{t.owned("Your library overview")}</h1>
+                            </div>
+                            {can("studentsManage") && <button type="button" className="bp-button bp-button-primary"
+                                disabled={disabled} onClick={() => setModal({ kind: "student" })}>
+                                <Plus size={18} aria-hidden="true" />{t("Add student")}
+                            </button>}
+                        </div>
+                        <div className="bp-metrics">
+                            {can("seatsView") && <div>
+                                <span><Armchair size={22} aria-hidden="true" /></span>
+                                <dl><dt><Link href={root + "/seats"}>{t.owned("Available seats")}{shiftName && " · " + shiftName}</Link></dt>
+                                    <dd>{availability?.shift === activeShift ? <>{availability.available} <small>/ {availability.total}</small></> : "—"}</dd></dl>
+                                <ChevronRight size={17} aria-hidden="true" />
+                            </div>}
+                            {can("studentsView") && data.summary.activeStudents !== null && <div>
+                                <span><Users size={22} aria-hidden="true" /></span>
+                                <dl><dt><Link href={root + "/students"} onClick={() => setRosterView({ ...initialRoster, status: "ACTIVE" })}>{t("Active students")}</Link></dt>
+                                    <dd>{data.summary.activeStudents}</dd></dl>
+                                <ChevronRight size={17} aria-hidden="true" />
+                            </div>}
+                            {can("paymentsView") && data.summary.money && <div>
+                                <span><IndianRupee size={22} aria-hidden="true" /></span>
+                                <dl><dt><Link href={root + "/fees"}>{t.owned("Fees collected this month")}</Link></dt>
+                                    <dd>{money(data.summary.money.collectedThisMonth)}</dd></dl>
+                                <ChevronRight size={17} aria-hidden="true" />
+                            </div>}
+                        </div>
+                        {can("seatsView") && <BasicSeatMap onAvailability={setAvailability} branchId={access.branchId}
+                            shifts={data.shifts} shiftId={activeShift} selected="" sourceIds="" revision={revision}
+                            locked={disabled || !can("allocationsManage")} onShift={setShift}
+                            onSeat={choice => {
+                                if (!choice) return;
+                                setSelectedStudent("");
+                                setSource("");
+                                setSeat(choice);
+                                go(root + "/seats");
+                            }} />}
+                        {can("settingsManage") && !activeShift && <Link className="bp-button bp-button-secondary" href={root + "/setup"}>
+                            <Settings size={18} aria-hidden="true" />{t("Library setup")}
+                        </Link>}
                     </>}
                     {area==="students" && !studentId && <>
                         <div className="bp-page-heading bp-roster-heading">
@@ -328,55 +405,149 @@ export function BasicWorkspace({ access, blocked = false, onInteractionState, im
                                 </Link>}
                             </div>
                         </div>
-                        <div className="bp-list-panel"><label className="bp-search"><Search size={19} aria-hidden="true"/><input aria-label={t.owned("Search students")} placeholder={t.owned("Name or phone")} value={query} onChange={e=>{setQuery(e.target.value);setLimit(50);}}/></label>
-                            {roster.slice(0,limit).map(s=><button className="bp-student-row" key={s.id} onClick={()=>go(root+"/students/"+s.id)}><span className="bp-person"><StudentMark className="bp-avatar" name={s.name} /><span><strong>{s.name}</strong><small className="bp-person-meta"><span className="bp-phone">{s.phone??t.owned("No mobile number")}</span><span>{t.owned(s.status)}</span></small></span></span><span className="bp-roster-seat">{activeAllocations(s).map(a=><small key={a.id}>{a.seat.label} · {a.shift.name}</small>)}{!activeAllocations(s).length&&t("No seat assigned")}</span>{can("paymentsView")&&<span className={"bp-fee-status "+(!balance(s.id)?"is-paid":"")}>{balance(s.id)?money(balance(s.id))+" "+t("Due"):t.owned("No outstanding dues")}</span>}<ChevronRight className="bp-row-chevron" size={18} aria-hidden="true"/></button>)}
-                            {!roster.length&&<div className="bp-empty"><Users size={28}/><h2>{t.owned("No students found")}</h2><p>{t.owned("Try another name or add a student.")}</p></div>}
-                            {roster.length>limit&&<button className="bp-button" onClick={()=>setLimit(v=>v+50)}>{t("Load more")}</button>}
-                        </div>
+                        <BasicRoster students={data.students} fees={can("paymentsView") ? feeRows : undefined}
+                            showSeats={can("seatsView")} view={rosterView} onView={setRosterView}
+                            onOpen={id => go(root + "/students/" + id)} />
                     </>}
-                    {area==="students"&&studentId&&(currentStudent?<>
-                        <button className="bp-back" onClick={()=>go(root+"/students")}><ArrowLeft size={17}/>{t("All students")}</button>
-                        <div className="bp-student-heading"><StudentMark className="bp-avatar bp-avatar-large" name={currentStudent.name} /><div className="bp-student-heading-identity"><h1>{currentStudent.name}</h1><p className="bp-person-meta"><span className="bp-phone">{currentStudent.phone??t.owned("No mobile number")}</span><span>{t.owned(currentStudent.status)}</span></p></div><div className="bp-student-heading-actions"><button className="bp-button bp-button-secondary" disabled={disabled||!can("studentsManage")} onClick={()=>setModal({kind:"student",id:currentStudent.id})}>{t.owned("Edit details")}</button><button className={currentStudent.status==="ACTIVE"?"bp-button bp-button-quiet bp-deactivate":"bp-button bp-button-primary"} disabled={disabled||!can("studentsManage")} onClick={()=>{setNotice("");setModal({kind:"status",id:currentStudent.id,status:currentStudent.status==="ACTIVE"?"INACTIVE":"ACTIVE"});}}>{t.owned(currentStudent.status==="ACTIVE"?"Mark inactive":"Reactivate student")}</button></div></div>
-                        <div className="bp-detail-grid">{can("seatsView")&&<section className="bp-detail-card"><Armchair size={23}/><h2>{t("Seats")}</h2>{activeAllocations(currentStudent).map(a=><p key={a.id}>{a.seat.label} · {a.shift.name}{a.multiShift?" · "+a.multiShift.name:""}</p>)}{!activeAllocations(currentStudent).length&&<p>{t.owned(currentStudent.status==="ACTIVE"?"Choose a shift and an available seat.":"Reactivate this student before assigning a seat.")}</p>}<button className="bp-button bp-button-secondary" disabled={disabled||!can("allocationsManage")||currentStudent.status!=="ACTIVE"} onClick={()=>{chooseStudent(currentStudent.id);go(root+"/seats");}}>{t.owned("Choose or change a seat")}<ArrowRight size={17}/></button></section>}
-                        {can("paymentsView")&&<section className="bp-detail-card"><IndianRupee size={23}/><h2>{balance(currentStudent.id)?money(balance(currentStudent.id))+" "+t("Due"):t.owned("No outstanding dues")}</h2><p>{t("Monthly fee")}: {money(currentStudent.monthlyFee)}</p><p>{t.owned("Monthly fees start one month after joining. Changes apply to future dues.")}</p>{balance(currentStudent.id)>0&&<button className="bp-button bp-button-primary" disabled={disabled||!can("paymentsRecord")} onClick={()=>setModal({kind:"payment",id:currentStudent.id})}>{t.owned("Record payment")}</button>}</section>}</div>
+                    {area === "students" && studentId && (currentStudent ? <>
+                        <button type="button" className="bp-back" onClick={() => go(root + "/students")}>
+                            <ArrowLeft size={17} aria-hidden="true" />{t("All students")}
+                        </button>
+                        <div className="bp-student-heading">
+                            <StudentMark className="bp-avatar bp-avatar-large" name={currentStudent.name} />
+                            <div className="bp-student-heading-identity">
+                                <h1>{currentStudent.name}</h1>
+                                <p className="bp-person-meta">
+                                    <span className="bp-phone">{currentStudent.phone || t.owned("No mobile number")}</span>
+                                    <span className="bp-student-status" data-status={currentStudent.status}>
+                                        {t(currentStudent.status === "ACTIVE" ? "Active" : "Inactive")}
+                                    </span>
+                                </p>
+                            </div>
+                            {can("studentsManage") && <div className="bp-student-heading-actions">
+                                <button className="bp-button bp-button-secondary" disabled={disabled}
+                                    onClick={() => setModal({ kind: "student", id: currentStudent.id })}>{t.owned("Edit details")}</button>
+                                <button className={currentStudent.status === "ACTIVE" ? "bp-button bp-button-quiet bp-deactivate" : "bp-button bp-button-primary"}
+                                    disabled={disabled} onClick={() => {
+                                        setNotice("");
+                                        setModal({ kind: "status", id: currentStudent.id, status: currentStudent.status === "ACTIVE" ? "INACTIVE" : "ACTIVE" });
+                                    }}>{t.owned(currentStudent.status === "ACTIVE" ? "Mark inactive" : "Reactivate student")}</button>
+                            </div>}
+                        </div>
+                        <div className="bp-detail-grid">
+                            {can("seatsView") && <section className="bp-detail-card">
+                                <h2><Armchair size={20} aria-hidden="true" />{t("Seats and shifts")}</h2>
+                                {activeAllocations(currentStudent).map(row => <div className="bp-seat-line" key={row.id}>
+                                    <strong>{row.seat.label}</strong>
+                                    <span>{row.shift.name}{row.multiShift && <small>{row.multiShift.name}</small>}</span>
+                                </div>)}
+                                {!activeAllocations(currentStudent).length && <p>{t("No seat assigned")}</p>}
+                                {can("allocationsManage") && currentStudent.status === "ACTIVE" &&
+                                    <button className="bp-button bp-button-secondary" disabled={disabled} onClick={() => {
+                                        chooseStudent(currentStudent.id);
+                                        go(root + "/seats");
+                                    }}>{t.owned("Choose or change a seat")}<ArrowRight size={17} aria-hidden="true" /></button>}
+                            </section>}
+                            {can("paymentsView") && <section className="bp-detail-card">
+                                <h2><IndianRupee size={20} aria-hidden="true" />{t("Fees")}</h2>
+                                <strong className="bp-profile-balance">{studentBalance ? money(studentBalance) + " " + t("Due") : t.owned("No outstanding dues")}</strong>
+                                <div className="bp-rate"><span>{t("Monthly fee")}</span><strong>{money(currentStudent.monthlyFee)}</strong></div>
+                                <p>{t.owned("Monthly fees start one month after joining. Changes apply to future dues.")}</p>
+                                {studentBalance > 0 && can("paymentsRecord") && <button className="bp-button bp-button-primary" disabled={disabled}
+                                    onClick={() => setModal({ kind: "payment", id: currentStudent.id })}>{t.owned("Record payment")}</button>}
+                            </section>}
+                        </div>
                         <button className="bp-button bp-button-secondary" onClick={() => setModal({ kind: "enrollments", id: currentStudent.id })}>{t("Enrollment history")}</button>
-                        {can("paymentsView")&&<><FeeDetails fees={studentFees(currentStudent.id)}/><BasicHistory key={currentStudent.id} branchId={access.branchId} studentId={currentStudent.id} revision={revision} onReceipt={receipt=>setModal({kind:"receipt",receipt})}/></>}
-                    </>:<div className="bp-empty">{t.owned("Student not found")}</div>)}
-                    {area==="seats"&&<><div className="bp-page-heading"><div><h1>{phoneLayout ? t("Seats and shifts") : t.owned("A place to settle in")}</h1>{!phoneLayout && <p>{t.owned("Pick a shift, choose a seat, and make it theirs.")}</p>}</div>
-                        {can("studentsView") && <Link className="bp-button bp-button-secondary" href={root+"/desk/waiting-list"+(activeShift?"?shift="+encodeURIComponent(activeShift):"")}>{t.owned("Shift waiting list")}</Link>}</div>
-                        <div className="bp-allocation-layout"><BasicSeatMap key={editorVersion} activeShiftRef={shiftButton} onAvailability={setAvailability} repairDisabled={disabled} onRepairChanged={hasBranchCapability(access, "seatsManage") && !operation.pending && !operation.saved ? ()=>setRevision(v=>v+1) : undefined} branchId={access.branchId} shifts={data.shifts} shiftId={activeShift} multiShiftId={sourceAllocation?.multiShiftId??undefined} selected={seat?.seatId ?? ""} sourceIds={sourceIds} revision={revision} onShift={id=>{if(id!==activeShift&&!sourceAllocation?.multiShiftId){setShift(id);setSeat(null);clean();}}} onSeat={choice=>{setSeat(choice);if(choice)markDirty();else clean();}}/>
-                        {phoneLayout && seat && can("allocationsManage") && !disabled && (
-                            <button type="button" className="bp-button bp-button-primary bp-assignment-jump" aria-controls="bp-assignment"
-                                onClick={() => {
-                                    assignmentStudent.current?.focus({ preventScroll: true });
-                                    assignmentStudent.current?.scrollIntoView({ block: "center" });
-                                }}>
-                                <strong>{t("Seat")} {seat.label}</strong>
-                                <span>{selected ? t("Continue") : t("Choose a student")}</span>
-                                <ArrowRight size={18} aria-hidden="true" />
-                            </button>
-                        )}
-                        <aside id="bp-assignment" className="bp-assignment" aria-label={t.owned("Seat assignment")}><h2>{t.owned("Assign a seat")}</h2>
-                            <label>{t("Student")}<select ref={assignmentStudent} aria-label={t("Student")} value={selectedStudent} disabled={disabled||!can("allocationsManage")} onChange={e=>chooseStudent(e.target.value)}><option value="">{t.owned("Choose a student")}</option>{data.allocationStudents.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-                            {selected&&activeAllocations(selected).length>0&&<label>{t.owned("Allocation to change")}<select aria-label={t.owned("Allocation to change")} value={source} disabled={disabled} onChange={e=>chooseSource(e.target.value)}><option value="">{t.owned("Add another shift; keep existing seats")}</option>{activeAllocations(selected).filter((a,i,all)=>!a.multiShiftId||all.findIndex(b=>b.multiShiftId===a.multiShiftId&&b.seatId===a.seatId)===i).map(a=><option key={a.id} value={a.id}>{a.seat.label} · {a.multiShift?.name??a.shift.name}</option>)}</select></label>}
-                            {sourceAllocation?.multiShiftId&&<p className="bp-subtle">{t.owned("This change keeps every shift in the existing allocation together.")}</p>}
-                            {phoneLayout && !seat && activeShift && can("allocationsManage") && !disabled ? (
-                                <button type="button" className="bp-button bp-button-secondary" onClick={() => {
-                                    shiftButton.current?.focus({ preventScroll: true });
-                                    shiftButton.current?.scrollIntoView({ block: "start" });
-                                }}>
-                                    <Armchair size={18} aria-hidden="true" />{t("Pick a seat")} · {data.shifts.find(s=>s.id===activeShift)?.name}
+                        {can("paymentsView") && <>
+                            <FeeDetails fees={studentFees(currentStudent.id)} />
+                            <BasicHistory key={currentStudent.id} branchId={access.branchId} studentId={currentStudent.id}
+                                revision={revision} onReceipt={receipt => setModal({ kind: "receipt", receipt })} />
+                        </>}
+                    </> : <div className="bp-empty">{t.owned("Student not found")}</div>)}
+                    {area === "seats" && <>
+                        <div className="bp-page-heading bp-seats-heading">
+                            <h1>{t("Seats and shifts")}</h1>
+                            {can("studentsView") && <Link className="bp-button bp-button-secondary"
+                                href={root + "/desk/waiting-list" + (activeShift ? "?shift=" + encodeURIComponent(activeShift) : "")}>
+                                {t.owned("Shift waiting list")}
+                            </Link>}
+                        </div>
+                        {phoneLayout && can("allocationsManage") && activeShift && !seat &&
+                            <button type="button" className="bp-button bp-student-jump" disabled={disabled}
+                                onClick={focusAssignment} aria-controls="bp-assignment">
+                                <Users size={18} aria-hidden="true" />
+                                {selected?.name ?? t("Choose a student")}<ArrowRight size={18} aria-hidden="true" />
+                            </button>}
+                        <div className="bp-allocation-layout">
+                            <BasicSeatMap key={editorVersion} activeShiftRef={shiftButton} onAvailability={setAvailability}
+                                repairDisabled={disabled || shared.pending > 0}
+                                onRepairChanged={hasBranchCapability(access, "seatsManage") ? () => setRevision(v => v + 1) : undefined}
+                                branchId={access.branchId} shifts={data.shifts} shiftId={activeShift}
+                                multiShiftId={sourceAllocation?.multiShiftId ?? undefined} selected={seat?.seatId ?? ""}
+                                sourceIds={sourceIds} revision={revision} locked={seatLocked}
+                                lockShift={pending || !!operation.saved || !!sourceAllocation?.multiShiftId}
+                                onShift={id => {
+                                    if (id !== activeShift && !sourceAllocation?.multiShiftId) {
+                                        setShift(id);
+                                        setSeat(null);
+                                    }
+                                }}
+                                onSeat={setSeat} />
+                            {phoneLayout && seat && !seatLocked && (
+                                <button type="button" className="bp-button bp-button-primary bp-assignment-jump"
+                                    aria-controls="bp-assignment" onClick={focusAssignment}>
+                                    <strong>{t("Seat")} {seat.label}</strong>
+                                    <span>{selected ? t("Continue") : t("Choose a student")}</span>
+                                    <ArrowRight size={18} aria-hidden="true" />
                                 </button>
-                            ) : (
-                                <div className="bp-chosen-seat">
-                                    <Armchair size={32} aria-hidden="true" />
-                                    <strong>{!seat ? t("Pick a seat") : phoneLayout ? <>{t("Seat")} {seat.label}</> : t("Seat selected")}</strong>
-                                    <span>{data.shifts.find(s=>s.id===activeShift)?.name}</span>
-                                </div>
                             )}
-                            <button className="bp-button bp-button-primary" disabled={disabled||!can("allocationsManage")||!seat||!selected} onClick={()=>void assign()}>{t.owned(source?"Change seat":"Assign seat")}<Check size={17}/></button>
-                            {selected&&can("paymentsView")&&can("studentsView")&&<button className="bp-text-button" onClick={()=>go(root+"/students/"+selected.id)}>{t.owned("Review student fees")}<ArrowRight size={17}/></button>}
-                        </aside></div>
+                            {hasBranchCapability(access, "allocationsManage") && activeShift && <aside id="bp-assignment" className="bp-assignment" aria-label={t.owned("Seat assignment")}>
+                                <h2>{t.owned(sourceAllocation ? "Change seat" : "Assign a seat")}</h2>
+                                <AppSelect id="bp-assignment-student" label={t("Student")}
+                                    value={selected?.id ?? ""} disabled={seatLocked} onValueChange={chooseStudent}
+                                    options={[{ value: "", label: t.owned("Choose a student") }, ...data.allocationStudents.map(s => ({
+                                        value: s.id, label: s.name, description: phones.get(s.id) || undefined,
+                                    }))]} />
+                                {selected && activeAllocations(selected).length > 0 && <AppSelect label={t.owned("Allocation to change")}
+                                    value={sourceAllocation?.id ?? ""} disabled={seatLocked} onValueChange={chooseSource}
+                                    options={[
+                                        { value: "", label: t.owned("Add a shift and keep current seats") },
+                                        ...activeAllocations(selected)
+                                            .filter((row, i, all) => !row.multiShiftId || all.findIndex(other =>
+                                                other.multiShiftId === row.multiShiftId && other.seatId === row.seatId) === i)
+                                            .map(row => ({ value: row.id, label: row.seat.label + " · " + (row.multiShift?.name ?? row.shift.name) })),
+                                    ]} />}
+                                {sourceAllocation?.multiShiftId && <p className="bp-subtle">{t.owned("This change keeps every shift in the existing allocation together.")}</p>}
+                                {shiftTaken && <p className="bp-subtle" role="status">
+                                    {t.owned("This student already has a seat in this shift. Choose another shift or change the existing seat.")}
+                                </p>}
+                                {sameSeat && <p className="bp-subtle" role="status">{t.owned("Choose a different seat or shift.")}</p>}
+                                {phoneLayout && !seat ? (
+                                    <button type="button" className="bp-button bp-button-secondary" disabled={seatLocked} onClick={() => {
+                                        shiftButton.current?.focus({ preventScroll: true });
+                                        shiftButton.current?.scrollIntoView({ block: "start" });
+                                    }}>
+                                        <Armchair size={18} aria-hidden="true" />{t("Pick a seat")} · {shiftName}
+                                    </button>
+                                ) : (
+                                    <div className="bp-chosen-seat" aria-live="polite">
+                                        <Armchair size={22} aria-hidden="true" />
+                                        <strong>{seat ? <>{t("Seat")} {seat.label}</> : t("Pick a seat")}</strong>
+                                        <span>{sourceAllocation?.multiShiftId ? sourceRows.map(row => row.shift.name).join(" · ") : shiftName}</span>
+                                        {seat && <button type="button" className="bp-text-button" disabled={seatLocked}
+                                            onClick={() => setSeat(null)}>{t.owned("Clear seat")}</button>}
+                                    </div>
+                                )}
+                                <button className="bp-button bp-button-primary" disabled={!readyToAssign} onClick={() => void assign()}>
+                                    {t.owned(sourceAllocation ? "Change seat" : "Assign seat")}<Check size={17} aria-hidden="true" />
+                                </button>
+                                {selected && can("paymentsView") && can("studentsView") &&
+                                    <button className="bp-text-button" onClick={() => go(root + "/students/" + selected.id)}>
+                                        {t.owned("Review student fees")}<ArrowRight size={17} aria-hidden="true" />
+                                    </button>}
+                            </aside>}
+                        </div>
+                        {can("settingsManage") && !activeShift && <Link className="bp-button bp-button-secondary" href={root + "/setup"}>{t("Library setup")}</Link>}
                     </>}
                     {area==="fees"&&<><div className="bp-page-heading"><div><h1>{t.owned("Student fees")}</h1></div><button className="bp-button bp-button-secondary" disabled={disabled||!can("paymentsGenerate")} onClick={async()=>{const result=await operation.run(operation.command("setup","/branches/"+access.branchId+"/payments/generate","POST",{}));if(result)setNotice(t.owned("Due fees refreshed."));}}>{t.owned("Refresh due fees")}</button></div>
                         <BasicFees fees={feeRows} students={data.students} collectedThisMonth={data.summary.money?.collectedThisMonth}
