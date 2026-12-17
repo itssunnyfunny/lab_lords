@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Prisma } from "@/app/generated/prisma/client";
+import type { BranchEnquiry, Prisma } from "@/app/generated/prisma/client";
 import { attendanceDay } from "@/lib/attendance";
 import { deskRequestId, deskVersion, DeskInputError, requestFingerprint } from "@/lib/deskInput";
 import { compactText, FORM_LIMITS, validateRequiredPhone } from "@/lib/formValidation";
@@ -25,6 +25,21 @@ const existingAdmission = z.object({ id: deskRequestId, version: deskVersion, st
 const staffPermissions = { role: true, permissionOverrides: { select: { action: true, allowed: true } } } as const;
 const PAGE_SIZE = 30;
 const conflict = () => new DeskInputError("The enquiry changed. Refresh and check its outcome.");
+
+type AdmissionEnquiry = Pick<BranchEnquiry, "name" | "phone" | "status" | "version" | "studentId" | "admissionDecision">;
+
+async function lockAdmission(tx: Prisma.TransactionClient, branchId: string, enquiryId: string) {
+    // Serialize on the enquiry before either admission path starts writing. A
+    // stale waiter retries the whole transaction, including access and replay checks.
+    const [row] = await tx.$queryRaw<AdmissionEnquiry[]>`
+        SELECT "name", "phone", "status", "version", "studentId", "admissionDecision"
+        FROM "BranchEnquiry"
+        WHERE "branchId" = ${branchId} AND "id" = ${enquiryId}
+        FOR UPDATE
+    `;
+    if (!row) throw new DeskInputError("Enquiry unavailable.");
+    return row;
+}
 
 function sameApplicant(enquiry: { name: string; phone: string }, student: { name: string; phone: string | null }) {
     const phone = validateRequiredPhone(student.phone);
@@ -67,8 +82,7 @@ export class EnquiryService {
         await runSerializableTransaction(async tx => {
             await AccessPolicy.authorizeCapability(actor, branchId, "studentsManage", tx);
             const key = { branchId_id: { branchId, id: input.id } };
-            const row = await tx.branchEnquiry.findUnique({ where: key });
-            if (!row) throw new DeskInputError("Enquiry unavailable.");
+            const row = await lockAdmission(tx, branchId, input.id);
             if (row.status === "ADMITTED" && row.studentId === input.studentId && row.admissionDecision === decision) return;
             if (row.status !== "OPEN" || row.version !== input.version) throw conflict();
             const student = await tx.student.findFirst({ where: { id: input.studentId, branchId, status: "ACTIVE" },
@@ -155,8 +169,7 @@ export class EnquiryService {
         await runSerializableTransaction(async tx => {
             await AccessPolicy.authorizeCapability(actor, branchId, "studentsManage", tx);
             const key = { branchId_id: { branchId, id: input.id } };
-            const row = await tx.branchEnquiry.findUnique({ where: key });
-            if (!row) throw new DeskInputError("Enquiry unavailable.");
+            const row = await lockAdmission(tx, branchId, input.id);
             if (row.status === "ADMITTED" && row.studentId && row.admissionDecision === decision) return;
             if (row.status !== "OPEN" || row.version !== input.version) throw conflict();
             const student = await StudentService.createStudentInTransaction(actor, branchId, {
