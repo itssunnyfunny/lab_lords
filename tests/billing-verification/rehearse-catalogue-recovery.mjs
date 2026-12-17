@@ -8,6 +8,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
+import { checkCatalogueInvoices } from "./catalogue-invoice-checks.mjs";
+import { checkInactiveTestPreferences } from "./catalogue-inactive-checks.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const catalogue = "20261023090000_three_plan_catalogue";
@@ -68,11 +70,11 @@ const fixture = `
   BEGIN;
   INSERT INTO "User" (id,email) VALUES ('owner','catalogue@example.test');
   INSERT INTO "Organization" (id,name,"ownerId","selectedPostTrialPlan","billingMutationSequence")
-    VALUES ('org','Synthetic library','owner','PRO',1);
+    VALUES ('org','Synthetic library','owner','CUSTOM',1);
   INSERT INTO "Branch" (id,name,"organizationId") VALUES ('branch','Synthetic branch','org');
   INSERT INTO "User" (id,email) VALUES ('retired','retired@example.test');
   INSERT INTO "Organization" (id,name,"ownerId","selectedPostTrialPlan")
-    VALUES ('inactive','Old test account','retired','CUSTOM');
+    VALUES ('inactive','Old test account','retired','PRO');
   INSERT INTO "Branch" (id,name,"organizationId") VALUES ('oldbranch','Retained','inactive');
   INSERT INTO "OwnerTrialGrant" (id,"ownerId","organizationId",source,status,"trialStartedAt","trialEndsAt","consumedAt")
     VALUES ('trial','owner','org','ONBOARDING','EXPIRED','2024-01-01','2024-01-31','2024-01-31');
@@ -116,11 +118,11 @@ const fixture = `
     "requestHash",request,status,"dispatchToken","respondedAt",response)
     VALUES ('action','org','change','change:CREATE','TEST','CREATE',repeat('a',64),
       '{"plan":"PRO","quantity":1}','CONFIRMED','synthetic-dispatch','2024-02-01','{"id":"sub_synthetic"}');
-  INSERT INTO "RazorpayWebhookEvent" (id,"eventId",event,"organizationId","organizationSubscriptionId","payloadHash","processedAt")
-    VALUES ('event','evt_synthetic','subscription.expired','org','sub',repeat('b',64),'2024-03-01');
+  INSERT INTO "RazorpayWebhookEvent" (id,"eventId",event,"organizationId","organizationSubscriptionId","razorpaySubscriptionId","payloadHash","processedAt")
+    VALUES ('event','evt_synthetic','subscription.expired','org','sub','sub_synthetic',repeat('b',64),'2024-03-01');
   COMMIT;`;
 
-const tables = ["Organization", "SaasRazorpayPlan", "RazorpayPlanProvisioning", "BillingOffer",
+const tables = ["Organization", "OwnerTrialGrant", "SaasRazorpayPlan", "RazorpayPlanProvisioning", "BillingOffer",
   "OrganizationOfferGrant", "OrganizationSubscription", "OrganizationBillingChange", "OrganizationBillingChangeAudit",
   "OrganizationSubscriptionInvoice", "OrganizationSubscriptionHistory", "BillingProviderAction", "RazorpayWebhookEvent"];
 const query = async (sql, params) => (await db.query(sql, params)).rows;
@@ -131,7 +133,7 @@ const applied = async () => (await query(`SELECT migration_name FROM "_prisma_mi
 async function snapshot() {
   const rows = [];
   for (const table of tables) {
-    const fields = table === "Organization" ? 'id,"selectedPostTrialPlan"' : "*";
+    const fields = table === "Organization" ? 'id,"ownerId","selectedPostTrialPlan"' : "*";
     const result = await query(`SELECT '${table}' AS table_name, id AS row_id, to_jsonb(t) AS original
       FROM (SELECT ${fields} FROM "${table}") t ORDER BY id`);
     assert.equal(result.length, table === "Organization" ? 2 : 1);
@@ -196,20 +198,27 @@ async function rehearse(url) {
     return child.stdout + "\n" + child.stderr;
   }
   const deploy = expected => run(["node_modules/prisma/build/index.js", "migrate", "deploy", "--config", config], expected);
+  const rolledBack = name => run(["node_modules/prisma/build/index.js", "migrate", "resolve", "--rolled-back", name, "--config", config]);
   const inspect = expected => run(["scripts/recover-three-plan.mjs", "inspect"], expected);
   const recover = (approval, expected) => run(["scripts/recover-three-plan.mjs", "recover"], expected, { CATALOGUE_APPROVAL: approval, VERIFIED: "true" });
   const checkDeploy = (approval, expected) => run(["scripts/recover-three-plan.mjs", "before-deploy"], expected,
     approval ? { CATALOGUE_APPROVAL: approval, VERIFIED: "true" } : {});
   stage = "checking an ordinary new deployment";
   checkDeploy();
+  assert.match(checkDeploy("a".repeat(64), 1), /matching recovery archive/);
   stage = "deploying the previous migration set";
   deploy();
   assert.deepEqual(await applied(), prior);
   stage = "seeding isolated historical billing evidence";
   await db.query(fixture);
+  stage = "checking unclassified and active test accounts";
+  await checkInactiveTestPreferences(db);
+  stage = "checking incomplete and contradictory invoice evidence";
+  await checkCatalogueInvoices(db);
   const before = await snapshot();
   const trial = await query('SELECT to_jsonb(t) AS original FROM "OwnerTrialGrant" t');
-  migrations.filter(m => !prior.includes(m)).forEach(copy);
+  copy(catalogue);
+  const downstream = migrations.filter(m => !prior.includes(m) && m !== catalogue);
 
   stage = "reproducing the guarded failure and Prisma P3009";
   assert(deploy(1).includes(catalogue));
@@ -225,6 +234,25 @@ async function rehearse(url) {
   stage = "inspecting the failed catalogue";
   const fingerprint = inspect().match(/^Recovery fingerprint: ([0-9a-f]{64})\s*$/m)?.[1];
   assert(fingerprint);
+  stage = "rejecting a supplied fingerprint on a database without a recovery archive";
+  assert.match(checkDeploy(fingerprint, 1), /matching recovery archive/);
+  stage = "binding an approval to one database even when the other is a copy";
+  // Both names are generated locally in this rehearsal's private container.
+  // A clone shares the billing identity, failed migration ID and all row data.
+  const cloneName = database + "_copy";
+  await db.query(`CREATE DATABASE "${cloneName}" TEMPLATE "${database}"`);
+  const cloneUrl = new URL(url);
+  cloneUrl.pathname = "/" + cloneName;
+  const onClone = (command, approval, expected = 0) => run(["scripts/recover-three-plan.mjs", command], expected,
+    { DIRECT_URL: cloneUrl.href, CATALOGUE_APPROVAL: approval ?? "", VERIFIED: "true" });
+  assert.match(onClone("before-deploy", fingerprint, 1), /matching recovery archive/);
+  const other = onClone("inspect").match(/^Recovery fingerprint: ([0-9a-f]{64})\s*$/m)?.[1];
+  assert(other && other !== fingerprint);
+  assert.match(onClone("recover", fingerprint, 1), /stale approval/);
+  stage = "checking uninterrupted Prisma resolution on the copy";
+  onClone("recover", other);
+  onClone("before-deploy", fingerprint, 1);
+  onClone("before-deploy", other);
   stage = "rejecting an approval without independent operator confirmation";
   assert.match(run(["scripts/recover-three-plan.mjs", "recover"], 1, { CATALOGUE_APPROVAL: fingerprint }), /Confirm operator verification/);
   for (const [blocker, introduce, restore] of [
@@ -234,6 +262,10 @@ async function rehearse(url) {
       `UPDATE "OrganizationSubscription" SET "paidThrough"='2024-03-01'`],
     ["unknown provider outcome", `UPDATE "BillingProviderAction" SET status='UNKNOWN'`,
       `UPDATE "BillingProviderAction" SET status='CONFIRMED'`],
+    ["active trial", `UPDATE "OwnerTrialGrant" SET "trialEndsAt"=now()+interval '1 day'`,
+      `UPDATE "OwnerTrialGrant" SET "trialEndsAt"='2024-01-31'`],
+    ["unclassified processed webhook", `UPDATE "RazorpayWebhookEvent" SET "razorpaySubscriptionId"=NULL`,
+      `UPDATE "RazorpayWebhookEvent" SET "razorpaySubscriptionId"='sub_synthetic'`],
     ["live evidence", `UPDATE "BillingOffer" SET "providerMode"='LIVE'`,
       `UPDATE "BillingOffer" SET "providerMode"='TEST'`],
     ["unprocessed webhook", `UPDATE "RazorpayWebhookEvent" SET "processedAt"=NULL`,
@@ -249,6 +281,9 @@ async function rehearse(url) {
     await db.query(restore);
   }
   stage = "rejecting stale approvals even when the new evidence is otherwise eligible";
+  await db.query(`UPDATE "OwnerTrialGrant" SET "grantedAt"="grantedAt"+interval '1 day'`);
+  assert.match(recover(fingerprint, 1), /stale approval/);
+  await db.query(`UPDATE "OwnerTrialGrant" SET "grantedAt"="grantedAt"-interval '1 day'`);
   await db.query(`UPDATE "BillingOffer" SET priority=priority+1`);
   assert.match(recover(fingerprint, 1), /stale approval/);
   await db.query(`UPDATE "BillingOffer" SET priority=priority-1`);
@@ -270,7 +305,7 @@ async function rehearse(url) {
   // This private copy deliberately has no Prisma executable. No production bypass switch.
   cpSync(copies, join(temporary, "prisma/migrations"), { recursive: true });
   mkdirSync(join(temporary, "scripts"));
-  for (const file of ["recover-three-plan.mjs", "three-plan-obligations.sql"]) {
+  for (const file of ["recover-three-plan.mjs", "three-plan-obligations.sql", "three-plan-inactive-tests.sql"]) {
     copyFileSync(join("scripts", file), join(temporary, "scripts", file));
   }
   assert.match(run(["scripts/recover-three-plan.mjs", "recover"], 1,
@@ -279,7 +314,14 @@ async function rehearse(url) {
   await verifyEvidence(before);
   assert.match(checkDeploy(fingerprint, 1), /incomplete/);
   assert(inspect().includes(fingerprint));
-  stage = "resuming only the failed catalogue";
+  stage = "resuming after Prisma retired the failure but before it recorded success";
+  rolledBack(catalogue);
+  assert.deepEqual(await unfinished(), []);
+  assert.deepEqual(await applied(), prior);
+  assert.match(checkDeploy(fingerprint, 1), /incomplete/);
+  assert(inspect().includes(fingerprint));
+  recover("0".repeat(64), 1);
+  await verifyEvidence(before);
   recover(fingerprint);
   assert.deepEqual(await unfinished(), []);
   assert.deepEqual(await applied(), [...prior, catalogue].sort());
@@ -296,11 +338,50 @@ async function rehearse(url) {
   assert.match(checkDeploy(fingerprint, 1), /Evidence mismatch/);
   await db.query(`UPDATE "BillingOffer" SET priority=priority-1`);
   assert.match(checkDeploy(fingerprint), /Recovered catalogue verified/);
+  stage = "pausing after the trial, enrollment and branch agreement schema migrations";
+  downstream.slice(0, 3).forEach(copy);
+  deploy();
+  checkDeploy(fingerprint);
+  await db.query(`INSERT INTO "BranchBillingAgreement" ("branchId","organizationId","selectedPlan") VALUES ('branch','org','BASIC')`);
+  assert.match(checkDeploy(fingerprint, 1), /Unexpected agreements/);
+  await db.query(`DELETE FROM "BranchBillingAgreement" WHERE "branchId"='branch'`);
+  await db.query(`UPDATE "OwnerTrialGrant" SET "trialPlan"='BASIC'`);
+  assert.match(checkDeploy(fingerprint, 1), /Evidence mismatch in OwnerTrialGrant/);
+  await db.query(`UPDATE "OwnerTrialGrant" SET "trialPlan"='STANDARD'`);
+  stage = "interrupting the transactional coverage migration before branch initialization";
+  const coverage = "20261125000200_preserve_aggregate_coverage";
+  assert.equal(downstream[3], coverage);
+  copy(coverage);
+  await db.query(`CREATE FUNCTION interrupt_coverage() RETURNS event_trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'synthetic transaction interruption'; END $$;
+    CREATE EVENT TRIGGER interrupt_coverage ON ddl_command_end WHEN TAG IN ('ALTER TABLE')
+    EXECUTE FUNCTION interrupt_coverage();`);
+  assert(deploy(1).includes(coverage));
+  assert.deepEqual(await unfinished(), [{ migration_name: coverage }]);
+  assert.match(checkDeploy(fingerprint, 1), /incomplete/);
+  await db.query("DROP EVENT TRIGGER interrupt_coverage; DROP FUNCTION interrupt_coverage()");
+  stage = "proving rollback before retiring only the failed downstream receipt";
+  assert.deepEqual(await query(`SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+    AND table_name='BranchBillingAgreement' AND column_name IN ('legacyCoverageSubscriptionId','legacyCoverageEndsAt')`), []);
+  assert.deepEqual(await query(`SELECT 1 FROM pg_constraint
+      WHERE conrelid='"BranchBillingAgreement"'::regclass AND conname LIKE 'BranchBillingAgreement_legacy%'
+    UNION ALL SELECT 1 FROM pg_trigger WHERE tgrelid='"BranchBillingAgreement"'::regclass
+      AND tgname='billing_carried_coverage'
+    UNION ALL SELECT 1 WHERE to_regprocedure('public.billing_check_carried_coverage()') IS NOT NULL
+    UNION ALL SELECT 1 FROM "BranchBillingAgreement"`), []);
+  await verifyEvidence(before);
+  rolledBack(coverage);
+  checkDeploy(fingerprint);
+  deploy();
+  checkDeploy(fingerprint);
   stage = "deploying later migrations and checking idempotency";
+  downstream.slice(4).forEach(copy);
   deploy();
   assert.deepEqual(await applied(), migrations);
   const completed = await history();
   checkDeploy();
+  checkDeploy(fingerprint);
+  checkDeploy("0".repeat(64), 1);
   deploy();
   assert.deepEqual(await history(), completed);
   assert.deepEqual(await unfinished(), []);
@@ -312,9 +393,9 @@ async function rehearse(url) {
     JOIN "Organization" o ON a."organizationId"=o.id JOIN "User" u ON o."ownerId"=u.id
     JOIN "Branch" b ON b."organizationId"=o.id AND b.id=a."branchId"
     WHERE u.id='owner' AND o.id='org' AND b.id='branch' AND o."billingModelVersion"='BRANCH_V3'`),
-  [{ selectedPlan: "STANDARD" }]);
+  [{ selectedPlan: "BASIC" }]);
   assert.deepEqual(await query(`SELECT "selectedPlan" FROM "BranchBillingAgreement" WHERE "branchId"='oldbranch'`),
-    [{ selectedPlan: "BASIC" }]);
+    [{ selectedPlan: "STANDARD" }]);
   console.log(`Passed Prisma P3009 recovery with ${before.length} archived rows, inactive trial and preference, rollback and safety checks, ${migrations.length - prior.length - 1} subsequent migrations and a repeat deploy.`);
 }
 
@@ -323,7 +404,7 @@ try {
 } catch (error) {
   // Never emit process output, connection settings or row contents on failure.
   const code = /^[A-Z0-9]{5}$/.test(error?.code) ? " (" + error.code + ")" : "";
-  const location = error?.stack?.match(/rehearse-catalogue-recovery\.mjs:\d+:\d+/g)?.slice(0, 2).join(", ");
+  const location = error?.stack?.match(/(?:rehearse-catalogue-recovery|catalogue-inactive-checks|catalogue-invoice-checks)\.mjs:\d+:\d+/g)?.slice(0, 2).join(", ");
   console.error("Rehearsal failed while " + stage + code + (location ? " at " + location : ""));
   process.exitCode = 1;
 } finally {

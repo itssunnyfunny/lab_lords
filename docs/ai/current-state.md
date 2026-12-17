@@ -2,7 +2,7 @@
 
 ## October catalogue recovery · local, 17 December 2026
 
-The manual migration workflow now supports [inspection and recovery of closed billing history](../billing/three-plan-cutover.md#recovery-for-the-failed-october-catalogue-on-the-november-upgrade) before normal branch initialization. The historical migrations remain unchanged. A disposable PostgreSQL rehearsal recreated the failed receipt, preserved original records, initialized both test branches and applied the remaining migrations twice without repeating their effects. Production recovery has not been run.
+The manual migration workflow now supports [inspection and recovery of closed billing history](../billing/three-plan-cutover.md#recovery-for-the-failed-october-catalogue-on-the-november-upgrade) before normal branch initialization. The historical migrations remain unchanged. The verifier binds each supplied fingerprint to its private archive and checks owner trials, Test eligibility and paid invoice periods. An exact historical webhook replay leaves the retired settlement and branch access unchanged. A disposable PostgreSQL rehearsal recovered an interrupted catalogue receipt and a later rolled-back migration, preserved historical records and initialized both branches once. Production recovery has not been run.
 
 ## Pro sales and WhatsApp hold · local, 16 December 2026
 

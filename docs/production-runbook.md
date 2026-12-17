@@ -1408,6 +1408,10 @@ It uses the same protected workflow with `INSPECT_CATALOGUE` and
 `RECOVER_CATALOGUE` on main. Keep writers paused until the following
 `RUN_PRODUCTION_MIGRATION` and its verification finish. Retain the private
 archive in backups. Never use the recovery to bypass outstanding obligations.
+Any supplied fingerprint requires a matching archive on this database, even
+after initialization. For interrupted receipt resolution or a later failed
+migration follow the [restart checks](billing/three-plan-cutover.md#failure-and-restart)
+before retrying. Keep the writer hold in place throughout.
 
 1. Confirm the selected Git ref contains exactly the reviewed migration set.
 2. Confirm the GitHub `production` Environment approvals and the

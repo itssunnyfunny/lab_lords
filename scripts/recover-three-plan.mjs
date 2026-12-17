@@ -11,7 +11,8 @@ const digest = value => createHash("sha256").update(value).digest("hex");
 const read = path => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
 const sql = name => read(`prisma/migrations/${name}/migration.sql`);
 const obligations = read("scripts/three-plan-obligations.sql");
-const recoveryVersion = digest(read("scripts/recover-three-plan.mjs") + obligations);
+const inactiveTests = read("scripts/three-plan-inactive-tests.sql");
+const recoveryVersion = digest(read("scripts/recover-three-plan.mjs") + obligations + inactiveTests);
 const mode = process.argv[2];
 const apply = mode === "recover";
 const retiredTests = process.env.RETIRE_INACTIVE_TEST_SELECTIONS === "true";
@@ -21,22 +22,35 @@ function check(condition, reason) {
   if (!condition) throw new Stop(reason);
 }
 
+function validChecksum(name, recorded) {
+  const source = sql(name);
+  return [digest(source), digest(source.replace(/\n/g, "\r\n"))].includes(recorded);
+}
+
+async function receipt(db) {
+  const { rows } = await db.query("SELECT approval, failed_id FROM billing_catalogue_v1.receipt");
+  check(rows.length === 1 && rows[0].failed_id && rows[0].approval, "Missing or ambiguous archive receipt.");
+  return rows[0];
+}
+
 // Exact set on the last successful release. The two October 24 migrations
 // shipped before the October 23 catalogue was merged.
-async function history(db) {
+async function history(db, archived) {
   const expected = readdirSync("prisma/migrations").filter(name =>
     /^\d{14}_/.test(name) && name < "202611" && name !== migration);
-  const rows = (await db.query(`SELECT migration_name, checksum, id, finished_at, applied_steps_count
-    FROM "_prisma_migrations" WHERE rolled_back_at IS NULL ORDER BY migration_name`)).rows;
+  // Prisma retires the failure and records success in separate steps. During
+  // that gap accept only the exact zero-step failure named by the archive.
+  const failedId = archived ? (await receipt(db)).failed_id : null;
+  const { rows } = await db.query(`SELECT migration_name, checksum, id, finished_at, applied_steps_count
+    FROM "_prisma_migrations" WHERE rolled_back_at IS NULL OR id=$1`, [failedId]);
   const failed = rows.filter(row => !row.finished_at);
-  check(failed.length === 1 && failed[0].migration_name === migration && failed[0].applied_steps_count === 0,
+  check(failed.length === 1 && failed[0].migration_name === migration && failed[0].applied_steps_count === 0
+    && (!archived || failed[0].id === failedId),
     "Expected only the failed October catalogue. Verify migration history.");
   check(expected.length === 56 && rows.length === expected.length + 1, "Unexpected migration count.");
   for (const name of [...expected, migration]) {
-    const source = sql(name);
     const matches = rows.filter(row => row.migration_name === name);
-    check(matches.length === 1 && [digest(source), digest(source.replace(/\n/g, "\r\n"))].includes(matches[0].checksum),
-      "Migration lineage or checksum mismatch.");
+    check(matches.length === 1 && validChecksum(name, matches[0].checksum), "Migration lineage or checksum mismatch.");
   }
   check(digest(sql(migration)) === checksum, "The reviewed catalogue SQL has changed.");
   return failed[0].id;
@@ -45,6 +59,7 @@ async function history(db) {
 // This list also defines the ONLY columns whose public projection can differ.
 const ledger = {
   Organization: ["selectedPostTrialPlan"],
+  OwnerTrialGrant: [],
   SaasRazorpayPlan: ["plan"],
   RazorpayPlanProvisioning: ["plan"],
   BillingOffer: ["plan"],
@@ -60,7 +75,7 @@ const ledger = {
 const tables = Object.keys(ledger);
 const relation = table => `public."${table}"`;
 const image = table => table === "Organization"
-  ? `jsonb_build_object('id', t.id, 'selectedPostTrialPlan', t."selectedPostTrialPlan")`
+  ? `jsonb_build_object('id', t.id, 'ownerId', t."ownerId", 'selectedPostTrialPlan', t."selectedPostTrialPlan")`
   : "to_jsonb(t)";
 const liveRows = table => `SELECT t.id AS row_id, ${image(table)} AS original FROM ${relation(table)} t`;
 const savedRows = table => `SELECT row_id, original FROM billing_catalogue_v1.evidence WHERE table_name = '${table}'`;
@@ -81,8 +96,8 @@ async function fingerprint(db, failedId, saved) {
   return digest(JSON.stringify([endpoint, identity, failedId, checksum, recoveryVersion, retiredTests, hashes]));
 }
 
-async function checkObligations(db) {
-  const { rows: [flags] } = await db.query(obligations);
+async function checkObligations(db, query = obligations) {
+  const { rows: [flags] } = await db.query(query);
   const blocked = Object.keys(flags).filter(key => flags[key]);
   check(!blocked.length, `Reconcile before recovery: ${blocked.join(", ")}.`);
 }
@@ -95,17 +110,7 @@ async function preflight(db) {
     if (!rowCount) continue;
     check(table === "Organization" && retiredTests,
       `Unsupported legacy plan in ${table}. Review owner choices and retained history.`);
-    // An explicit decision can clear an obsolete *preference* in an all-test
-    // workspace. Never guess a tier on an offer, mandate or commercial receipt.
-    const { rows: [risk] } = await db.query(`SELECT
-      EXISTS (SELECT FROM "OrganizationSubscription" WHERE "providerMode" <> 'TEST')
-      OR EXISTS (SELECT FROM "BillingProviderAction" WHERE "providerMode" <> 'TEST')
-      OR EXISTS (SELECT FROM "OrganizationSubscriptionInvoice" WHERE "providerMode" IS DISTINCT FROM 'TEST')
-      OR EXISTS (SELECT FROM "OrganizationBillingChange" WHERE "authorizedProviderMode" = 'LIVE')
-      OR EXISTS (SELECT FROM "SaasRazorpayPlan" WHERE "providerMode" <> 'TEST')
-      OR EXISTS (SELECT FROM "RazorpayPlanProvisioning" WHERE "providerMode" <> 'TEST')
-      OR EXISTS (SELECT FROM "BillingOffer" WHERE "providerMode" <> 'TEST') AS live`);
-    check(!risk.live, "Cannot clear obsolete test preferences alongside Live or unclassified billing.");
+    await checkObligations(db, inactiveTests);
   }
 }
 
@@ -165,7 +170,17 @@ async function project(db) {
     ALTER TYPE "SaasPlan_new" RENAME TO "SaasPlan"; DROP TYPE "SaasPlan_legacy";`);
 }
 
-function projectedImage(table) {
+// Only these additive changes can precede branch initialization. Prisma may
+// have committed a prefix of them before the deploy job was interrupted.
+const trialPlan = "20261102120000_explicit_owner_trial_plan";
+const agreements = "20261125000100_branch_billing_agreements";
+const beforeInitialization = [trialPlan, "20261123120000_student_enrollment_history",
+  agreements, "20261125000200_preserve_aggregate_coverage"];
+const aggregateTables = new Set(["OrganizationSubscription", "OrganizationBillingChange",
+  "OrganizationBillingChangeAudit", "OrganizationSubscriptionInvoice", "OrganizationSubscriptionHistory",
+  "RazorpayWebhookEvent", "BillingProviderAction"]);
+
+function projectedImage(table, applied) {
   let expected = "original";
   for (const column of ledger[table]) {
     const value = `original->>'${column}'`;
@@ -176,22 +191,39 @@ function projectedImage(table) {
   if (table === "OrganizationSubscription") {
     expected += ` || '{"currentOrganizationId":null,"pendingReplacementOrganizationId":null}'::jsonb`;
   }
+  if (applied.has(trialPlan) && table === "OwnerTrialGrant") expected += ` || '{"trialPlan":"STANDARD"}'::jsonb`;
+  if (applied.has(agreements) && aggregateTables.has(table)) {
+    expected += ` || '{"agreementBranchId":null}'::jsonb`;
+    if (table === "OrganizationSubscription") {
+      expected += ` || '{"currentAgreementBranchId":null,"pendingAgreementBranchId":null}'::jsonb`;
+    }
+  }
   return expected;
 }
 
-async function verifyProjection(db, failedId, approval) {
-  const { rows } = await db.query("SELECT approval, failed_id FROM billing_catalogue_v1.receipt");
-  check(rows.length === 1 && rows[0].failed_id === failedId && rows[0].approval === approval && approval === await fingerprint(db, failedId, true),
+async function verifyArchive(db, failedId, approval) {
+  const saved = await receipt(db);
+  check(saved.failed_id === failedId && saved.approval === approval && approval === await fingerprint(db, failedId, true),
     "Archive or approval does not match the original snapshot.");
+}
+
+async function verifyProjection(db, failedId, approval, applied = new Set()) {
+  await verifyArchive(db, failedId, approval);
   for (const table of tables) {
     const { rowCount } = await db.query(`SELECT 1 FROM (${liveRows(table)}) current_rows
-      FULL JOIN (SELECT row_id, ${projectedImage(table)} AS expected FROM (${savedRows(table)}) archive_rows) saved
+      FULL JOIN (SELECT row_id, ${projectedImage(table, applied)} AS expected FROM (${savedRows(table)}) archive_rows) saved
         USING (row_id) WHERE current_rows.original IS DISTINCT FROM saved.expected LIMIT 1`);
     check(!rowCount, `Evidence mismatch in ${table}.`);
   }
   const { rows: columns } = await db.query(`SELECT table_name AS name,column_name AS field FROM information_schema.columns
     WHERE table_schema='public' AND udt_schema='public' AND udt_name='SaasPlan'`);
   const expected = Object.entries(ledger).flatMap(([name, fields]) => fields.map(field => name+"."+field));
+  if (applied.has(trialPlan)) expected.push("OwnerTrialGrant.trialPlan");
+  if (applied.has(agreements)) {
+    expected.push("BranchBillingAgreement.selectedPlan");
+    const result = await db.query('SELECT 1 FROM "BranchBillingAgreement" LIMIT 1');
+    check(!result.rowCount, "Unexpected agreements before branch initialization.");
+  }
   check(columns.length === expected.length && columns.every(c => expected.includes(c.name+"."+c.field)),
     "Unexpected catalogue column set.");
 }
@@ -215,30 +247,40 @@ async function begin(db, write) {
 }
 
 // The ordinary deploy can run long after recovery. Refuse to initialize
-// agreements from an altered ledger or a partially advanced branch schema.
+// agreements from an altered ledger or an unverified migration sequence.
 async function beforeDeploy(db) {
   await begin(db, false);
   const { rows: [dbState] } = await db.query(`SELECT to_regnamespace('billing_catalogue_v1') AS archive`);
-  if (!dbState.archive) return;
+  const approval = process.env.CATALOGUE_APPROVAL;
+  if (!dbState.archive) {
+    check(!approval, "A supplied fingerprint requires a matching recovery archive.");
+    return;
+  }
   const { rows: completed } = await db.query(`SELECT migration_name FROM "_prisma_migrations"
     WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL AND migration_name=$1`,
     ["20261125000300_default_branch_billing"]);
-  if (completed.length) return;
+  if (completed.length && !approval) return;
   check(process.env.VERIFIED === "true", "Keep writers held and confirm the operator checks before branch initialization.");
-  const { rows: [receipt] } = await db.query(`SELECT failed_id, approval FROM billing_catalogue_v1.receipt`);
-  check(receipt?.approval && receipt.approval === process.env.CATALOGUE_APPROVAL,
-    "Supply the reviewed recovery fingerprint for the first deployment.");
+  const saved = await receipt(db);
+  check(saved.approval === approval, "Supply the reviewed recovery fingerprint for this database.");
   const { rows: [proof] } = await db.query(`SELECT
     EXISTS (SELECT FROM "_prisma_migrations" WHERE migration_name=$1 AND id=$2
-      AND rolled_back_at IS NOT NULL AND finished_at IS NULL) AS retired,
+      AND rolled_back_at IS NOT NULL AND finished_at IS NULL AND applied_steps_count=0 AND checksum=ANY($3)) AS retired,
     EXISTS (SELECT FROM "_prisma_migrations" WHERE migration_name=$1
       AND finished_at IS NOT NULL AND rolled_back_at IS NULL AND checksum=ANY($3)) AS resolved,
     EXISTS (SELECT FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL) AS failed`,
-    [migration, receipt.failed_id, [checksum, digest(sql(migration).replace(/\n/g, "\r\n"))]]);
+    [migration, saved.failed_id, [checksum, digest(sql(migration).replace(/\n/g, "\r\n"))]]);
   check(proof.retired && proof.resolved && !proof.failed && await state(db) === "archived",
     "Catalogue recovery is incomplete. Verify migration history.");
+  // A supplied fingerprint always binds the endpoint, even after the application
+  // has resumed and the live ledger can legitimately differ from the archive.
+  if (completed.length) return verifyArchive(db, saved.failed_id, approval);
+  const { rows: later } = await db.query(`SELECT migration_name, checksum FROM "_prisma_migrations"
+    WHERE rolled_back_at IS NULL AND migration_name >= '202611' ORDER BY migration_name COLLATE "C"`);
+  check(later.every((row, i) => row.migration_name === beforeInitialization[i]
+    && validChecksum(row.migration_name, row.checksum)), "Unexpected downstream migration history.");
   await checkObligations(db);
-  await verifyProjection(db, receipt.failed_id, receipt.approval);
+  await verifyProjection(db, saved.failed_id, approval, new Set(later.map(row => row.migration_name)));
   console.log("Recovered catalogue verified before branch migration.");
 }
 
@@ -254,8 +296,8 @@ async function recover(db, connectionString) {
   check(lock.acquired, "A recovery is already in progress.");
   await begin(db, apply);
   if (apply) await db.query('LOCK TABLE "_prisma_migrations" IN SHARE ROW EXCLUSIVE MODE');
-  const failedId = await history(db);
   const resume = (await state(db)) === "archived";
+  const failedId = await history(db, resume);
   await checkObligations(db);
   if (!resume) await preflight(db);
   const approval = await fingerprint(db, failedId, resume);
@@ -279,7 +321,7 @@ async function recover(db, connectionString) {
   // locks. A crash in this gap is resumable only with the exact archive.
   await begin(db, true);
   await db.query("LOCK TABLE billing_catalogue_v1.evidence, billing_catalogue_v1.receipt IN SHARE MODE");
-  check((await state(db)) === "archived" && await history(db) === failedId, "Committed state changed.");
+  check((await state(db)) === "archived" && await history(db, true) === failedId, "Committed state changed.");
   await checkObligations(db);
   await verifyProjection(db, failedId, approval);
   const result = spawnSync(process.execPath, [
@@ -291,8 +333,7 @@ async function recover(db, connectionString) {
   check(result.status === 0, "Data committed. Prisma reconciliation needs review. Inspect again before retrying.");
   const { rows } = await db.query(`SELECT migration_name, finished_at, checksum FROM "_prisma_migrations"
     WHERE rolled_back_at IS NULL AND (finished_at IS NULL OR migration_name=$1)`, [migration]);
-  const source = sql(migration);
-  check(rows.length === 1 && rows[0].finished_at && [checksum, digest(source.replace(/\n/g, "\r\n"))].includes(rows[0].checksum),
+  check(rows.length === 1 && rows[0].finished_at && validChecksum(migration, rows[0].checksum),
     "Verify the migration receipt privately before continuing.");
   await db.query("COMMIT");
   console.log("Catalogue recovered. Review pending migrations before running the normal deployment.");

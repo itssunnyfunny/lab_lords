@@ -1178,6 +1178,69 @@ describe("BillingService SaaS subscriptions", () => {
     expect(provider.createSubscription).toHaveBeenCalledTimes(1);
   });
 
+  it("acknowledges only exact replays of a retired aggregate settlement under new event IDs", async () => {
+    const provider = createFakeRazorpayClient();
+    setRazorpayClientForTests(provider);
+    const owner = await createUser();
+    const organization = await createOrg({ ownerId: owner.id, billingModelVersion: "WORKSPACE_V2" });
+    const branch = await createBranch({ organizationId: organization.id });
+    // Store the original payment at Razorpay's second precision, then retire the
+    // aggregate after its paid period, as in closed-history catalogue recovery.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2024-02-01T00:00:00Z"));
+    const source = await createSaasSubscription({ organizationId: organization.id, plan: "PRO" })
+      .finally(() => vi.useRealTimers());
+    // The catalogue recovery projects old PRO as STANDARD without repricing its invoice.
+    await testPrisma.organizationBillingChange.update({
+      where: { id: source.confirmedCommercialIntentChangeId! },
+      data: { fromPlan: "STANDARD", toPlan: "STANDARD", authorizedPlan: "STANDARD" },
+    });
+    const retired = await testPrisma.organizationSubscription.update({
+      where: { id: source.id }, data: { plan: "STANDARD", status: "EXPIRED", currentOrganizationId: null },
+    });
+    const original = await testPrisma.organizationSubscriptionInvoice.findUniqueOrThrow({
+      where: { razorpayInvoiceId: source.lastConfirmedInvoiceId! },
+    });
+    expect(original.amountPaidSubunits).toBe(49900);
+    await testPrisma.organization.update({ where: { id: organization.id }, data: { billingModelVersion: "BRANCH_V3" } });
+    const agreement = await testPrisma.branchBillingAgreement.create({ data: {
+      branchId: branch.id, organizationId: organization.id, selectedPlan: "STANDARD",
+    } });
+    const invoice = {
+      entity: "invoice" as const, id: original.razorpayInvoiceId, status: "paid", currency: original.currency,
+      amount: original.amountSubunits, amount_paid: original.amountPaidSubunits, amount_due: 0,
+      payment_id: original.razorpayPaymentId!, subscription_id: source.razorpaySubscriptionId,
+      billing_start: original.periodStart!.getTime() / 1000, billing_end: original.periodEnd!.getTime() / 1000,
+      paid_at: original.paidAt!.getTime() / 1000,
+    };
+    vi.mocked(provider.fetchSubscription).mockResolvedValue({ id: source.razorpaySubscriptionId, entity: "subscription",
+      plan_id: source.razorpayPlanId, status: "expired", total_count: 120, quantity: 1 });
+    vi.mocked(provider.fetchPayment).mockResolvedValue({ id: invoice.payment_id, entity: "payment", amount: invoice.amount,
+      currency: invoice.currency, status: "captured", captured: true, invoice_id: invoice.id, method: "card", order_id: null });
+    vi.mocked(provider.fetchSubscriptionInvoices).mockResolvedValue({ entity: "collection", count: 1, items: [invoice] });
+    const raw = JSON.stringify({ event: "invoice.paid", payload: { invoice: { entity: invoice } } });
+    const replay = (id: string) => BillingService.handleRazorpayWebhook(raw, hmacSha256Hex(raw, "webhook_secret"), id);
+
+    for (const eventId of ["evt_old", "evt_redelivered"]) {
+      await expect(replay(eventId)).resolves.toMatchObject({ ok: true, agreementBranchId: null });
+      expect(await testPrisma.razorpayWebhookEvent.findUniqueOrThrow({ where: { eventId } }))
+        .toMatchObject({ processedAt: expect.any(Date), processingError: null });
+    }
+    expect(provider.fetchPayment).toHaveBeenCalledTimes(2);
+    expect(await testPrisma.organizationBillingChange.count({ where: { type: "COMMERCIAL_RECONCILIATION" } })).toBe(0);
+
+    // Same identifiers with a changed settlement are not a replay.
+    vi.mocked(provider.fetchSubscriptionInvoices).mockResolvedValue({ entity: "collection", count: 1,
+      items: [{ ...invoice, paid_at: invoice.paid_at + 1 }] });
+    await expect(replay("evt_changed")).rejects.toBeInstanceOf(BillingManualReviewRequiredError);
+    expect(await testPrisma.organizationSubscription.findUniqueOrThrow({ where: { id: source.id } })).toEqual(retired);
+    expect(await testPrisma.organizationSubscriptionInvoice.findMany({ where: { organizationId: organization.id } })).toEqual([original]);
+    expect(await testPrisma.branchBillingAgreement.findUniqueOrThrow({ where: { branchId: branch.id } })).toEqual(agreement);
+    expect((await EntitlementService.getBranchProfile(branch.id)).canWrite).toBe(false);
+    expect(provider.createSubscription).not.toHaveBeenCalled();
+    expect(provider.cancelSubscription).not.toHaveBeenCalled();
+  });
+
   it("quarantines a late renewable aggregate receipt after branch conversion", async () => {
     const provider = createFakeRazorpayClient();
     setRazorpayClientForTests(provider);

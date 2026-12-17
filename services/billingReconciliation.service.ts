@@ -673,21 +673,34 @@ export class BillingReconciliationService {
     const periodStart = date(selectedInvoice?.billing_start);
     const periodEnd = date(selectedInvoice?.billing_end);
     const recovering = intent && isPaymentRecoveryAuthorization(intent) && !intent.resolvedAt;
-    if (localBeforeFetch.agreementBranchId && selectedInvoice && payment && periodStart && periodEnd
+    if ((retiredReceipt || localBeforeFetch.agreementBranchId) && selectedInvoice && payment && periodStart && periodEnd
       && localBeforeFetch.paidThrough && periodEnd <= localBeforeFetch.paidThrough
-      && (recovering || periodEnd < localBeforeFetch.paidThrough || periodEnd <= now)) {
-      // A paid receipt from the preceding cycle can arrive under a new event
-      // ID. Match its immutable evidence before acknowledging it as old.
+      && (retiredReceipt || recovering || periodEnd < localBeforeFetch.paidThrough || periodEnd <= now)) {
+      // A new event ID may refer to an already confirmed branch cycle or a
+      // retired aggregate. Acknowledge only the original settlement, without
+      // treating its expired period as a new authorization or renewal.
       const old = await prisma.organizationSubscriptionInvoice.findFirst({ where: {
         ...billingRecordScope(), organizationId: localBeforeFetch.organizationId, organizationSubscriptionId: localBeforeFetch.id,
         razorpayInvoiceId: selectedInvoice.id, razorpayPaymentId: payment.id, commercialEvidenceVersion: 1,
-        evidenceConfirmedAt: { not: null }, evidenceFailureCode: null,
+        evidenceConfirmedAt: { not: null }, evidenceFailureCode: null, status: "paid", amountDueSubunits: 0,
+        ...(retiredReceipt && { commercialIntentChange: {
+          agreementBranchId: null, organizationId: localBeforeFetch.organizationId,
+          status: "APPLIED", operationStatus: "APPLIED", authorizedProviderMode: providerMode,
+          authorizedRazorpaySubscriptionId: razorpaySubscriptionId,
+          OR: [{ organizationSubscriptionId: localBeforeFetch.id }, { replacementSubscriptionId: localBeforeFetch.id }],
+        } }),
       } });
       if (old?.commercialIntentChangeId && selectedInvoice.status === "paid" && selectedInvoice.amount_due === 0
+        && selectedInvoice.paid_at && selectedInvoice.paid_at * 1000 === old.paidAt?.getTime()
         && selectedInvoice.amount === old.amountSubunits && selectedInvoice.amount_paid === old.amountPaidSubunits
+        && selectedInvoice.amount === selectedInvoice.amount_paid && selectedInvoice.amount === payment.amount
         && selectedInvoice.currency === old.currency && selectedInvoice.payment_id === payment.id
+        && payment.entity === "payment" && (options.paymentId == null || payment.id === options.paymentId)
         && payment.invoice_id === selectedInvoice.id && payment.status === "captured" && payment.captured === true
-        && typeof payment.currency === "string" && (!payment.subscription_id || payment.subscription_id === razorpaySubscriptionId)
+        && (payment.amount_refunded ?? 0) === 0 && payment.refund_status == null
+        && typeof payment.currency === "string" && payment.currency.toUpperCase() === old.currency
+        && (payment.subscription_id == null || payment.subscription_id === razorpaySubscriptionId)
+        && invoices.items.filter(item => item.id === selectedInvoice.id || item.payment_id === payment.id).length === 1
         && evidenceMatchesStoredInvoice({ stored: old, intentId: old.commercialIntentChangeId,
           providerMode, providerSubscription, payment, periodStart, periodEnd })) {
         if (options.paymentId && !options.commercialIntentChangeId && matchingCurrentInvoices.some(invoice => invoice.id !== selectedInvoice.id)) {
@@ -698,6 +711,10 @@ export class BillingReconciliationService {
       }
       if (recovering) return quarantineCommercialMismatch({ local: localBeforeFetch, intent,
         code: "STALE_SETTLEMENT", now, options });
+    }
+    if (retiredReceipt && selectedInvoice) {
+      return quarantineCommercialMismatch({ local: localBeforeFetch, intent: null,
+        code: "RETIRED_AGGREGATE_STATE_MISMATCH", now, options });
     }
     const providerPlan: RazorpayPlan | null = selectedInvoice && razorpay.fetchPlan
       ? await razorpay.fetchPlan(providerSubscription.plan_id)
