@@ -3,6 +3,7 @@ import { EnquiryService } from "@/services/enquiry.service";
 
 const { tx, authorize, admit } = vi.hoisted(() => ({
     tx: {
+        $queryRaw: vi.fn(),
         branch: { findUniqueOrThrow: vi.fn() }, organization: { findUniqueOrThrow: vi.fn() }, staff: { findUnique: vi.fn() },
         branchEnquiry: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn(), update: vi.fn(), createMany: vi.fn() },
         branchEnquiryCallback: { findUnique: vi.fn(), create: vi.fn() },
@@ -10,7 +11,6 @@ const { tx, authorize, admit } = vi.hoisted(() => ({
     }, authorize: vi.fn(), admit: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: (run: (t: unknown) => unknown) => run(tx) } }));
-vi.mock("@/lib/serializableTransaction", () => ({ runSerializableTransaction: (run: (t: unknown) => unknown) => run(tx) }));
 vi.mock("@/services/accessPolicy.service", () => ({ AccessPolicy: { authorizeCapability: authorize } }));
 vi.mock("@/services/student.service", () => ({ StudentService: { createStudentInTransaction: admit } }));
 
@@ -39,7 +39,7 @@ describe("Branch enquiry desk", () => {
         expect(tx.student.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ branchId: "branch", status: "ACTIVE" }) }));
     });
     it("links an existing active student after an explicit review, rechecks identity and does not create a fee or another student", async () => {
-        tx.branchEnquiry.findUnique.mockResolvedValue({ ...entry, status: "OPEN", version: 1 });
+        tx.$queryRaw.mockResolvedValue([{ ...entry, status: "OPEN", version: 1 }]);
         const link = { id, version: 1, studentId: "chosen" };
         for (const nonmatch of [null, { id: "chosen", name: "Another person", phone: entry.phone }, { id: "chosen", name: entry.name, phone: "9876543219" }]) {
             tx.student.findFirst.mockResolvedValueOnce(nonmatch);
@@ -52,7 +52,7 @@ describe("Branch enquiry desk", () => {
         await EnquiryService.linkExisting("member", "branch", link);
         expect(tx.student.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "chosen", branchId: "branch", status: "ACTIVE" } }));
         const saved = tx.branchEnquiry.update.mock.calls[0][0].data;
-        tx.branchEnquiry.findUnique.mockResolvedValue(saved);
+        tx.$queryRaw.mockResolvedValue([saved]);
         await EnquiryService.linkExisting("member", "branch", link);
         await expect(EnquiryService.linkExisting("member", "branch", { ...link, studentId: "other" })).rejects.toThrow(/changed/);
         await expect(EnquiryService.convert("member", "branch", approval)).rejects.toThrow(/changed/);
@@ -104,18 +104,34 @@ describe("Branch enquiry desk", () => {
             await expect(run()).rejects.toThrow("read only");
         }
         expect(authorize).toHaveBeenCalledWith("a", "branch", "studentsManage", tx);
-        tx.branchEnquiry.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ status: "OPEN", version: 2 });
+        expect(tx.$queryRaw).not.toHaveBeenCalled();
+        tx.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ status: "OPEN", version: 2 }]);
         await expect(EnquiryService.convert("a", "branch", approval)).rejects.toThrow(/unavailable/);
         await expect(EnquiryService.convert("a", "branch", approval)).rejects.toThrow(/changed/);
         expect(admit).not.toHaveBeenCalled();
     });
+    it("rechecks access and recognizes the winning admission after a serialization conflict", async () => {
+        tx.$queryRaw.mockResolvedValueOnce([{ ...entry, status: "OPEN", version: 1 }]);
+        await EnquiryService.convert("member", "branch", approval);
+        const saved = tx.branchEnquiry.update.mock.calls[0][0].data;
+        vi.clearAllMocks();
+        tx.$queryRaw.mockRejectedValueOnce({ code: "P2010", meta: { code: "40001" } }).mockResolvedValueOnce([saved]);
+
+        await EnquiryService.convert("member", "branch", approval);
+
+        expect(authorize).toHaveBeenCalledTimes(2);
+        expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+        expect(tx.$queryRaw).toHaveBeenCalledWith(expect.anything(), "branch", id);
+        expect(admit).not.toHaveBeenCalled();
+        expect(tx.branchEnquiry.update).not.toHaveBeenCalled();
+    });
     it("pins approved fees to the actor and original revision, and returns the same saved admission on retry", async () => {
-        tx.branchEnquiry.findUnique.mockResolvedValue({ ...entry, status: "OPEN", version: 1 });
+        tx.$queryRaw.mockResolvedValue([{ ...entry, status: "OPEN", version: 1 }]);
         await EnquiryService.convert("member", "branch", approval);
         const saved = tx.branchEnquiry.update.mock.calls[0][0].data;
         expect(saved).toMatchObject({ status: "ADMITTED", studentId: "student" });
         expect(admit).toHaveBeenCalledWith("member", "branch", expect.objectContaining({ monthlyFee: 300, admissionFee: 40 }), tx);
-        tx.branchEnquiry.findUnique.mockResolvedValue(saved);
+        tx.$queryRaw.mockResolvedValue([saved]);
         await EnquiryService.convert("member", "branch", approval);
         await expect(EnquiryService.convert("member", "branch", { ...approval, admissionFee: "99" })).rejects.toThrow(/changed/);
         await expect(EnquiryService.convert("other", "branch", approval)).rejects.toThrow(/changed/);
