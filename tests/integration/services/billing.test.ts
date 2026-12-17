@@ -1178,7 +1178,7 @@ describe("BillingService SaaS subscriptions", () => {
     expect(provider.createSubscription).toHaveBeenCalledTimes(1);
   });
 
-  it("acknowledges only exact replays of a retired aggregate settlement under new event IDs", async () => {
+  async function retiredAggregateSettlement() {
     const provider = createFakeRazorpayClient();
     setRazorpayClientForTests(provider);
     const owner = await createUser();
@@ -1215,12 +1215,53 @@ describe("BillingService SaaS subscriptions", () => {
     };
     vi.mocked(provider.fetchSubscription).mockResolvedValue({ id: source.razorpaySubscriptionId, entity: "subscription",
       plan_id: source.razorpayPlanId, status: "expired", total_count: 120, quantity: 1 });
-    vi.mocked(provider.fetchPayment).mockResolvedValue({ id: invoice.payment_id, entity: "payment", amount: invoice.amount,
-      currency: invoice.currency, status: "captured", captured: true, invoice_id: invoice.id, method: "card", order_id: null });
+    const payment = { id: invoice.payment_id, entity: "payment" as const, amount: invoice.amount,
+      currency: invoice.currency, status: "captured", captured: true, method: "card", order_id: null };
+    vi.mocked(provider.fetchPayment).mockResolvedValue({ ...payment, invoice_id: invoice.id });
     vi.mocked(provider.fetchSubscriptionInvoices).mockResolvedValue({ entity: "collection", count: 1, items: [invoice] });
     const raw = JSON.stringify({ event: "invoice.paid", payload: { invoice: { entity: invoice } } });
     const replay = (id: string) => BillingService.handleRazorpayWebhook(raw, hmacSha256Hex(raw, "webhook_secret"), id);
+    return { provider, source, original, organization, branch, agreement, retired, invoice, payment, replay };
+  }
 
+  it.each([
+    ["missing invoice ID", {}],
+    ["null invoice ID and changed amount", { invoice_id: null, amount: 49800 }],
+    ["missing invoice ID and partial refund", { amount_refunded: 100, refund_status: "partial" }],
+  ] as const)("requires review for a retired aggregate payment with %s", async (_scenario, changes) => {
+    const { provider, source, payment, replay, retired, original, branch, agreement } = await retiredAggregateSettlement();
+    vi.mocked(provider.fetchPayment).mockResolvedValue({
+      ...payment, subscription_id: source.razorpaySubscriptionId, ...changes,
+    });
+
+    await expect(replay("evt_unlinked")).rejects.toBeInstanceOf(BillingManualReviewRequiredError);
+    expect(await testPrisma.organizationBillingChange.findFirstOrThrow({
+      where: { type: "COMMERCIAL_RECONCILIATION", organizationSubscriptionId: source.id },
+    })).toMatchObject({ agreementBranchId: null, failureCategory: "MANUAL_REVIEW_REQUIRED",
+      failureCode: "INVOICE_PAYMENT_MISMATCH" });
+    expect(await testPrisma.razorpayWebhookEvent.findUniqueOrThrow({ where: { eventId: "evt_unlinked" } }))
+      .toMatchObject({ processedAt: null, processingError: expect.any(String) });
+    expect(await testPrisma.organizationSubscription.findUniqueOrThrow({ where: { id: source.id } })).toEqual(retired);
+    expect(await testPrisma.organizationSubscriptionInvoice.findMany({ where: { organizationSubscriptionId: source.id } })).toEqual([original]);
+    expect(await testPrisma.branchBillingAgreement.findUniqueOrThrow({ where: { branchId: branch.id } })).toEqual(agreement);
+  });
+
+  it("accepts a retired aggregate authorization when the paid invoice names a different payment", async () => {
+    const { provider, source, retired, branch } = await retiredAggregateSettlement();
+    const authorization = { id: "pay_authorization", entity: "payment" as const, subscription_id: source.razorpaySubscriptionId,
+      status: "authorized", captured: false, amount: 500, currency: "INR", method: "card", order_id: null };
+    vi.mocked(provider.fetchPayment).mockResolvedValue(authorization);
+    const raw = JSON.stringify({ event: "subscription.authenticated", payload: { payment: { entity: authorization } } });
+    await expect(BillingService.handleRazorpayWebhook(raw, hmacSha256Hex(raw, "webhook_secret"), "evt_authorization"))
+      .resolves.toMatchObject({ ok: true, agreementBranchId: null });
+    expect(provider.fetchPayment).toHaveBeenCalledWith(authorization.id);
+    expect(await testPrisma.organizationBillingChange.count({ where: { type: "COMMERCIAL_RECONCILIATION" } })).toBe(0);
+    expect(await testPrisma.organizationSubscription.findUniqueOrThrow({ where: { id: source.id } })).toEqual(retired);
+    expect((await EntitlementService.getBranchProfile(branch.id)).canWrite).toBe(false);
+  });
+
+  it("acknowledges only exact replays of a retired aggregate settlement under new event IDs", async () => {
+    const { provider, source, original, organization, branch, agreement, retired, invoice, replay } = await retiredAggregateSettlement();
     for (const eventId of ["evt_old", "evt_redelivered"]) {
       await expect(replay(eventId)).resolves.toMatchObject({ ok: true, agreementBranchId: null });
       expect(await testPrisma.razorpayWebhookEvent.findUniqueOrThrow({ where: { eventId } }))

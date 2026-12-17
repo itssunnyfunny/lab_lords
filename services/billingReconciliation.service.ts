@@ -661,6 +661,14 @@ export class BillingReconciliationService {
         options,
       });
     }
+    // A paid invoice naming this payment rules out an authorization-only event,
+    // even when the retired mandate has no current billing period.
+    if (retiredReceipt && options.paymentId && !explicitPayment?.invoice_id
+      && invoices.items.some(invoice => invoice.payment_id === options.paymentId
+        && normalizedProviderStatus(invoice.status) === "paid")) {
+      return quarantineCommercialMismatch({ local: localBeforeFetch, intent: null,
+        code: "INVOICE_PAYMENT_MISMATCH", now, options });
+    }
     const selectedInvoice = explicitPayment?.invoice_id
       ? invoices.items.find(invoice => invoice.id === explicitPayment.invoice_id) ?? null
       : explicitPayment
