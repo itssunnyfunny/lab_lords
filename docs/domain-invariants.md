@@ -280,6 +280,13 @@ unit/API/integration coverage.
     read-only unless a separately authorized replacement is inside its trusted
     grace window.
   (`lib/billingState.ts`, `services/entitlement.service.ts`, entitlement tests)
+- **Must preserve—enforced:** When Razorpay cancels a current branch mandate
+  during a paid cycle, an exact replay of its confirmed invoice and captured
+  payment preserves the original history and write access through the existing
+  cutoff. It cannot renew access or create another settlement. If both provider
+  period dates are absent, check for competing paid invoices against the stored
+  cycle. Conflicting evidence still requires review.
+  (`services/billingReconciliation.service.ts`, billing integration tests)
 - **Must preserve—enforced:** A historical organization subscription grants
   no automatic branch write access. Any already-recorded coverage from a
   retired aggregate mandate ends at its recorded cutoff and requires exact

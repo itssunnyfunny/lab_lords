@@ -26,6 +26,7 @@ import {
   type ExactCommercialEvidenceResult,
 } from "@/services/billingCommercialEvidence.service";
 import { recordBillingMutationAudit } from "@/services/billingMutationAudit.service";
+import { BILLING_PAID_EVIDENCE_INCLUDE, resolveTrustedPaidThrough } from "@/services/billingPaidEvidence.service";
 import { confirmReconciledBillingProviderAction } from "@/services/billingProviderAction.service";
 import {
   isSupportedProviderPaymentMethod,
@@ -93,15 +94,22 @@ function date(value: number | null | undefined) {
 
 function currentPeriodInvoices(
   subscription: RazorpaySubscription,
-  invoices: RazorpayInvoice[]
+  invoices: RazorpayInvoice[],
+  cancelledPeriod?: OrganizationSubscription
 ) {
+  // A cancelled mandate can omit both dates. Match the stored cycle for
+  // duplicate detection, but never replace conflicting provider dates.
+  const fallback = subscription.current_start == null && subscription.current_end == null
+    ? cancelledPeriod : null;
+  const start = fallback?.currentStart ? fallback.currentStart.getTime() / 1000 : subscription.current_start;
+  const end = fallback?.currentEnd ? fallback.currentEnd.getTime() / 1000 : subscription.current_end;
   return [...invoices]
     .filter(invoice =>
       normalizedProviderStatus(invoice.status) === "paid"
       && invoice.payment_id
       && invoice.subscription_id === subscription.id
-      && invoice.billing_start === subscription.current_start
-      && invoice.billing_end === subscription.current_end
+      && invoice.billing_start === start
+      && invoice.billing_end === end
     )
     .sort((left, right) => (right.paid_at ?? 0) - (left.paid_at ?? 0));
 }
@@ -617,19 +625,27 @@ export class BillingReconciliationService {
     }
     const branchCurrent = localBeforeFetch.agreementBranchId != null
       && localBeforeFetch.currentAgreementBranchId === localBeforeFetch.agreementBranchId;
+    const cancelledBranch = branchCurrent && providerSubscription.status.toLowerCase() === "cancelled";
+    const paidCancellation = cancelledBranch && localBeforeFetch.paidThrough != null && localBeforeFetch.paidThrough > now;
+    let trustedCancelledPeriod = false;
     if ((branchCurrent || isPendingSlot(localBeforeFetch, localBeforeFetch.organizationId)) && negativeLifecycle) {
       const stored = await billingTransaction(async tx => {
         await lockBillingCoordinator(tx, localBeforeFetch.organizationId);
         const organization = await billingCoordinator(tx).findUniqueOrThrow({ where: { id: localBeforeFetch.organizationId } });
-        const local = await tx.organizationSubscription.findUniqueOrThrow({ where: { ...billingRecordScope(), id: localBeforeFetch.id } });
+        const where = { ...billingRecordScope(), id: localBeforeFetch.id };
+        const paid = paidCancellation
+          ? await tx.organizationSubscription.findUniqueOrThrow({ where, include: BILLING_PAID_EVIDENCE_INCLUDE })
+          : null;
+        const local = paid ?? await tx.organizationSubscription.findUniqueOrThrow({ where });
         const lockedIntent = intent ? await tx.organizationBillingChange.findUnique({ where: { ...billingRecordScope(), id: intent.id } }) : null;
         if (organization.billingMutationSequence !== organizationSnapshot.billingMutationSequence
           || local.updatedAt.getTime() !== localBeforeFetch.updatedAt.getTime()
           || lockedIntent?.updatedAt.getTime() !== intent?.updatedAt.getTime()) return null;
-        return tx.organizationSubscription.update({ where: { ...billingRecordScope(), id: local.id }, data: {
+        const subscription = await tx.organizationSubscription.update({ where, data: {
           status: providerSubscription.status.toUpperCase() as SaasSubscriptionStatus,
           lastReconciledAt: now,
         } });
+        return { subscription, trustedPeriod: resolveTrustedPaidThrough(paid, now) != null };
       });
       if (!stored) {
         if (staleRetry >= 2) throw new StaleCommercialReconciliationError();
@@ -637,7 +653,8 @@ export class BillingReconciliationService {
       }
       // Lifecycle is independent from paid evidence. Continue validating any
       // invoice/payment so a negative mandate state cannot conceal settlement.
-      localBeforeFetch = stored;
+      localBeforeFetch = stored.subscription;
+      trustedCancelledPeriod = stored.trustedPeriod;
     }
     if (invoices.items.some(invoice =>
       normalizedProviderStatus(invoice.status) === "paid"
@@ -651,7 +668,8 @@ export class BillingReconciliationService {
         options,
       });
     }
-    const matchingCurrentInvoices = currentPeriodInvoices(providerSubscription, invoices.items);
+    const matchingCurrentInvoices = currentPeriodInvoices(providerSubscription, invoices.items,
+      paidCancellation ? localBeforeFetch : undefined);
     if (matchingCurrentInvoices.length > 1) {
       return quarantineCommercialMismatch({
         local: localBeforeFetch,
@@ -662,18 +680,23 @@ export class BillingReconciliationService {
       });
     }
     // A paid invoice naming this payment rules out an authorization-only event,
-    // even when the retired mandate has no current billing period.
-    if (retiredReceipt && options.paymentId && !explicitPayment?.invoice_id
+    // even when a terminal mandate has no current billing period.
+    if ((retiredReceipt || cancelledBranch) && options.paymentId && !explicitPayment?.invoice_id
       && invoices.items.some(invoice => invoice.payment_id === options.paymentId
         && normalizedProviderStatus(invoice.status) === "paid")) {
       return quarantineCommercialMismatch({ local: localBeforeFetch, intent: null,
         code: "INVOICE_PAYMENT_MISMATCH", now, options });
     }
+    // A status-only cancellation can omit the current period. Still verify the
+    // original receipt if returned, including any contradictory period dates.
+    const cancelledInvoice = paidCancellation
+      ? invoices.items.find(invoice => invoice.id === localBeforeFetch.lastConfirmedInvoiceId)
+      : null;
     const selectedInvoice = explicitPayment?.invoice_id
       ? invoices.items.find(invoice => invoice.id === explicitPayment.invoice_id) ?? null
       : explicitPayment
         ? null
-        : matchingCurrentInvoices[0] ?? null;
+        : matchingCurrentInvoices[0] ?? cancelledInvoice ?? null;
     const payment = explicitPayment
       ?? (selectedInvoice?.payment_id
         ? await razorpay.fetchPayment(selectedInvoice.payment_id)
@@ -681,12 +704,18 @@ export class BillingReconciliationService {
     const periodStart = date(selectedInvoice?.billing_start);
     const periodEnd = date(selectedInvoice?.billing_end);
     const recovering = intent && isPaymentRecoveryAuthorization(intent) && !intent.resolvedAt;
+    // The mandate ended during an already settled cycle. Require the original
+    // trusted pointers and an exact replay before acknowledging cancellation.
+    const cancelledCycle = trustedCancelledPeriod && selectedInvoice != null
+      && selectedInvoice.id === localBeforeFetch.lastConfirmedInvoiceId
+      && matchingCurrentInvoices[0]?.id === selectedInvoice.id
+      && payment?.id === localBeforeFetch.lastConfirmedPaymentId
+      && intent?.id === localBeforeFetch.confirmedCommercialIntentChangeId;
     if ((retiredReceipt || localBeforeFetch.agreementBranchId) && selectedInvoice && payment && periodStart && periodEnd
       && localBeforeFetch.paidThrough && periodEnd <= localBeforeFetch.paidThrough
-      && (retiredReceipt || recovering || periodEnd < localBeforeFetch.paidThrough || periodEnd <= now)) {
-      // A new event ID may refer to an already confirmed branch cycle or a
-      // retired aggregate. Acknowledge only the original settlement, without
-      // treating its expired period as a new authorization or renewal.
+      && (retiredReceipt || recovering || cancelledCycle || periodEnd < localBeforeFetch.paidThrough || periodEnd <= now)) {
+      // Acknowledge only the original settlement, without treating it as a
+      // new authorization or renewal.
       const old = await prisma.organizationSubscriptionInvoice.findFirst({ where: {
         ...billingRecordScope(), organizationId: localBeforeFetch.organizationId, organizationSubscriptionId: localBeforeFetch.id,
         razorpayInvoiceId: selectedInvoice.id, razorpayPaymentId: payment.id, commercialEvidenceVersion: 1,
