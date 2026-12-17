@@ -4,14 +4,37 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: Type RUN_PRODUCTION_MIGRATION to apply pending Prisma migrations.
+        description: Type INSPECT_CATALOGUE, RECOVER_CATALOGUE or RUN_PRODUCTION_MIGRATION.
         required: true
         type: string
+      fingerprint:
+        description: Copy the reviewed fingerprint for recovery and the first following deploy.
+        required: false
+        type: string
+      verified:
+        description: Verified the target and backup, drained writers and checked for outstanding provider obligations.
+        required: false
+        default: false
+        type: boolean
+      inactive_test_preferences:
+        description: Clear obsolete preferences for verified inactive test users only. Keep this setting through the first deploy.
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-prisma
+  cancel-in-progress: false
 
 jobs:
   migrate:
-    name: Apply Production Migrations
-    if: ${{ github.event.inputs.confirm == 'RUN_PRODUCTION_MIGRATION' }}
+    name: Production Prisma operation
+    if: >-
+      inputs.confirm == 'RUN_PRODUCTION_MIGRATION' ||
+      (github.ref == 'refs/heads/main' && (inputs.confirm == 'INSPECT_CATALOGUE' || inputs.confirm == 'RECOVER_CATALOGUE'))
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -48,9 +71,38 @@ jobs:
               ;;
           esac
 
+      - name: Inspect failed catalogue migration
+        if: inputs.confirm == 'INSPECT_CATALOGUE'
+        env:
+          RETIRE_INACTIVE_TEST_SELECTIONS: ${{ inputs.inactive_test_preferences }}
+        run: node scripts/recover-three-plan.mjs inspect
+
+      - name: Recover verified legacy catalogue
+        if: inputs.confirm == 'RECOVER_CATALOGUE'
+        env:
+          CATALOGUE_APPROVAL: ${{ inputs.fingerprint }}
+          RETIRE_INACTIVE_TEST_SELECTIONS: ${{ inputs.inactive_test_preferences }}
+          VERIFIED: ${{ inputs.verified }}
+        run: |
+          if [ "$VERIFIED" != "true" ] || [ -z "$CATALOGUE_APPROVAL" ]; then
+            echo "Confirm the operator checks and supply the reviewed inspection fingerprint."
+            exit 1
+          fi
+          node scripts/recover-three-plan.mjs recover
+
       - name: Show pending migration status
+        if: inputs.confirm == 'RUN_PRODUCTION_MIGRATION'
         continue-on-error: true
         run: pnpm prisma migrate status
 
+      - name: Verify any recovered catalogue before branch initialization
+        if: inputs.confirm == 'RUN_PRODUCTION_MIGRATION'
+        env:
+          CATALOGUE_APPROVAL: ${{ inputs.fingerprint }}
+          VERIFIED: ${{ inputs.verified }}
+          RETIRE_INACTIVE_TEST_SELECTIONS: ${{ inputs.inactive_test_preferences }}
+        run: node scripts/recover-three-plan.mjs before-deploy
+
       - name: Apply pending migrations
+        if: inputs.confirm == 'RUN_PRODUCTION_MIGRATION'
         run: pnpm prisma migrate deploy

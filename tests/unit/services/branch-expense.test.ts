@@ -2,20 +2,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 
 const db = vi.hoisted(() => ({
-    authorize: vi.fn(), upsert: vi.fn(), find: vi.fn(), update: vi.fn(), list: vi.fn(), expenseTotal: vi.fn(),
+    transaction: vi.fn(), authorize: vi.fn(), upsert: vi.fn(), find: vi.fn(), update: vi.fn(), list: vi.fn(), expenseTotal: vi.fn(),
     fees: vi.fn(), legacy: vi.fn(), user: vi.fn(),
 }));
 const tx = vi.hoisted(() => ({
     branchExpense: { upsert: db.upsert, findFirst: db.find, update: db.update, findMany: db.list, aggregate: db.expenseTotal },
     feeCollection: { aggregate: db.fees }, payment: { aggregate: db.legacy }, user: { findUniqueOrThrow: db.user },
 }));
-vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: (callback: (t: typeof tx) => unknown) => callback(tx) } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: db.transaction } }));
 vi.mock("@/services/accessPolicy.service", () => ({ AccessPolicy: { authorizeAction: db.authorize } }));
 import { BranchExpenseService } from "@/services/branchExpense.service";
 
 const input = { id: randomUUID(), category: "Electricity", amount: "500", paidOn: "2025-01-31", note: "January bill" };
 beforeEach(() => {
     vi.resetAllMocks();
+    db.transaction.mockImplementation(callback => callback(tx));
     db.authorize.mockResolvedValue({ timezone: "Asia/Kolkata", isOwner: true, permissions: { manage_branch: true } });
     db.user.mockResolvedValue({ interfaceLanguage: "hi", documentLanguage: "en" });
 });
@@ -54,6 +55,40 @@ describe("paid expense register", () => {
         db.find.mockResolvedValueOnce({ category: "Electricity" }).mockResolvedValueOnce(create);
         await expect(BranchExpenseService.record("owner", "north", { ...payment, note: "different" })).rejects.toThrow(/already recorded/);
         expect(db.upsert).toHaveBeenCalledTimes(1);
+    });
+    it("rechecks permissions and reports the winning manager's bill after a commit conflict", async () => {
+        const bill = { sourceId: randomUUID(), paidOn: "2025-02-01", amount: "800", note: "February bill" };
+        db.find.mockResolvedValueOnce({ category: "Electricity" }).mockResolvedValueOnce(null)
+            .mockResolvedValueOnce({ category: "Electricity" }).mockResolvedValueOnce({ actorId: "other" });
+        db.upsert.mockImplementation(async ({ create }) => ({ fingerprint: create.fingerprint }));
+        db.transaction.mockImplementationOnce(async callback => {
+            await callback(tx);
+            throw Object.assign(new Error("TransactionWriteConflict"), {
+                name: "DriverAdapterError", cause: { kind: "TransactionWriteConflict", originalCode: "40001" },
+            });
+        });
+
+        await expect(BranchExpenseService.record("manager", "north", bill)).rejects.toThrow(/already recorded/);
+        expect(db.transaction).toHaveBeenCalledTimes(2);
+        expect(db.authorize.mock.calls.map(call => call[2])).toEqual([
+            "view_payments", "manage_branch", "view_payments", "manage_branch",
+        ]);
+        expect(db.upsert).toHaveBeenCalledTimes(1);
+    });
+    it("limits adapter deadlock retries to three full transactions", async () => {
+        const deadlock = { name: "DriverAdapterError", cause: { kind: "postgres", originalCode: "40P01" } };
+        db.transaction.mockRejectedValue(deadlock);
+        await expect(BranchExpenseService.record("manager", "north", input)).rejects.toBe(deadlock);
+        expect(db.transaction).toHaveBeenCalledTimes(3);
+    });
+    it.each([
+        new Error("TransactionWriteConflict"),
+        { name: "DriverAdapterError", cause: { originalCode: "23505" } },
+        { name: "OtherError", cause: { originalCode: "40001" } },
+    ])("does not retry unrelated errors or messages", async error => {
+        db.transaction.mockRejectedValue(error);
+        await expect(BranchExpenseService.record("manager", "north", input)).rejects.toBe(error);
+        expect(db.transaction).toHaveBeenCalledTimes(1);
     });
     it("rejects a future paid date and failed branch-writability check", async () => {
         await expect(BranchExpenseService.record("owner", "north", { ...input, paidOn: "2099-12-31" })).rejects.toThrow(/today or earlier/);
