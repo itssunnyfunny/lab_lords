@@ -1402,6 +1402,13 @@ The protected
 GitHub Actions workflow is the repository's supported Production migration
 path.
 
+If `20261023090000_three_plan_catalogue` failed on the pre-branch schema,
+stop normal retries. Follow the [closed-history recovery procedure](billing/three-plan-cutover.md#recovery-for-the-failed-october-catalogue-on-the-november-upgrade).
+It uses the same protected workflow with `INSPECT_CATALOGUE` and
+`RECOVER_CATALOGUE` on main. Keep writers paused until the following
+`RUN_PRODUCTION_MIGRATION` and its verification finish. Retain the private
+archive in backups. Never use the recovery to bypass outstanding obligations.
+
 1. Confirm the selected Git ref contains exactly the reviewed migration set.
 2. Confirm the GitHub `production` Environment approvals and the
    `PRODUCTION_DIRECT_DATABASE_URL` secret are controlled by the Production

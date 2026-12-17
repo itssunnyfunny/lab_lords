@@ -4,6 +4,35 @@ This is the October catalogue migration record. For a workspace already on PR 29
 
 October status: implemented in the isolated `codex/billing-recovery` working tree. Prepared as focused review commits; not merged, deployed or applied to a shared database. Production inventory remains an operator prerequisite. This is a clean catalogue replacement, not grandfathering.
 
+## Recovery for the failed October catalogue on the November upgrade
+
+This is a separate, operator-approved path for the failed migration in [workflow 27](https://github.com/itssunnyfunny/lab_lords/actions/runs/49797327982). It targets the 56 completed migrations from [workflow 26](https://github.com/itssunnyfunny/lab_lords/actions/runs/40301010172), including both October 24 directories. That release reached main before the October 23 catalogue. The older clean-install migration remains unchanged.
+
+The first log showed an aborted transaction. The retry reported Prisma P3009. Neither proves which condition failed. Review the original PostgreSQL error and migration logs privately. Stop on unfamiliar schema drift, permissions issues or incomplete rollback. Check the intended target, backup restore procedure and the [inventory](../../scripts/billing-three-plan-inventory.sql) on an approved snapshot. An unfinished migration masks other inventory blockers in the summary, so review the individual ledger counts. Keep all IDs, connection details and row images private.
+
+### Operating procedure
+
+Use **Production Prisma Migration** on the reviewed main commit. Use the direct PostgreSQL endpoint for the public schema. The existing production environment protections and database secret apply. The fingerprint identifies the inspected state and is not an authorization credential. The production operator remains responsible for approval.
+
+1. Verify a restorable backup and rehearse with the same starting schema on a private clone. Hold application writers, billing jobs and webhook processing through the final schema and evidence checks. Retain inbound events for replay. Verify all provider modes, external mandates, cancellations, settlements and entitlement end dates independently. An inactive account alone cannot prove a settled mandate.
+2. Enter `INSPECT_CATALOGUE` in **confirm**. This mode uses a read-only transaction. It checks the exact migration receipts, checksums, original enum, legacy plans and [obligations](../../scripts/three-plan-obligations.sql). For verified inactive test accounts only, **inactive_test_preferences** permits clearing an obsolete CUSTOM or AGENT_CONTROL future selection. Keep this setting identical through steps 3 and 4. It cannot replace a commercial tier, override a billing blocker or clear a preference alongside Live evidence. Copy the fingerprint from a fresh inspection of the intended endpoint.
+3. Enter `RECOVER_CATALOGUE`, supply **fingerprint** and check **verified** only after completing the target, backup, writer and provider checks. The operation locks the affected tables and verifies the original fingerprint again. It archives original evidence, projects the current plan labels, and checks every retained row before committing. Only after rechecking the committed result under locks does it use Prisma's [manually completed migration procedure](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/patching-and-hotfixing) to resolve this one catalogue receipt. It does not apply the later migrations.
+4. Recheck migration status and review the pending SQL. Enter `RUN_PRODUCTION_MIGRATION` with the same fingerprint, setting and verification for the first deploy. The job rechecks the archive, obligations and public rows before applying the remaining migrations. A normal clean install or a later deploy after branch initialization does not need a recovery fingerprint. Keep the writers paused between jobs. Do not run the two jobs concurrently or promote a schema-dependent build before verifying compatibility.
+5. Verify the final migration status, row counts, original invoice totals and hashes, tenant ownership, branch agreements, unchanged trial dates, provider catalogues and cancellation history. Follow the [branch billing rollout](independent-branch-rollout.md) and remaining release checks below. Use the matching client and application. Restore held work under the existing replay controls. Pro sales and WhatsApp remain on hold.
+
+### What changes
+
+- The private schema `billing_catalogue_v1` holds the original JSON row images of the ten billing and webhook tables, offer grants and the ID and future selection for every organization. It also records the approval, failed receipt ID and time. Restrict this schema to the migration owner, include it in protected backups and never serve or log it. Mutation triggers reject subsequent inserts, updates, deletes and truncation. Retain the pre-cutover backup as independent evidence.
+- Old internal PRO meant public Standard. The current tables project it as STANDARD. A BASIC label stays BASIC. A cleared obsolete test preference becomes unselected. The existing initializer then defaults a new branch selection to Basic. No selection authorizes payment. Existing amounts, term and provider IDs, receipts, payloads and hashes remain in place. The original plan labels and commercial snapshots remain in the archive.
+- Old provider mappings and offers are deactivated. Terminal TEST subscriptions with no remaining obligations release obsolete organization slots. No user, subscription, trial, student, invoice or payment is deleted. The script does not issue provider calls, create replacement mandates, change settlement or start trials.
+- Active or nonterminal subscriptions, remaining coverage, pending actions, open reviews, unfinished webhook processing and unresolved grants or invoices require separate reconciliation. Do not guess from the account's last login or clear these records to force a pass. The existing transition guidance below still applies to live obligations.
+
+### Failure and restart
+
+Before commit, an exception rolls back the archive and catalogue together. A failed inspection makes no changes. After commit, if the Prisma receipt is still unresolved, repeat inspection on the same reviewed code and endpoint. Recovery can resume only from the original receipt and matching archive and projection. It cannot adopt an unrelated v2 database. If Prisma already recorded success, proceed to the normal deploy after reviewing history. If a later migration fails, stop and investigate that migration under the same hold. Never edit Prisma history, drop the archive, or mark an unverified migration applied.
+
+Run `node tests/billing-verification/rehearse-catalogue-recovery.mjs` through the Windows launcher for the synthetic rehearsal. It needs the local `postgres:16-alpine` Docker image and creates its own empty, loopback-only instance. It tests the original failure, refusal cases, rollback, an interruption at receipt resolution, downstream migrations and a repeat deployment. It cannot certify any production database or provider state.
+
 ## Commercial model
 
 | Identity | INR / active branch / month | Entitlements |
@@ -32,7 +61,7 @@ An authorized operator must run the checked-in read-only inventory on an approve
 
 If all ten billing/webhook tables are empty and selections are BASIC/PRO/null, the checked-in transaction is the complete data transition. Pre/post acceptance: every billing table remains zero; user/organization/branch/student/payment/trial counts are identical; only selected PRO becomes STANDARD; enum labels are exactly BASIC/STANDARD/PRO. Inspect provider-side obligations separately: a locally empty ledger does not prove the Razorpay account has no live mandates.
 
-If any local or provider live obligation exists, stop the release. Produce a finite per-organization register linking source subscription, invoice IDs, paid-through boundary, pending change, action receipt, candidate mandate and intended new tier. Reconcile unknown writes by reads on the old release; never repeat a provider write to clear the register. Resolve or explicitly retain each manual-review case; preserve paid access until its verified boundary. Schedule new catalogue authorizations under customer consent without overlapping charges. Archive the old ledger with its old catalogue semantics and immutable payloads in an audited, readable history store before a separately reviewed one-time migration can switch canonical pointers. That populated-ledger migration is conditional additional work, not implemented or authorized by this empty-ledger migration. No automatic data wipe, forced mandate cancellation or default repricing is supplied.
+If any local or provider live obligation exists, stop the release. Produce a finite per-organization register linking source subscription, invoice IDs, paid-through boundary, pending change, action receipt, candidate mandate and intended new tier. Reconcile unknown writes by reads on the old release; never repeat a provider write to clear the register. Resolve or explicitly retain each manual-review case; preserve paid access until its verified boundary. Schedule new catalogue authorizations under customer consent without overlapping charges. Archive the old ledger with its old catalogue semantics and immutable payloads in an audited, readable history store before a separately reviewed one-time migration can switch canonical pointers. The recovery for closed history above does not authorize a transition for outstanding obligations. No automatic data wipe, forced mandate cancellation or default repricing is supplied.
 
 Local inspection found a populated **Test-only** old fixture: 6 subscriptions, 9 changes (2 scheduled, 1 confirmation-timeout failure, 1 manual-review failure), 3 invoices, 14 history rows, 7 provider actions, 17 audit rows, 2 plan mappings and 2 provisioning rows. It remains on the old schema and was read only. Do not restart the old real-checkout harness with this new catalogue. Its 2026-10-22 payment evidence is historical, not proof of new-price checkouts.
 
@@ -44,7 +73,7 @@ The Test-only `tests/billing-verification/prepare-three-plan-test.ts` prepares a
 
 Environment names: RAZORPAY_MODE, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET (or explicit RAZORPAY_TEST_KEY_ID/RAZORPAY_TEST_KEY_SECRET in the Test helper), RAZORPAY_WEBHOOK_SECRET and existing rotation aliases, RAZORPAY_BILLING_WRITES_ENABLED, RAZORPAY_MULTI_METHOD_SUBSCRIPTIONS_ENABLED. Existing WhatsApp flags/readiness remain independent. No secret or environment file changed. No new variable is required.
 
-## Deployment sequence and recovery
+## Original empty-ledger deployment sequence and recovery
 
 1. Review and commit the complete recovery + catalogue diff on the isolated branch; merge only when authorized. Preserve the old audit as dated evidence.
 2. Complete the inventory and provider obligation register. Hold billing writes, webhook processing and billing/WhatsApp workers during the schema/application transition; preserve incoming verified delivery for replay. Take a restorable snapshot. Do not run old application code against the new enum.
@@ -84,9 +113,9 @@ public PR. No production connection is authorized by this document.
 | Result | Required action |
 | --- | --- |
 | `EMPTY_LEDGER_PRECONDITION_MET` | Data precondition only; finish every external gate below. It is not release approval. |
-| `BLOCKED_LEGACY_LEDGER` | Preserve all history; prepare the finite obligation register and a separate history-preserving transition. Never delete rows to pass. |
+| `BLOCKED_LEGACY_LEDGER` | Preserve all history. Check eligibility for the closed-history procedure above. Reconcile outstanding obligations separately. |
 | `BLOCKED_OBSOLETE_SELECTION` | Obtain explicit owner choices for old AGENT_CONTROL/CUSTOM selections before migration. |
-| `BLOCKED_MIGRATION_HISTORY` | Inspect unfinished/failed migration evidence and repair through the approved runbook; never mark a failed migration successful blindly. |
+| `BLOCKED_MIGRATION_HISTORY` | Inspect the original error. For the exact failed October history use the recovery procedure above. Stop for any other failure. |
 | `BLOCKED_SCHEMA_REVIEW` | Verify schema lineage and migration history against the intended release. |
 | `ALREADY_V2_DO_NOT_RERUN` | This is not a legacy cutover target. Check deployed revision and migration history; do not rerun the enum migration. |
 

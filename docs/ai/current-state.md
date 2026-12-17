@@ -1,5 +1,9 @@
 # Lab Lords: Current Architecture and Implementation State
 
+## October catalogue recovery · local, 17 December 2026
+
+The manual migration workflow now supports [inspection and recovery of closed billing history](../billing/three-plan-cutover.md#recovery-for-the-failed-october-catalogue-on-the-november-upgrade) before normal branch initialization. The historical migrations remain unchanged. A disposable PostgreSQL rehearsal recreated the failed receipt, preserved original records, initialized both test branches and applied the remaining migrations twice without repeating their effects. Production recovery has not been run.
+
 ## Pro sales and WhatsApp hold · local, 16 December 2026
 
 Only Basic and Standard accept new trials, future selections, subscriptions and plan changes. Pro stays visible at ₹499 per branch per month with “Coming soon”. The same catalogue check covers checkout retries and queued changes. Existing grants, verified charges, payment recovery and cancellation keep their original identities. The [release procedure](../production-runbook.md#vercel-schedules) covers the four core jobs and the independent WhatsApp hold. This entry supersedes earlier availability and schedule descriptions. Deployment remains unverified.

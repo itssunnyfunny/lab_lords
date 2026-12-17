@@ -990,6 +990,8 @@ WhatsApp setup, sending and workers remain held regardless of rollout flags. Sig
 
 BASIC/ STANDARD/ PRO are distinct identities. STANDARD and PRO grant staff, advanced analytics and AI; only PRO grants WhatsApp automation. Every existing user/API/background gate remains authoritative; queued WhatsApp dispatch rechecks current entitlement. Normal trials are STANDARD, not implicit PRO. Catalogue v2 provider keys are mode-scoped and must not reuse old PRO evidence merely because amounts match. The guarded empty-ledger migration and populated-ledger release hold are documented in [the cutover runbook](docs/billing/three-plan-cutover.md).
 
+The [closed-history recovery](docs/billing/three-plan-cutover.md#recovery-for-the-failed-october-catalogue-on-the-november-upgrade) runs only under the production operator boundary. Keep the original ledger archive and backups private. The reviewed fingerprint binds the endpoint, failed receipt, code, preferences and evidence. It confers no access. Require independent target, backup, provider and writer checks until branch initialization completes. Never release live positions, erase provider evidence or resolve an unverified migration.
+
 ## Independent agreement isolation — local implementation, 25 November 2026
 
 Every customer billing command binds the authenticated owner, organization and selected branch agreement before it can admit, retry or reconcile provider work. Compare the agreement on the mandate, replacement, frozen commercial intent, action, invoice and history. A same-organization sibling is outside the command's authority. Preserve mode, signatures, durable admission and exact settlement checks. Individual branch charges never authorize an aggregate entitlement.

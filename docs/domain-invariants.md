@@ -1436,6 +1436,8 @@ Before changing any rule above:
 - **Must preserve—enforced:** a catalogue migration must not reinterpret old internal PRO payment evidence as new Pro. The v2 migration refuses a populated billing ledger; see [cutover](billing/three-plan-cutover.md). Paid facts, uncertain provider writes and frozen commercial snapshots are not rewritten.
 - **Service-layer contract—not DB-enforced:** A new 30-day owner trial uses its explicitly persisted Basic, Standard or Pro tier; historical grants retain Standard. A recorded replacement grant may raise explicit access but cannot reduce remaining paid/trial access. A selected plan or mandate authorization alone is not paid settlement. Downgrades preserve records and follow the established boundary.
 
+- **Service-layer contract—not DB-enforced:** The separate [closed-history recovery](billing/three-plan-cutover.md#recovery-for-the-failed-october-catalogue-on-the-november-upgrade) requires an exact failed catalogue receipt, checked legacy state, held writers and verified external obligations. Preserve the original plan identities and frozen commercial snapshots in the private archive. Only project old internal PRO as STANDARD in the current schema. An inactive user's preference cannot prove that a mandate or remaining service period has ended.
+
 ## Narrow Basic workspace — 2026-10-29
 
 - **Must preserve—enforced:** Basic's interactive scope is students, seats/shifts,
