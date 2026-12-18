@@ -1226,7 +1226,14 @@ describe("BillingService SaaS subscriptions", () => {
           : { event: "subscription.cancelled", payload: { subscription: { entity: { id: created.id } } } });
         return BillingService.handleRazorpayWebhook(raw, hmacSha256Hex(raw, "webhook_secret"), eventId);
       };
-      return { provider, branch, where, before, original, ledger, subscription, reconcile, webhook, cancelled, invoice, payment };
+      const openRecovery = async () => {
+        await testPrisma.organizationSubscription.update({ where: { id: before.id }, data: { status: "PENDING" } });
+        vi.mocked(provider.fetchSubscription).mockResolvedValueOnce({ ...active, status: "pending" });
+        const recovery = await run(() => BillingService.getRecoveryCheckout(owner.id, org.id, undefined, "recover"));
+        if (!("changeId" in recovery)) throw new Error("Expected recovery on the current mandate");
+        return testPrisma.organizationBillingChange.findUniqueOrThrow({ where: { id: recovery.changeId } });
+      };
+      return { provider, branch, where, before, original, ledger, subscription, reconcile, webhook, cancelled, invoice, payment, openRecovery };
     }
 
     it("acknowledges only the original paid period without renewing access or rewriting history", async () => {
@@ -1259,6 +1266,61 @@ describe("BillingService SaaS subscriptions", () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it.each([
+      { first: "invoice.paid", recovery: false },
+      { first: "subscription.cancelled", recovery: false },
+      { first: "invoice.paid", recovery: true },
+      { first: "subscription.cancelled", recovery: true },
+    ])("keeps one review for a missing invoice link with $first first and recovery=$recovery", async ({ first, recovery }) => {
+      const {
+        provider, branch, where, before, original, ledger, subscription, webhook, invoice, payment, openRecovery,
+      } = await paidBranch();
+      const pending = recovery ? await openRecovery() : null;
+      vi.mocked(provider.fetchPayment).mockResolvedValue({
+        ...payment, invoice_id: null, subscription_id: invoice.subscription_id,
+      });
+
+      const reviewIds = new Set<string>();
+      async function deliver(eventId: string, invoiceEvent: boolean) {
+        const error = await webhook(eventId, invoiceEvent).catch((reason: unknown) => reason);
+        if (!(error instanceof BillingManualReviewRequiredError)) throw new Error("Expected a retryable manual review");
+        reviewIds.add(error.changeId);
+        expect(await testPrisma.razorpayWebhookEvent.findUniqueOrThrow({ where: { eventId } }))
+          .toMatchObject({ processedAt: null, processingError: expect.any(String) });
+      }
+
+      const second = first === "invoice.paid" ? "subscription.cancelled" : "invoice.paid";
+      for (const [index, event] of [first, second, first, second].entries()) {
+        await deliver(`evt_missing_link_${index}`, event === "invoice.paid");
+      }
+      expect(await EntitlementService.getBranchProfile(branch.id)).toMatchObject({ canWrite: true });
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        vi.setSystemTime(new Date(before.paidThrough!.getTime() + 1000));
+        await deliver("evt_late_missing_link", true);
+        expect(await EntitlementService.getBranchProfile(branch.id)).toMatchObject({ canWrite: false });
+      } finally {
+        vi.useRealTimers();
+      }
+
+      const reviews = await testPrisma.organizationBillingChange.findMany({
+        where: { ...where, failureCategory: "MANUAL_REVIEW_REQUIRED" },
+      });
+      expect(reviews).toHaveLength(1);
+      expect(reviewIds).toEqual(new Set([reviews[0].id]));
+      expect(reviews[0]).toMatchObject({
+        type: "COMMERCIAL_RECONCILIATION", failureCode: "INVOICE_PAYMENT_MISMATCH",
+        idempotencyKey: `commercial-reconciliation:${before.organizationId}:${before.id}:${before.confirmedCommercialIntentChangeId}`,
+      });
+      if (pending) {
+        expect(await testPrisma.organizationBillingChange.findUniqueOrThrow({ where: { id: pending.id } })).toEqual(pending);
+      }
+      expect(await subscription()).toMatchObject({ status: "CANCELLED", paidThrough: before.paidThrough });
+      const after = await ledger();
+      expect(after.invoices).toEqual(original.invoices);
+      expect(after.history).toEqual(expect.arrayContaining(original.history));
     });
 
     it("checks for ambiguous paid invoices even when the cancelled mandate omits its period", async () => {

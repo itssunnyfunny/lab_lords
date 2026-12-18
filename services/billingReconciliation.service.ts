@@ -679,14 +679,6 @@ export class BillingReconciliationService {
         options,
       });
     }
-    // A paid invoice naming this payment rules out an authorization-only event,
-    // even when a terminal mandate has no current billing period.
-    if ((retiredReceipt || cancelledBranch) && options.paymentId && !explicitPayment?.invoice_id
-      && invoices.items.some(invoice => invoice.payment_id === options.paymentId
-        && normalizedProviderStatus(invoice.status) === "paid")) {
-      return quarantineCommercialMismatch({ local: localBeforeFetch, intent: null,
-        code: "INVOICE_PAYMENT_MISMATCH", now, options });
-    }
     // A status-only cancellation can omit the current period. Still verify the
     // original receipt if returned, including any contradictory period dates.
     const cancelledInvoice = paidCancellation
@@ -701,6 +693,24 @@ export class BillingReconciliationService {
       ?? (selectedInvoice?.payment_id
         ? await razorpay.fetchPayment(selectedInvoice.payment_id)
         : null);
+    // Invoice and cancellation webhooks can report the same missing link.
+    // Key that review to the original settlement even during a later recovery.
+    const paymentId = options.paymentId ?? selectedInvoice?.payment_id;
+    const unlinkedInvoice = (retiredReceipt || cancelledBranch) && paymentId && !payment?.invoice_id
+      ? invoices.items.find(invoice => invoice.payment_id === paymentId && normalizedProviderStatus(invoice.status) === "paid")
+      : null;
+    if (unlinkedInvoice) {
+      const confirmedId = localBeforeFetch.confirmedCommercialIntentChangeId;
+      let reviewIntent: OrganizationBillingChange | null = null;
+      if (cancelledBranch && confirmedId && paymentId === localBeforeFetch.lastConfirmedPaymentId
+        && unlinkedInvoice.id === localBeforeFetch.lastConfirmedInvoiceId) {
+        reviewIntent = intent?.id === confirmedId
+          ? intent : await resolveCommercialIntent(localBeforeFetch, now, confirmedId);
+      }
+      return quarantineCommercialMismatch({ local: localBeforeFetch,
+        intent: reviewIntent?.status === "APPLIED" ? reviewIntent : null,
+        code: "INVOICE_PAYMENT_MISMATCH", now, options });
+    }
     const periodStart = date(selectedInvoice?.billing_start);
     const periodEnd = date(selectedInvoice?.billing_end);
     const recovering = intent && isPaymentRecoveryAuthorization(intent) && !intent.resolvedAt;
@@ -764,7 +774,7 @@ export class BillingReconciliationService {
       localSubscription: localBeforeFetch,
       providerSubscription,
       payment,
-      expectedPaymentId: options.paymentId ?? selectedInvoice?.payment_id ?? null,
+      expectedPaymentId: paymentId ?? null,
       verifiedCallbackBinding: await readVerifiedSubscriptionCallbackBinding({
         intent, subscriptionId: razorpaySubscriptionId, paymentId: payment?.id,
       }),

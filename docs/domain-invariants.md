@@ -285,7 +285,10 @@ unit/API/integration coverage.
   payment preserves the original history and write access through the existing
   cutoff. It cannot renew access or create another settlement. If both provider
   period dates are absent, check for competing paid invoices against the stored
-  cycle. Conflicting evidence still requires review.
+  cycle. Conflicting evidence still requires review. When a payment lacks
+  the invoice ID for its confirmed receipt, invoice and cancellation webhooks
+  share one review for the original applied intent, even after expiry or
+  during a later payment recovery. Each delivery retains its own retry state.
   (`services/billingReconciliation.service.ts`, billing integration tests)
 - **Must preserve—enforced:** A historical organization subscription grants
   no automatic branch write access. Any already-recorded coverage from a
